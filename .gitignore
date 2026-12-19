@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+*.tgz
+*.log
+*.tsbuildinfo
+.DS_Store
+.direnv/
+.env
+.env.*
+!.env.example
+*.pem
