@@ -1,6 +1,0 @@
-{
-  "$schema": "./node_modules/knip/schema-jsonc.json",
-  "treatConfigHintsAsErrors": true,
-  // AGENTS.md points to the version-matched guides and source under node_modules/effect.
-  "ignoreDependencies": ["effect"],
-}
