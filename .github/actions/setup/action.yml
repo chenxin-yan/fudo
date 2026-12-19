@@ -5,7 +5,11 @@ runs:
   steps:
     # mise.lock exists, so the action installs with --locked: a version declared in package.json
     # but missing from mise.lock fails, and every download must match its recorded checksum.
+    # mise trusts a restored tool cache without checking it against mise.lock, and the two
+    # downloads take seconds, so install fresh every run.
     - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      with:
+        cache: false
     - name: Install dependencies
       shell: bash
       run: pnpm install --frozen-lockfile
