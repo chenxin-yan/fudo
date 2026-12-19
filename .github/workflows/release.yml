@@ -1,3 +1,5 @@
+# Changesets' recommended workflow for trusted publishing:
+# https://changesets.dev/guide/automating#trusted-publishing
 name: Release
 
 on:
@@ -5,13 +7,12 @@ on:
     branches:
       - main
 
+# Reset at the top; each job declares exactly what it needs.
+permissions: {}
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
-
-# Reset at the top; each job declares exactly what it needs. Only `publish`
-# gets id-token: write (npm trusted publishing).
-permissions: {}
 
 jobs:
   select-mode:
@@ -23,23 +24,15 @@ jobs:
       mode: ${{ steps.select-mode.outputs.mode }}
       publish-plan-artifact-id: ${{ steps.select-mode.outputs.publish-plan-artifact-id }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Setup runtimes
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          cache: false
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
+      - uses: $/.github/actions/setup
       - name: Select Changesets mode
         id: select-mode
         uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
 
+  # CI runs on pull requests, so main gets it here, before anything is versioned or published.
   ci:
     needs: select-mode
     uses: $/.github/workflows/ci.yml
@@ -55,25 +48,15 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Setup runtimes
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          cache: false
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      - name: Version the package in the release PR
+      - uses: $/.github/actions/setup
+      - name: Version packages
         uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           pr-title: "chore: release package"
           commit-message: "chore: version package"
-          script: pnpm run release:version
 
   pack:
     if: needs.select-mode.outputs.mode == 'publish'
@@ -85,24 +68,13 @@ jobs:
     outputs:
       pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Setup runtimes
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          cache: false
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      # The build and lifecycle hooks run here, without publishing credentials.
-      - name: Build the package
-        run: pnpm exec vp run --no-cache build
-
-      - name: Pack the package
+      - uses: $/.github/actions/setup
+      - name: Build packages
+        run: pnpm build
+      - name: Pack packages
         id: pack
         uses: changesets/action/pack@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
@@ -113,54 +85,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
-      id-token: write
+      contents: write # to create the tag and GitHub release
+      id-token: write # for npm trusted publishing
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # npm >=11.5.1 publishes with OIDC through the trusted publisher registered for release.yml.
-      - name: Setup runtimes
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          cache: false
-
-      - name: Install Changesets without lifecycle hooks
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      # Tags and GitHub releases come from `finalize`, so this job needs no write access.
-      - name: Publish the packed tarball
+      - uses: $/.github/actions/setup
+      - name: Publish packages
         uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
-          create-github-releases: false
-          push-git-tags: false
-
-  finalize:
-    needs: publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Setup runtimes
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          cache: false
-
-      - name: Install Changesets without lifecycle hooks
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      # Tag the release even when a retry found the version already uploaded.
-      - name: Create the tag and GitHub release
-        uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
-        with:
-          script: pnpm exec changeset git-tag

@@ -1,5 +1,5 @@
 {
   "$schema": "https://unpkg.com/@changesets/config@4.0.1/schema.json",
-  "changelog": ["@changesets/changelog-github", { "repo": "chenxin-yan/fudokit" }],
+  "changelog": ["@changesets/changelog-github", { "repo": "chenxin-yan/fudo" }],
   "baseBranch": "main"
 }
