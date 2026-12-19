@@ -19,6 +19,8 @@ pnpm test
 pnpm build       # dist/ for publishing
 ```
 
+Name tests `*.test.ts` and put them in `test/unit/` or `test/runtime/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
+
 To change a tool version, edit `package.json`, then run `mise lock` and commit both files.
 
 ## License

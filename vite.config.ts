@@ -46,12 +46,7 @@ export default defineConfig({
       'vitest/valid-expect': ['error', { maxArgs: 2 }],
     },
   },
-  test: {
-    include: ['test/{unit,runtime}/**/*.test.ts'],
-    testTimeout: 20_000,
-    // TODO: Remove once the first test lands, so a broken include pattern fails instead of passing.
-    passWithNoTests: true,
-  },
+  test: { testTimeout: 20_000 },
   pack: { entry: ['src/index.ts'], dts: true, format: ['esm'], sourcemap: true },
   run: {
     tasks: {
