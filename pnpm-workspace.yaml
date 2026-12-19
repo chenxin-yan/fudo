@@ -2,8 +2,6 @@
 strictPeerDependencies: true
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
-# Fail instead of downloading a pnpm that differs from the Nix-provided one.
-pmOnFail: error
 # Official Vite+ integration alignment, not peer-compatibility suppression.
 overrides:
   'vite@*': 'npm:@voidzero-dev/vite-plus-core@8.4.0'

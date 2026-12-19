@@ -1,0 +1,9 @@
+# Tool versions live in package.json: devEngines.runtime selects Node and packageManager selects pnpm.
+# mise reads both and pins the exact builds and checksums in mise.lock.
+min_version = "2026.11.6"
+
+[settings]
+lockfile = true
+idiomatic_version_file_enable_tools = ["node", "pnpm"]
+# Use the official prebuilt Node everywhere, so mise.lock is the same on every machine.
+node.compile = false

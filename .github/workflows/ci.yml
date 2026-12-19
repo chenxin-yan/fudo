@@ -22,12 +22,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
-      - run: nix develop -c pnpm peers check
-      - run: nix develop -c pnpm check
-      - run: nix develop -c pnpm knip
-      - run: nix develop -c pnpm check:types
-      - run: nix develop -c pnpm check:effect --severity error
-      - run: nix develop -c pnpm build
+      - run: pnpm peers check
+      - run: pnpm check
+      - run: pnpm knip
+      - run: pnpm check:types
+      - run: pnpm check:effect --severity error
+      - run: pnpm build
 
   test:
     name: Test (Linux)
@@ -38,7 +38,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
-      - run: nix develop -c pnpm test
+      - run: pnpm test
 
   passed:
     name: CI passed

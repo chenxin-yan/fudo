@@ -5,7 +5,8 @@ coverage/
 *.log
 *.tsbuildinfo
 .DS_Store
-.direnv/
+mise.local.toml
+mise.local.lock
 .env
 .env.*
 !.env.example

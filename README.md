@@ -8,9 +8,10 @@ The npm package is `fudokit`. Fudo is in early development: nothing is usable ye
 
 ## Development
 
-The Nix flake supplies Node and pnpm. With [direnv](https://direnv.net/), `cd` into the repository to enter the shell; otherwise run `nix develop`.
+`package.json` declares the Node version (`devEngines.runtime`) and the pnpm version (`packageManager`). With [mise](https://mise.jdx.dev/), `mise install` installs exactly those versions, as pinned with checksums in `mise.lock`. Without mise, use the same Node version; pnpm switches to the declared version itself.
 
 ```sh
+mise install
 pnpm install
 pnpm check         # format and lint
 pnpm check:types   # TypeScript
@@ -19,6 +20,8 @@ pnpm knip          # unused files and dependencies
 pnpm test
 pnpm build         # dist/ for publishing
 ```
+
+To change a tool version, edit `package.json`, then run `mise lock` and commit both files.
 
 ## License
 

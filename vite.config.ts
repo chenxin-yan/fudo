@@ -1,12 +1,13 @@
 import cloudflare from '@cloudflare/oxlint-config/vite-plus';
 import { defineConfig } from 'vite-plus';
 
-// What every cached task fingerprints besides the files it reads: the toolchain (Nix's Node and
-// pnpm) and the dependency versions, which automatic tracking cannot see in the Nix store.
+// What every cached task fingerprints besides the files it reads: the toolchain mise installs outside
+// the repository, and the dependency versions.
 const inputs = [
   { auto: true },
-  { pattern: 'flake.nix', base: 'workspace' },
-  { pattern: 'flake.lock', base: 'workspace' },
+  { pattern: 'package.json', base: 'workspace' },
+  { pattern: 'mise.toml', base: 'workspace' },
+  { pattern: 'mise.lock', base: 'workspace' },
   { pattern: 'pnpm-lock.yaml', base: 'workspace' },
   { pattern: 'pnpm-workspace.yaml', base: 'workspace' },
   '!dist/**',
@@ -21,7 +22,8 @@ export default defineConfig({
     arrowParens: 'avoid',
     sortImports: true,
     sortPackageJson: false,
-    ignorePatterns: ['.github/**'],
+    // mise generates its lock files; reformatting them would break their digests.
+    ignorePatterns: ['.github/**', '.mise/**', 'mise.lock'],
   },
   lint: {
     extends: [cloudflare],
@@ -53,7 +55,7 @@ export default defineConfig({
   pack: { entry: ['src/index.ts'], dts: true, format: ['esm'], sourcemap: true },
   run: {
     tasks: {
-      'check:task': check("vp check && sh -c 'nixfmt --check flake.nix'"),
+      'check:task': check('vp check'),
       'check:types:task': check('tsc --noEmit -p tsconfig.json'),
       'test:task': { command: 'vp test run', cache: false },
     },
