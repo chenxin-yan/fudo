@@ -2,8 +2,8 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  # release.yml runs CI for every push to main before it versions or publishes.
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}

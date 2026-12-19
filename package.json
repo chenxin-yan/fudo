@@ -47,12 +47,15 @@
     "check:fix": "vp run format:fix && vp run lint:fix && vp run check",
     "check:types": "vp run check:types:task",
     "check:effect": "effect-tsgo diagnostics --project tsconfig.json --lspconfig {} --format text",
-    "check:deps": "knip"
+    "check:deps": "knip",
+    "release:version": "changeset version && pnpm install --lockfile-only --ignore-scripts"
   },
   "peerDependencies": {
     "effect": "^4.2.0"
   },
   "devDependencies": {
+    "@changesets/changelog-github": "catalog:",
+    "@changesets/cli": "catalog:",
     "@cloudflare/oxlint-config": "catalog:",
     "@effect/tsgo": "catalog:",
     "@types/node": "catalog:",
