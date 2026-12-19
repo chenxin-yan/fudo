@@ -38,16 +38,16 @@
   "scripts": {
     "build": "vp pack",
     "prepack": "vp pack",
-    "knip": "knip",
+    "test": "vp run test:task",
     "lint": "vp lint",
     "lint:fix": "vp lint --fix",
     "format": "vp fmt --check",
     "format:fix": "vp fmt",
-    "check": "vp run check:task",
-    "check:fix": "vp check --fix",
+    "check": "vp run check:task && vp run check:types && vp run check:effect --severity error && pnpm peers check && vp run check:deps",
+    "check:fix": "vp run format:fix && vp run lint:fix && vp run check",
     "check:types": "vp run check:types:task",
     "check:effect": "effect-tsgo diagnostics --project tsconfig.json --lspconfig {} --format text",
-    "test": "vp run test:task"
+    "check:deps": "knip"
   },
   "peerDependencies": {
     "effect": "^4.2.0"

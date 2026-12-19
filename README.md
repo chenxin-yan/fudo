@@ -13,12 +13,10 @@ The npm package is `fudokit`. Fudo is in early development: nothing is usable ye
 ```sh
 mise install
 pnpm install
-pnpm check         # format and lint
-pnpm check:types   # TypeScript
-pnpm check:effect  # Effect diagnostics
-pnpm knip          # unused files and dependencies
+pnpm check       # every static check: format, lint, types, Effect, peers, unused code
+pnpm check:fix   # apply format and lint fixes, then check
 pnpm test
-pnpm build         # dist/ for publishing
+pnpm build       # dist/ for publishing
 ```
 
 To change a tool version, edit `package.json`, then run `mise lock` and commit both files.
