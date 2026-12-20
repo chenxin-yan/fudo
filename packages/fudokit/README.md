@@ -58,7 +58,7 @@ const observation = await Effect.runPromise(request.decodeObservation({ phase: '
 
 Omit `payload` for a command without arguments. The payload schema decodes command data. It does not add a parameter to the modeled transition or run a driver. Observations use decoded state values. The decoders reject unknown names, missing fields and invalid values with `Schema.SchemaError`.
 
-Return fixed lists directly for completion. For a list built in a loop, a computed name or a conditional choice of fields, the affected type falls back to `unknown`. Validate external data with the concrete build's decoders and narrow the result before use. A build checks that each returned handle belongs to it and appears only once.
+Return fixed lists directly for completion. For a list built in a loop, a computed name, a conditionally present payload or a conditional choice of fields, the affected type falls back to `unknown`. Validate external data with the concrete build's decoders and narrow the result before use. A build checks that each returned handle belongs to it and appears only once.
 
 ## Avoid dropping a rule
 
