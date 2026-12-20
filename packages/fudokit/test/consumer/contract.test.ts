@@ -1,4 +1,4 @@
-import { Context, Effect, Schema, SchemaGetter } from 'effect';
+import { Context, Effect, Schema, SchemaGetter, Unify } from 'effect';
 import { Expr, Spec } from 'fudokit';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
@@ -50,6 +50,9 @@ it('carries only projected names and decoded types to case data, dispatch and ob
     Cancel: () => calls.pop(),
   };
   const model = Effect.runSync(Submit('3').pipe(Effect.provideService(Enabled, true)));
+  expectTypeOf(Submit.name).toEqualTypeOf<'Submit'>();
+  expectTypeOf(model.name).toEqualTypeOf<'Submit'>();
+  expect(model.name).toBe(Submit.name);
   const command = Effect.runSync(model.decodeCommand({ name: 'Send', payload: '3' }));
   if (command.name === 'Send') {
     handlers.Send(command);
@@ -73,6 +76,8 @@ it('carries only projected names and decoded types to case data, dispatch and ob
 });
 
 it('keeps fragment errors and services with or without an input', () => {
+  expectTypeOf(Retry.name).toEqualTypeOf<'Retry'>();
+  expectTypeOf<Effect.Success<ReturnType<typeof Retry>>['name']>().toEqualTypeOf<'Retry'>();
   expect(Retry.name).toBe('Retry');
   expect(Retry.inputSchema).toBe(Schema.Void);
   expectTypeOf(Retry).parameters.toEqualTypeOf<[]>();
@@ -82,6 +87,18 @@ it('keeps fragment errors and services with or without an input', () => {
     'Disabled' | Spec.InvalidModel | Schema.SchemaError
   >();
   expect(Effect.runSync(Retry().pipe(Effect.provideService(Enabled, false), Effect.flip))).toBe('Disabled');
+});
+
+it('does not invent a literal name for a runtime string', () => {
+  const name: string = 'Runtime';
+  const build = Spec.define(name, function* () {
+    const flag = yield* Spec.state('flag', Schema.Boolean);
+    yield* Spec.init(Expr.eq(flag, false));
+  });
+  const model = Effect.runSync(build());
+  expectTypeOf(build.name).toEqualTypeOf<string>();
+  expectTypeOf(model.name).toEqualTypeOf<string>();
+  expect(model.name).toBe(name);
 });
 
 it('rejects unexpected JavaScript arguments before running a no-input body', () => {
@@ -136,9 +153,9 @@ it('does not promise a static payload when its presence depends on the build', (
   expectTypeOf<Spec.Command<typeof Optional>>().toBeUnknown();
   expectTypeOf<Spec.Command<typeof Variable>>().toBeUnknown();
   for (const Build of [Optional, Variable]) {
-    const optional = Effect.runSync(Build(true));
+    const optional = Effect.runSync(Unify.unify(Build(true)));
     expect(Effect.runSync(optional.decodeCommand({ name: 'Start' }))).toEqual({ name: 'Start' });
-    const required = Effect.runSync(Build(false));
+    const required = Effect.runSync(Unify.unify(Build(false)));
     expect(Effect.runSync(Effect.flip(required.decodeCommand({ name: 'Start' }))).message).toContain('payload');
   }
 });
