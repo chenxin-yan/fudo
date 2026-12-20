@@ -147,7 +147,7 @@ it('retains literal domains and the left operand in pipes', () => {
     const ready = phase.pipe(Expr.eq('ready'));
     expect(ready).toEqual(Expr.eq(phase, 'ready'));
     expect(count.pipe(Expr.sub(3))).toEqual(Expr.sub(count, 3));
-    expectTypeOf(phase).not.toExtend<Spec.State<string>>();
+    expectTypeOf<Readonly<typeof phase>>().not.toExtend<Spec.State<string>>();
     expectTypeOf(phase).toEqualTypeOf<Spec.State<'ready' | 'down'>>();
     expectTypeOf(ready).not.toExtend<Parameters<typeof Expr.add>[0]>();
     expectTypeOf<boolean>().not.toExtend<Parameters<typeof Spec.init>[0]>();
@@ -164,4 +164,28 @@ it('fails an empty definition without launching a checker', () => {
     yield* Effect.void;
   });
   expect(Effect.runSync(Effect.flip(Empty(undefined)))).toMatchObject({ _tag: 'InvalidModel', path: 'states' });
+});
+
+it('does not retain a caller-owned range object in the model', () => {
+  const bounds = { ...Expr.range(0, 10) };
+  const Build = Spec.define('Bounds', Schema.Void, function* () {
+    const n = yield* Spec.state('n', Schema.Natural);
+    yield* Spec.init(Expr.inSet(n, bounds));
+  });
+  const model = Effect.runSync(Build(undefined));
+  Object.assign(bounds, { to: 20 });
+  expect(model[declarations].init).toMatchObject([{ set: { from: 0, to: 10 } }]);
+});
+
+it('validates deep predicates with shared subexpressions without recursive expansion', () => {
+  const Build = Spec.define('Deep', Schema.Void, function* () {
+    const n = yield* Spec.state('n', Schema.Natural);
+    yield* Spec.init(Expr.eq(n, 0));
+    let predicate = Expr.eq(n, 0);
+    for (let i = 0; i < 10_000; i++) {
+      predicate = Expr.or(predicate, predicate);
+    }
+    yield* Spec.invariant('Zero', predicate);
+  });
+  expect(Effect.runSync(Build(undefined))[declarations].invariants).toHaveLength(1);
 });

@@ -88,36 +88,53 @@ export const state = Effect.fnUntraced(function* <A extends Scalar>(
   return Object.freeze({ ...Pipeable.Prototype, [node]: ref });
 });
 
-function validateTerm(builder: Builder, expr: Term, path: string): InvalidModel | undefined {
-  if (!Predicate.isObjectKeyword(expr)) {
-    return literalError(expr, path);
-  }
-  if (expr._tag === 'State') {
-    if (builder.states.get(expr.name) !== expr) {
-      return new InvalidModel({ path, message: `State "${expr.name}" belongs to a different build` });
+function validateTerm(builder: Builder, root: Term, rootPath: string): InvalidModel | undefined {
+  const pending = [{ expr: root, path: rootPath }];
+  const seen = new Set<Expression>();
+  // Push right before left so a shared invalid reference reports its first use.
+  while (pending.length) {
+    const item = pending.pop();
+    if (!item) {
+      break;
     }
-    return;
-  }
-  if (expr._tag === 'Not') {
-    return validateTerm(builder, expr.operand, `${path}.operand`);
-  }
-  if (expr._tag === 'InSet') {
-    const error = validateTerm(builder, expr.operand, `${path}.operand`);
-    if (error) {
-      return error;
-    }
-    if (expr.set._tag === 'Values') {
-      for (const value of expr.set.values) {
-        const issue = literalError(value, path);
-        if (issue) {
-          return issue;
-        }
+    const { expr, path } = item;
+    if (!Predicate.isObjectKeyword(expr)) {
+      const error = literalError(expr, path);
+      if (error) {
+        return error;
       }
-      return;
+      continue;
     }
-    return validateTerm(builder, expr.set.from, `${path}.from`) ?? validateTerm(builder, expr.set.to, `${path}.to`);
+    if (seen.has(expr)) {
+      continue;
+    }
+    seen.add(expr);
+    switch (expr._tag) {
+      case 'State':
+        if (builder.states.get(expr.name) !== expr) {
+          return new InvalidModel({ path, message: `State "${expr.name}" belongs to a different build` });
+        }
+        break;
+      case 'Not':
+        pending.push({ expr: expr.operand, path: path + '.operand' });
+        break;
+      case 'InSet':
+        if (expr.set._tag === 'Range') {
+          pending.push({ expr: expr.set.to, path: path + '.to' }, { expr: expr.set.from, path: path + '.from' });
+        } else {
+          for (const value of expr.set.values) {
+            const error = literalError(value, path);
+            if (error) {
+              return error;
+            }
+          }
+        }
+        pending.push({ expr: expr.operand, path: path + '.operand' });
+        break;
+      default:
+        pending.push({ expr: expr.right, path: path + '.right' }, { expr: expr.left, path: path + '.left' });
+    }
   }
-  return validateTerm(builder, expr.left, `${path}.left`) ?? validateTerm(builder, expr.right, `${path}.right`);
 }
 
 export const init = Effect.fnUntraced(function* (predicate: Expr<boolean>) {

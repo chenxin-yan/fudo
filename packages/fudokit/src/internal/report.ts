@@ -70,7 +70,7 @@ export type Report = Observation &
     | { readonly _tag: 'Passed'; readonly reason: 'complete' }
     | {
         readonly _tag: 'Violation';
-        readonly reason: 'invariant';
+        readonly reason: 'invariant' | 'schema';
         readonly property: string;
         readonly trace: ReadonlyArray<Step>;
       }
@@ -116,7 +116,13 @@ export const decode = Effect.fnUntraced(function* (
       const id = error.text.match(/^Invariant (\w+) is violated/u)?.[1];
       const property = id === 'TypeOK' ? 'TypeOK' : id && artifacts.names.invariants[id];
       if (property !== undefined) {
-        return { ...observation, _tag: 'Violation', reason: 'invariant', property, trace: yield* readTrace(evidence) };
+        return {
+          ...observation,
+          _tag: 'Violation',
+          reason: id === 'TypeOK' ? 'schema' : 'invariant',
+          property,
+          trace: yield* readTrace(evidence),
+        };
       }
     }
   }

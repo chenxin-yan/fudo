@@ -94,13 +94,32 @@ export function checkInitialLiterals(predicate: Term): InvalidModel | undefined 
         }
       }
     }
-    if (clause._tag === 'InSet' && clause.set._tag === 'Values') {
+    if (clause._tag === 'InSet') {
       const target = state(clause.operand);
       if (!target) {
         continue;
       }
+      const path = `states.${target.name}.init`;
+      if (clause.set._tag === 'Range') {
+        const { from, to } = clause.set;
+        if (typeof from !== 'number' || typeof to !== 'number' || from > to) {
+          continue;
+        }
+        // Integer bounds are contiguous. For sparse domains check coverage without enumerating the range.
+        const error = checkWrite(target, from, path) ?? checkWrite(target, to, path);
+        if (error) {
+          return error;
+        }
+        if (target.domain._tag === 'Literals') {
+          const covered = new Set(target.domain.values.filter(v => typeof v === 'number' && v >= from && v <= to));
+          if (covered.size !== to - from + 1) {
+            return new InvalidModel({ path, message: 'Initial range contains values outside the literal domain' });
+          }
+        }
+        continue;
+      }
       for (const value of clause.set.values) {
-        const error = checkWrite(target, value, `states.${target.name}.init`);
+        const error = checkWrite(target, value, path);
         if (error) {
           return error;
         }

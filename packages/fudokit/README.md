@@ -50,6 +50,6 @@ const report = await Effect.runPromise(Spec.check(Counter({ limit: 10 }), { time
 // Passed: 1 initial state, 11 distinct states
 ```
 
-`Passed` means TLC completed exploration of this instance, not all possible inputs. `Violation` and `Deadlock` carry a trace starting with the initial state. Counts on early stops are observations, not graph sizes. A process timeout yields `Inconclusive`; no timeout applies by default. Interruption stops the JVM and interrupts the Effect. Model, evaluation and infrastructure errors fail the Effect instead. Computed values are checked by the generated `TypeOK` invariant, not filtered out.
+`Passed` means TLC completed exploration of this instance, not all possible inputs. `Violation` and `Deadlock` carry a trace starting with the initial state. Counts on early stops are observations, not graph sizes. A process timeout yields `Inconclusive`; no timeout applies by default. Interruption stops the JVM and interrupts the Effect. Model, evaluation and infrastructure errors fail the Effect instead. Computed values are checked by the generated `TypeOK` invariant, not filtered out. Its violation has `reason: 'schema'`, distinct from a user invariant with the same name.
 
 Save `report.evidence` for replay. Write `artifacts.module` and `artifacts.config` as `Model.tla` and `Model.cfg` in a fresh directory with the verified `tla2tools.jar`. Run `checker.command` there with the recorded JVM and timeout. Keep `artifacts.names` to translate variables, actions, properties and interned strings back to author names.
