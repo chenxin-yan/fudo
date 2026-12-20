@@ -19,6 +19,8 @@ export type Reachability = { readonly name: string; readonly evidence: Evidence 
 export type Progress = Finding & { readonly name: string; readonly fairness: Artifacts['fairness'] };
 
 export type Report = (Finding | (Observation & { readonly _tag: 'Unreachable'; readonly reason: 'unreachable' })) & {
+  /** The independent safety run, even when a temporal counterexample takes precedence. */
+  readonly safety: Finding;
   readonly progress: ReadonlyArray<Progress>;
   readonly reachability: ReadonlyArray<Reachability>;
 };
@@ -50,10 +52,11 @@ export const checkModel = Effect.fnUntraced(function* (
     }
     progress.push({ ...result, name: property.name, fairness: artifacts.fairness });
   }
-  const report: Report = { ...primary, reachability, progress };
+  const runs = { safety: primary, reachability, progress };
   if (violation && (primary._tag === 'Passed' || primary._tag === 'Inconclusive')) {
-    return { ...violation, progress, reachability };
+    return { ...violation, ...runs };
   }
+  const report: Report = { ...primary, ...runs };
   if (primary._tag === 'Passed') {
     if (reachability.some(r => r._tag === 'Unreachable')) {
       return { ...report, _tag: 'Unreachable', reason: 'unreachable' };

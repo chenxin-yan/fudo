@@ -27,11 +27,22 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
         when: Expr.and(ready, receipt),
         updates: [Spec.set(phase, 'replied')],
       });
+      yield* Spec.invariant('ReplyHasReceipt', Expr.implies(replied, receipt));
+      yield* Spec.reachable('CanRetry', Expr.and(ready, receipt));
       yield* Spec.eventually('FirstReply', replied);
       yield* Spec.leadsTo('EveryReply', { when: ready, eventually: replied });
     });
     const unfair = await Effect.runPromise(Spec.check(Retry(false)));
-    expect(unfair).toMatchObject({ _tag: 'Violation', property: 'EveryReply' });
+    expect(unfair).toMatchObject({
+      _tag: 'Violation',
+      property: 'EveryReply',
+      safety: {
+        _tag: 'Passed',
+        evidence: { artifacts: { config: expect.stringContaining('INVARIANT p0_ReplyHasReceipt') } },
+      },
+      reachability: [{ _tag: 'Reached', name: 'CanRetry' }],
+    });
+    expect(unfair.evidence.artifacts.config).toContain('PROPERTY Progress');
     expect(unfair.progress).toMatchObject([
       { name: 'FirstReply', _tag: 'Passed' },
       {
@@ -72,6 +83,7 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
     expect(weak).toMatchObject({
       _tag: 'Violation',
       reason: 'temporal',
+      safety: { _tag: 'Inconclusive', reason: 'timeout', evidence: { timedOut: true } },
       loop: { _tag: 'Cycle', action: 'Toggle', toIndex: 0 },
     });
     expect(await Effect.runPromise(Spec.check(Link('strong')))).toMatchObject({
