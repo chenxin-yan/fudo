@@ -1,8 +1,8 @@
 # Fudo
 
-Fudo is a formal verification toolkit in TypeScript and Effect. Describe how a system may behave and what must always hold in one specification, then use it for deterministic simulation, model checking with TLC and trace validation. The system you describe can be written in any language.
+Fudo is a formal verification toolkit in TypeScript and Effect. Describe what a system can do and what must hold. The model can describe a system written in any language. A check verifies the model, not the implementation.
 
-`fudokit` is in early development. You can build and check symbolic models. Simulation and implementation trace validation are not available yet.
+`fudokit` is in early development. Simulation and implementation trace validation are not available yet. To run this example, install `fudokit` and its `effect` peer, then [provision Java and TLC](#check-a-model).
 
 ```ts
 import { Effect, Schema } from 'effect';
@@ -56,12 +56,12 @@ curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.j
 
 Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.layer`. To use an environment variable, read it in your entry point. The timeout applies separately to each checker process including JVM startup.
 
-Keep the build as an Effect. To reuse a snapshot within one program, cache the build, not the verification:
+Each execution of the build creates a new snapshot. To check the same snapshot with two different per-query budgets, cache the build within the program, not the verification:
 
 ```ts
 const program = Effect.gen(function* () {
   const build = yield* Effect.cached(Counter({ limit: 10 }));
-  return yield* Spec.check(build);
+  return yield* Effect.all([Spec.check(build, { timeoutMs: 5000 }), Spec.check(build, { timeoutMs: 30_000 })]);
 });
 await Effect.runPromise(program.pipe(Effect.provide(checker)));
 ```
