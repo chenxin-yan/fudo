@@ -1,9 +1,9 @@
 {
   "name": "fudokit",
   "version": "0.0.0",
-  "description": "Correctness as code: specify how a system may behave and what must hold, then simulate, model-check and replay it.",
+  "description": "A formal verification toolkit in TypeScript and Effect. Specify how a system may behave and what must hold, then simulate, model-check and replay it.",
   "keywords": [
-    "correctness",
+    "formal-verification",
     "specification",
     "model-checking",
     "simulation",
@@ -45,7 +45,7 @@
     "format:fix": "vp fmt",
     "check": "vp run check:task && vp run check:types && vp run check:effect --severity error && pnpm peers check && vp run check:deps",
     "check:fix": "vp run format:fix && vp run lint:fix && vp run check",
-    "check:types": "vp run check:types:task",
+    "check:types": "vp run check:types:task && pnpm --filter fudo-website check:types",
     "check:effect": "effect-tsgo diagnostics --project tsconfig.json --lspconfig {} --format text",
     "check:deps": "knip"
   },
