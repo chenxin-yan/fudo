@@ -1,7 +1,7 @@
 import { Context, Effect, Pipeable, Predicate, Schema } from 'effect';
 
 import { checkWrite, domainOf, InvalidModel, literalError } from './internal/domain.ts';
-import { checkInitialLiterals, planInit } from './internal/init.ts';
+import { checkInitialLiterals, validateInit } from './internal/init.ts';
 import { assignment, declarations, node, term } from './internal/model.ts';
 import type {
   Action,
@@ -51,13 +51,13 @@ export function define<S extends Schema.Constraint, Y extends Effect.Effect<unkn
       return yield* new InvalidModel({ path: 'states', message: 'Declare at least one state variable' });
     }
     const states = Object.freeze([...builder.states.values()]);
-    const initial = planInit(states, builder.init);
-    if ('_tag' in initial) {
-      return yield* initial;
+    const error = validateInit(states, builder.init);
+    if (error) {
+      return yield* error;
     }
     const data = Object.freeze({
       states,
-      init: initial,
+      init: Object.freeze([...builder.init]),
       actions: Object.freeze([...builder.actions]),
       invariants: Object.freeze([...builder.invariants]),
     });
