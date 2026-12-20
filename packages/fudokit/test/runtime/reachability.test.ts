@@ -9,6 +9,7 @@ const Counter = Spec.define('Counter', Schema.Boolean, function* (unsafe) {
   yield* Spec.action('Inc', { when: Expr.lt(n, 2), updates: [Spec.set(n, Expr.add(n, 1))] });
   yield* Spec.terminal(Expr.eq(n, 2));
   if (unsafe) {
+    yield* Spec.reachable('Enabled', Expr.gt(2, 0));
     yield* Spec.reachable('one', Expr.eq(n, 1));
     yield* Spec.invariant('BelowTwo', Expr.lt(n, 2));
   } else {
@@ -36,11 +37,14 @@ it.skipIf(!process.env.TLA2TOOLS_JAR)(
     expect(await Effect.runPromise(Spec.check(Counter(true)))).toMatchObject({
       _tag: 'Violation',
       property: 'BelowTwo',
-      reachability: [{ name: 'one', _tag: 'Reached' }],
+      reachability: [
+        { name: 'Enabled', _tag: 'Reached', witness: [{ state: { n: 0 } }] },
+        { name: 'one', _tag: 'Reached' },
+      ],
     });
     expect(await Effect.runPromise(Spec.check(Counter(true), { timeoutMs: 1 }))).toMatchObject({
       _tag: 'Inconclusive',
-      reachability: [{ _tag: 'Inconclusive' }],
+      reachability: [{ _tag: 'Inconclusive' }, { _tag: 'Inconclusive' }],
     });
   },
 );

@@ -60,11 +60,30 @@ it('validates concrete initial values and updates but preserves computed writes'
   expect(Effect.runSync(Balance('computed'))[declarations].actions).toHaveLength(1);
 });
 
-it('retains both bounds of grouped numeric filters and supports piped finite choices', () => {
+it.each([0, 10])('rejects %i outside grouped numeric bounds with piped choices', value => {
   const Build = Spec.define('Build', Schema.Void, function* () {
     const n = yield* Spec.state('n', Schema.Int.check(Schema.isGreaterThan(0).and(Schema.isLessThan(10))));
     yield* Spec.init(n.pipe(Expr.inSet([1, 9])));
-    yield* Spec.action('Step', { updates: [Spec.set(n, 10)] });
+    yield* Spec.action('Step', { updates: [Spec.set(n, value)] });
   });
   expect(Effect.runSync(Effect.flip(Build(undefined)))).toMatchObject({ path: 'actions.Step.updates[0].value' });
+});
+
+it('checks nonempty literal ranges, including holes in a literal domain', () => {
+  const Build = Spec.define('Range', Schema.Boolean, function* (sparse) {
+    const n = yield* Spec.state('n', sparse ? Schema.Literals([0, 2]) : Schema.Natural);
+    yield* Spec.init(Expr.inSet(n, Expr.range(sparse ? 0 : -1, 2)));
+  });
+  for (const sparse of [true, false]) {
+    expect(Effect.runSync(Effect.flip(Build(sparse)))).toMatchObject({ path: 'states.n.init' });
+  }
+});
+
+it('does not silently turn an overlapping oneOf into anyOf', () => {
+  const exclusive = Schema.Union([Schema.Literal('A'), Schema.Literal('A'), Schema.Literal('B')], { mode: 'oneOf' });
+  const Build = Spec.define('Exclusive', Schema.Void, function* () {
+    const s = yield* Spec.state('s', exclusive);
+    yield* Spec.init(Expr.eq(s, 'A'));
+  });
+  expect(Effect.runSync(Effect.flip(Build(undefined)))).toMatchObject({ path: 'states.s' });
 });

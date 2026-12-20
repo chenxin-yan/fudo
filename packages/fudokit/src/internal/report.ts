@@ -74,7 +74,7 @@ export type Finding = Observation &
     | { readonly _tag: 'Passed'; readonly reason: 'complete' }
     | {
         readonly _tag: 'Violation';
-        readonly reason: 'invariant' | 'terminal-overlap';
+        readonly reason: 'invariant' | 'schema' | 'terminal-overlap';
         readonly property: string;
         readonly trace: ReadonlyArray<Step>;
       }
@@ -168,7 +168,7 @@ export const decodeSearch = Effect.fnUntraced(function* (
         return {
           ...observation,
           _tag: 'Violation',
-          reason: 'invariant',
+          reason: id === 'TypeOK' ? 'schema' : 'invariant',
           property,
           trace: yield* readTrace(evidence),
         };

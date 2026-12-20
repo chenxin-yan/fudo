@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 import { Effect, Predicate, Schema } from 'effect';
 
@@ -57,27 +57,22 @@ interface Output {
   readonly timedOut: boolean;
 }
 
-function launch(cwd: string, options: CheckOptions) {
+function launch(cwd: string, java: string, options: CheckOptions) {
   return Effect.callback<Output, CheckerError>(resume => {
     let timedOut = false;
     let timer: NodeJS.Timeout | undefined;
     const closed = Promise.withResolvers<void>();
     let child: ChildProcess;
     try {
-      child = execFile(
-        options.java ?? 'java',
-        args,
-        { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
-        (error, stdout, stderr) => {
-          clearTimeout(timer);
-          closed.resolve();
-          if (error && typeof error.code !== 'number' && !timedOut) {
-            resume(Effect.fail(new CheckerError({ message: 'Cannot run Java 21: ' + error.message })));
-            return;
-          }
-          resume(Effect.succeed({ status: child.exitCode, stdout, stderr, timedOut }));
-        },
-      );
+      child = execFile(java, args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
+        clearTimeout(timer);
+        closed.resolve();
+        if (error && typeof error.code !== 'number' && !timedOut) {
+          resume(Effect.fail(new CheckerError({ message: 'Cannot run Java 21: ' + error.message })));
+          return;
+        }
+        resume(Effect.succeed({ status: child.exitCode, stdout, stderr, timedOut }));
+      });
     } catch (error) {
       resume(Effect.fail(new CheckerError({ message: 'Cannot run Java 21: ' + String(error) })));
       return;
@@ -113,7 +108,9 @@ const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, 
       await writeFile(join(cwd, 'Model.cfg'), artifacts.config);
     }),
   );
-  const output = yield* launch(cwd, options);
+  const executable = options.java ?? 'java';
+  const java = executable.includes('/') || executable.includes(sep) ? resolve(executable) : executable;
+  const output = yield* launch(cwd, java, options);
   const messages = Array.from(
     output.stdout.matchAll(/@!@!@STARTMSG (\d+):(\d+) @!@!@\r?\n([\s\S]*?)\r?\n@!@!@ENDMSG \1 @!@!@/gu),
     match => ({ code: Number(match[1]), severity: Number(match[2]), text: match[3] ?? '' }),
@@ -138,8 +135,8 @@ const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, 
       release: 'v1.8.0',
       sha256: digest,
       version: messages.find(m => m.code === 2262)?.text,
-      jvm: output.stderr.trim(),
-      command: [options.java ?? 'java', ...args],
+      jvm: output.stderr.match(/^(?:openjdk|java) version "[^"]+"/mu)?.[0] ?? '',
+      command: [java, ...args],
       timeoutMs: options.timeoutMs,
     },
   };
