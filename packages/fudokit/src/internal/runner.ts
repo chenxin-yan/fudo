@@ -123,7 +123,11 @@ const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, 
           'Java failed to start: unrecognized JVM option. Check JAVA_TOOL_OPTIONS, JDK_JAVA_OPTIONS and _JAVA_OPTIONS.',
       });
     }
-    if (output.stderr.includes('Could not create the Java Virtual Machine')) {
+    if (
+      [output.stdout, output.stderr].some(stream =>
+        /^Error occurred during initialization of VM|^Error: Could not create the Java Virtual Machine/mu.test(stream),
+      )
+    ) {
       return yield* new CheckerError({ message: 'Java failed to start. Check JVM options and available memory.' });
     }
   }
