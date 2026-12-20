@@ -1,0 +1,162 @@
+import { Context, Effect, Pipeable, Predicate, Schema } from 'effect';
+
+import { assignment, declarations, node, term } from './internal/model.ts';
+import type {
+  Action,
+  Expr,
+  Expression,
+  Term,
+  Invariant,
+  Model,
+  Operand,
+  Scalar,
+  State,
+  StateNode,
+  Update,
+} from './internal/model.ts';
+
+export type { Model, State, Update };
+
+export class InvalidModel extends Schema.TaggedError<InvalidModel>()('InvalidModel', {
+  path: Schema.String,
+  message: Schema.String,
+}) {}
+
+/** Opaque requirement for reusable declaration effects, supplied by define. */
+export interface BuildScope {
+  readonly '~fudokit/Spec/BuildScope': unique symbol;
+}
+
+interface Builder {
+  readonly states: Map<string, StateNode>;
+  readonly init: Array<Expression>;
+  readonly actions: Array<Action>;
+  readonly invariants: Array<Invariant>;
+}
+
+const Builder = Context.Service<BuildScope, Builder>('fudokit/Spec/Builder');
+
+/** Decode the input and collect declarations afresh on each execution. */
+export function define<S extends Schema.Constraint, Y extends Effect.Effect<unknown, unknown, unknown>>(
+  name: string,
+  input: S,
+  body: (decoded: S['Type']) => Generator<Y, void, never>,
+) {
+  const decode = Schema.decodeEffect(input);
+  const declare = Effect.fnUntraced(body);
+  const build = Effect.fnUntraced(function* (encoded: S['Encoded']) {
+    const decoded = yield* decode(encoded);
+    const builder: Builder = { states: new Map(), init: [], actions: [], invariants: [] };
+    yield* Effect.provideService(declare(decoded), Builder, builder);
+    if (builder.states.size === 0) {
+      return yield* new InvalidModel({ path: 'states', message: 'Declare at least one state variable' });
+    }
+    const data = Object.freeze({
+      states: Object.freeze([...builder.states.values()]),
+      init: Object.freeze([...builder.init]),
+      actions: Object.freeze([...builder.actions]),
+      invariants: Object.freeze([...builder.invariants]),
+    });
+    return Object.freeze<Model>({ name, [declarations]: data });
+  });
+  Object.defineProperty(build, 'name', { value: name });
+  return Object.freeze(Object.assign(build, { inputSchema: input } as const));
+}
+
+export const state = Effect.fnUntraced(function* <A extends Scalar>(
+  name: string,
+  schema: Schema.Schema<A>,
+): Effect.fn.Return<State<A>, InvalidModel, BuildScope> {
+  const { states } = yield* Builder;
+  if (states.has(name)) {
+    return yield* new InvalidModel({ path: `states.${name}`, message: 'Duplicate state name' });
+  }
+  const ref = Object.freeze({ _tag: 'State', name, schema } as const);
+  states.set(name, ref);
+  return Object.freeze({ ...Pipeable.Prototype, [node]: ref });
+});
+
+function foreignReference(builder: Builder, expr: Term, path: string): InvalidModel | undefined {
+  if (!Predicate.isObjectKeyword(expr)) {
+    return;
+  }
+  if (expr._tag === 'State') {
+    if (builder.states.get(expr.name) !== expr) {
+      return new InvalidModel({ path, message: `State "${expr.name}" belongs to a different build` });
+    }
+    return;
+  }
+  if (expr._tag === 'Not') {
+    return foreignReference(builder, expr.operand, `${path}.operand`);
+  }
+  if (expr._tag === 'InSet') {
+    return (
+      foreignReference(builder, expr.operand, `${path}.operand`) ??
+      foreignReference(builder, expr.set.from, `${path}.from`) ??
+      foreignReference(builder, expr.set.to, `${path}.to`)
+    );
+  }
+  return foreignReference(builder, expr.left, `${path}.left`) ?? foreignReference(builder, expr.right, `${path}.right`);
+}
+
+export const init = Effect.fnUntraced(function* (predicate: Expr<boolean>) {
+  const builder = yield* Builder;
+  const error = foreignReference(builder, predicate[node], `init[${builder.init.length}]`);
+  if (error) {
+    return yield* error;
+  }
+  builder.init.push(predicate[node]);
+});
+
+export function set<A extends Scalar>(target: State<A>, value: Operand<NoInfer<A>>): Update {
+  return Object.freeze({ [assignment]: Object.freeze({ target: target[node], value: term(value) }) });
+}
+
+export interface ActionOptions {
+  readonly when?: Expr<boolean>;
+  readonly updates: ReadonlyArray<Update>;
+}
+
+export const action = Effect.fnUntraced(function* (name: string, { when, updates }: ActionOptions) {
+  const builder = yield* Builder;
+  const path = `actions.${name}`;
+  if (builder.actions.some(action => action.name === name)) {
+    return yield* new InvalidModel({ path, message: 'Duplicate action name' });
+  }
+  const guardError = when && foreignReference(builder, when[node], `${path}.when`);
+  if (guardError) {
+    return yield* guardError;
+  }
+  if (updates.length === 0) {
+    return yield* new InvalidModel({ path: `${path}.updates`, message: 'Expected at least one update' });
+  }
+  const targets = new Set<StateNode>();
+  for (const [index, update] of updates.entries()) {
+    const { target, value } = update[assignment];
+    const at = `${path}.updates[${index}]`;
+    const error = foreignReference(builder, target, `${at}.target`) ?? foreignReference(builder, value, `${at}.value`);
+    if (error) {
+      return yield* error;
+    }
+    if (targets.has(target)) {
+      return yield* new InvalidModel({ path: `${at}.target`, message: `Duplicate update for "${target.name}"` });
+    }
+    targets.add(target);
+  }
+  builder.actions.push(
+    Object.freeze({ name, ...(when && { when: when[node] }), updates: Object.freeze([...updates]) }),
+  );
+});
+
+export const invariant = Effect.fnUntraced(function* (name: string, predicate: Expr<boolean>) {
+  const builder = yield* Builder;
+  const path = `invariants.${name}`;
+  if (builder.invariants.some(invariant => invariant.name === name)) {
+    return yield* new InvalidModel({ path, message: 'Duplicate invariant name' });
+  }
+  const error = foreignReference(builder, predicate[node], `${path}.predicate`);
+  if (error) {
+    return yield* error;
+  }
+  builder.invariants.push(Object.freeze({ name, predicate: predicate[node] }));
+});
