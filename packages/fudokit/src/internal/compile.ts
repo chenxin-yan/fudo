@@ -2,7 +2,7 @@ import { Predicate } from 'effect';
 
 import { planTlaInit } from './init.ts';
 import { assignment, declarations } from './model.ts';
-import type { BinaryOp, Expression, Model, Scalar, StateNode, Term } from './model.ts';
+import type { BinaryOp, Expression, Invariant, Model, Scalar, StateNode, Term } from './model.ts';
 
 const operators: Record<BinaryOp, string> = {
   Eq: '=',
@@ -38,7 +38,7 @@ function conjunction(parts: ReadonlyArray<string>) {
   return parts.map(part => String.raw`  /\ ` + part).join('\n');
 }
 
-export function compile(model: Model): Artifacts {
+export function compile(model: Model, target?: Invariant): Artifacts {
   const data = model[declarations];
   const names: Artifacts['names'] = { states: {}, actions: {}, invariants: {}, strings: {} };
   const variables = new Map<StateNode, string>();
@@ -197,7 +197,7 @@ export function compile(model: Model): Artifacts {
   const config = ['INIT Init', 'NEXT Next', 'INVARIANT TypeOK'];
   const vars = '<<' + [...variables.values()].join(', ') + '>>';
   const work = Object.keys(names.actions).join(String.raw` \/ `) || String.raw`FALSE /\ UNCHANGED ` + vars;
-  if (data.terminal) {
+  if (data.terminal && !target) {
     lines.push(
       'Work == ' + work,
       'Done == ' + render(data.terminal),
@@ -209,7 +209,13 @@ export function compile(model: Model): Artifacts {
   } else {
     lines.push('Next == ' + work);
   }
-  for (const [index, invariant] of data.invariants.entries()) {
+  if (target) {
+    names.invariants.NoWitness = target.name;
+    lines.push('NoWitness == ~AtState(' + render(target.predicate) + ')');
+    // Only the safety run judges deadlock. A stalled branch cannot rule out a witness elsewhere.
+    config.push('CHECK_DEADLOCK FALSE', 'INVARIANT NoWitness');
+  }
+  for (const [index, invariant] of (target ? [] : data.invariants).entries()) {
     const id = identifier('p', index, invariant.name);
     names.invariants[id] = invariant.name;
     lines.push(id + ' == AtState(' + render(invariant.predicate) + ')');

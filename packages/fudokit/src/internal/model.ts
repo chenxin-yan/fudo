@@ -101,6 +101,7 @@ export interface Model<C = unknown, O = unknown, R = unknown> {
     readonly terminal?: Expression;
     readonly init: ReadonlyArray<Term>;
     readonly actions: ReadonlyArray<Action>;
+    readonly targets: ReadonlyArray<Invariant>;
     readonly invariants: ReadonlyArray<Invariant>;
   };
 }

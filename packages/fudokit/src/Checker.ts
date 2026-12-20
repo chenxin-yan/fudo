@@ -27,7 +27,7 @@ export interface Observation {
   readonly scope: 'finite-instance';
 }
 
-export type Report = Observation &
+export type Finding = Observation &
   (
     | { readonly _tag: 'Passed'; readonly reason: 'complete' }
     | {
@@ -68,6 +68,8 @@ export class Checker extends Context.Service<
   }
 >()('fudokit/Checker') {}
 
+type Witness = Observation & { readonly _tag: 'Witness'; readonly trace: ReadonlyArray<Step> };
+
 function positiveCount(value: number | undefined) {
   return value !== undefined && Number.isSafeInteger(value) && value > 0;
 }
@@ -75,7 +77,7 @@ function positiveCount(value: number | undefined) {
 export const checkQuery = Effect.fnUntraced(function* (
   artifacts: Artifacts,
   options: CheckOptions,
-): Effect.fn.Return<Report, InvalidModel | CheckerError, Checker> {
+): Effect.fn.Return<Finding | Witness, InvalidModel | CheckerError, Checker> {
   const checker = yield* Checker;
   const result = yield* checker.run(artifacts, options);
   if (result._tag === 'Completed' && result.initialStates === 0) {
@@ -92,6 +94,9 @@ export const checkQuery = Effect.fnUntraced(function* (
       return { ...result, _tag: 'Passed', reason: 'complete' };
     case 'ViolatedInvariant': {
       const { id, ...observation } = result;
+      if (id === 'NoWitness' && artifacts.names.invariants.NoWitness !== undefined) {
+        return { ...observation, _tag: 'Witness' };
+      }
       if (id === 'TerminalIsIdle' && artifacts.names.invariants.TerminalIsIdle !== undefined) {
         return { ...observation, _tag: 'Violation', reason: 'terminal-overlap', property: 'terminal' };
       }

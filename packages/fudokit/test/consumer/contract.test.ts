@@ -81,6 +81,8 @@ it('preserves the guarantees of each report variant in the public types', () => 
   expectTypeOf<Extract<Spec.Report, { reason: 'schema' }>['property']>().toEqualTypeOf<'TypeOK'>();
   expectTypeOf<Extract<Spec.Report, { reason: 'invariant' }>['property']>().toEqualTypeOf<string>();
   expectTypeOf<Extract<Spec.Report, { reason: 'terminal-overlap' }>['property']>().toEqualTypeOf<'terminal'>();
+  type Misses = Extract<Spec.Report, { _tag: 'Unreachable' }>['targets'];
+  expectTypeOf<Misses>().toEqualTypeOf<readonly [string, ...Array<string>]>();
 });
 
 it('requires an explicit provider without erasing projected builds or fragment services', () => {

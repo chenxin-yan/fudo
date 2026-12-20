@@ -1,8 +1,7 @@
 import { Context, Effect, Pipeable, Predicate, Schema } from 'effect';
 
-import { checkQuery } from './Checker.ts';
 import type { CheckOptions } from './Checker.ts';
-import { compile } from './internal/compile.ts';
+import { checkModel } from './internal/check.ts';
 import { checkWrite, domainOf, InvalidModel, literalError } from './internal/domain.ts';
 import { checkInitialLiterals, validateInit } from './internal/init.ts';
 import { actionNode, assignment, declarations, node, term } from './internal/model.ts';
@@ -38,6 +37,7 @@ interface Builder {
   terminal?: Expression;
   readonly init: Array<Expression>;
   readonly actions: Array<Action>;
+  readonly targets: Array<Invariant>;
   readonly invariants: Array<Invariant>;
 }
 
@@ -94,7 +94,7 @@ function definition<S extends Schema.Constraint, Y extends Declaration, P extend
       return yield* new InvalidModel({ path: 'input', message: 'This specification takes no arguments' });
     }
     const decoded = yield* decode(inputs[0]);
-    const builder: Builder = { states: new Map(), init: [], actions: [], invariants: [] };
+    const builder: Builder = { states: new Map(), init: [], actions: [], targets: [], invariants: [] };
     const projection = yield* Effect.provideService(declare(decoded), Builder, builder);
     if (builder.states.size === 0) {
       return yield* new InvalidModel({ path: 'states', message: 'Declare at least one state variable' });
@@ -115,6 +115,7 @@ function definition<S extends Schema.Constraint, Y extends Declaration, P extend
       init: Object.freeze([...builder.init]),
       ...(builder.terminal && { terminal: builder.terminal }),
       actions: Object.freeze([...builder.actions]),
+      targets: Object.freeze([...builder.targets]),
       invariants: Object.freeze([...builder.invariants]),
     });
     return Object.freeze<Model>({ name, ...decoders(projection), [declarations]: data });
@@ -272,28 +273,34 @@ export const action = Effect.fnUntraced(function* <Name extends string>(
   return Object.freeze({ [actionNode]: ref });
 });
 
-export const invariant = Effect.fnUntraced(function* (name: string, predicate: Expr<boolean>) {
-  const builder = yield* Builder;
-  const path = `invariants.${name}`;
-  if (builder.invariants.some(invariant => invariant.name === name)) {
-    return yield* new InvalidModel({ path, message: 'Duplicate invariant name' });
-  }
-  const error = validateTerm(builder, predicate[node], `${path}.predicate`);
-  if (error) {
-    return yield* error;
-  }
-  builder.invariants.push(Object.freeze({ name, predicate: predicate[node] }));
-});
+function namedPredicate(kind: 'invariants' | 'targets') {
+  return Effect.fnUntraced(function* (name: string, predicate: Expr<boolean>) {
+    const builder = yield* Builder;
+    const path = kind + '.' + name;
+    if (builder[kind].some(item => item.name === name)) {
+      return yield* new InvalidModel({ path, message: 'Duplicate property name' });
+    }
+    const error = validateTerm(builder, predicate[node], path + '.predicate');
+    if (error) {
+      return yield* error;
+    }
+    builder[kind].push(Object.freeze({ name, predicate: predicate[node] }));
+  });
+}
+
+export const invariant = namedPredicate('invariants');
+export const reachable = namedPredicate('targets');
 
 export type { CheckOptions };
 export { CheckerError } from './Checker.ts';
-export type { Report, Step } from './Checker.ts';
+export type { Finding, Step } from './Checker.ts';
+export type { Report, Reachability } from './internal/check.ts';
 export type { Artifacts } from './internal/compile.ts';
 export type { Evidence } from './internal/evidence.ts';
 
 export const check = Effect.fnUntraced(function* <E, R>(build: Effect.Effect<Model, E, R>, options: CheckOptions = {}) {
   const model = yield* build;
-  return yield* checkQuery(compile(model), options);
+  return yield* checkModel(model, options);
 });
 
 /** Permit stuttering at the declared stop, without disabling any ordinary action. */
