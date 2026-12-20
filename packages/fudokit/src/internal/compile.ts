@@ -1,7 +1,7 @@
 import { Predicate } from 'effect';
 
 import { assignment, declarations } from './model.ts';
-import type { BinaryOp, Model, Scalar, StateNode, Term } from './model.ts';
+import type { BinaryOp, Invariant, Model, Scalar, StateNode, Term } from './model.ts';
 
 const operators: Record<BinaryOp, string> = {
   Eq: '=',
@@ -37,7 +37,7 @@ function conjunction(parts: ReadonlyArray<string>) {
   return parts.map(part => String.raw`  /\ ` + part).join('\n');
 }
 
-export function compile(model: Model): Artifacts {
+export function compile(model: Model, target?: Invariant): Artifacts {
   const data = model[declarations];
   const names: Artifacts['names'] = { states: {}, actions: {}, invariants: {}, strings: {} };
   const variables = new Map<StateNode, string>();
@@ -142,7 +142,13 @@ export function compile(model: Model): Artifacts {
   } else {
     lines.push('Next == ' + work);
   }
-  for (const [index, invariant] of data.invariants.entries()) {
+  if (target) {
+    names.invariants.NoWitness = target.name;
+    lines.push('NoWitness == ~(' + render(target.predicate) + ')');
+    // Only the safety run judges deadlock. A stalled branch cannot rule out a witness elsewhere.
+    config.push('CHECK_DEADLOCK FALSE', 'INVARIANT NoWitness');
+  }
+  for (const [index, invariant] of (target ? [] : data.invariants).entries()) {
     const id = identifier('p', index, invariant.name);
     names.invariants[id] = invariant.name;
     lines.push(id + ' == ' + render(invariant.predicate));

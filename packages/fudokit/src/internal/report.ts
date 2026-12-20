@@ -57,7 +57,7 @@ const readTrace = Effect.fnUntraced(function* (evidence: Evidence) {
   return steps;
 });
 
-interface Observation {
+export interface Observation {
   readonly evidence: Evidence;
   readonly initialStates: number | undefined;
   readonly distinctStates: number | undefined;
@@ -65,17 +65,17 @@ interface Observation {
   readonly scope: 'finite-instance';
 }
 
-export type Report = Observation &
+export type Finding = Observation &
   (
     | { readonly _tag: 'Passed'; readonly reason: 'complete' }
     | {
         readonly _tag: 'Violation';
-        readonly reason: 'invariant' | 'terminal-overlap';
+        readonly reason: 'invariant' | 'terminal-overlap' | 'witness';
         readonly property: string;
         readonly trace: ReadonlyArray<Step>;
       }
     | { readonly _tag: 'Deadlock'; readonly reason: 'deadlock'; readonly trace: ReadonlyArray<Step> }
-    | { readonly _tag: 'Inconclusive'; readonly reason: 'timeout' }
+    | { readonly _tag: 'Inconclusive'; readonly reason: 'timeout' | 'incomplete-obligation' }
   );
 
 function count(digits?: string) {
@@ -84,7 +84,7 @@ function count(digits?: string) {
 
 export const decode = Effect.fnUntraced(function* (
   evidence: Evidence,
-): Effect.fn.Return<Report, CheckerError | InvalidModel> {
+): Effect.fn.Return<Finding, CheckerError | InvalidModel> {
   const { messages, status, artifacts } = evidence;
   const find = (code: number) => messages.find(message => message.code === code)?.text;
   const initialStates = count(
@@ -125,7 +125,13 @@ export const decode = Effect.fnUntraced(function* (
       }
       const property = id === 'TypeOK' ? 'TypeOK' : id && artifacts.names.invariants[id];
       if (property !== undefined) {
-        return { ...observation, _tag: 'Violation', reason: 'invariant', property, trace: yield* readTrace(evidence) };
+        return {
+          ...observation,
+          _tag: 'Violation',
+          reason: id === 'NoWitness' ? 'witness' : 'invariant',
+          property,
+          trace: yield* readTrace(evidence),
+        };
       }
     }
   }
