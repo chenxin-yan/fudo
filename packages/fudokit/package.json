@@ -30,7 +30,7 @@
   },
   "scripts": {
     "build": "vp run build:task",
-    "prepack": "vp run build:task",
+    "prepack": "vp pack",
     "test": "vp run test:task",
     "check:types": "vp run check:types:task",
     "check:effect": "effect-tsgo diagnostics --project tsconfig.json --lspconfig {} --format text --severity error"

@@ -45,7 +45,7 @@ For [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/conf
 | Deploy command                                                                           | `pnpm exec wrangler deploy`                                                             |
 | [Watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) | `apps/web/*`, `vite.shared.ts`, `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` |
 
-To inspect the built Worker without publishing, run `pnpm -C apps/web exec wrangler deploy --dry-run` after building. Don't pass `--config wrangler.jsonc`: Wrangler uses the Vite plugin's generated config. Keep `NODE_VERSION` in sync with `package.json` when updating Node, and leave preview builds off unless you also enable `preview_urls` in `apps/web/wrangler.jsonc`.
+To inspect the built Worker without publishing, run `pnpm -C apps/web exec wrangler deploy --dry-run` after building. Don't pass `--config wrangler.jsonc`: Wrangler uses the Vite plugin's generated config. Keep `NODE_VERSION` in sync with `package.json` when updating Node. Leave preview builds off unless you [configure Worker Previews](https://developers.cloudflare.com/workers/previews/configuration/) in `apps/web/wrangler.jsonc`.
 
 ### Tests and tooling
 
