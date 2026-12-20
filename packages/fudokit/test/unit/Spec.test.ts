@@ -6,7 +6,7 @@ import { assignment, declarations } from '../../src/internal/model.ts';
 
 it('allocates fresh state each time the same build effect runs', () => {
   const Counter = Spec.define('Counter', Schema.Void, function* () {
-    yield* Spec.state('count', Schema.Natural);
+    yield* Spec.init(Expr.eq(yield* Spec.state('count', Schema.Natural), 0));
   });
   expect(Counter.name).toBe('Counter');
   expect(Counter.inputSchema).toBe(Schema.Void);
@@ -22,9 +22,9 @@ it('allocates fresh state each time the same build effect runs', () => {
 
 it('isolates overlapping runs of a reusable fragment', async () => {
   const fragment = Effect.fnUntraced(function* (name: string) {
-    yield* Spec.state('sharedName', Schema.Boolean);
+    yield* Spec.init(Expr.eq(yield* Spec.state('sharedName', Schema.Boolean), false));
     yield* Effect.yieldNow;
-    yield* Spec.state(name, Schema.Int);
+    yield* Spec.init(Expr.eq(yield* Spec.state(name, Schema.Int), 0));
   });
   const Pair = Spec.define('Pair', Schema.String, function* (name) {
     yield* fragment(name);
@@ -100,6 +100,7 @@ it('rejects a nested reference from a prior run even when the state has the same
   let previous: Spec.State<number> | undefined;
   const Counter = Spec.define('Counter', Schema.Void, function* () {
     const count = yield* Spec.state('count', Schema.Int);
+    yield* Spec.init(Expr.eq(count, 0));
     const value = Expr.add(previous ?? count, 1);
     previous = count;
     yield* Spec.action('Increment', { updates: [Spec.set(count, value)] });
@@ -116,6 +117,7 @@ it('checks ownership of update targets separately from their values', () => {
   let previous: Spec.State<boolean> | undefined;
   const Switch = Spec.define('Switch', Schema.Void, function* () {
     const on = yield* Spec.state('on', Schema.Boolean);
+    yield* Spec.init(Expr.eq(on, false));
     const target = previous ?? on;
     previous = on;
     yield* Spec.action('Enable', { updates: [Spec.set(target, true)] });

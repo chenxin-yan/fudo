@@ -49,12 +49,16 @@ export function range(from: Operand<number>, to: Operand<number>): Range {
 }
 
 export const inSet: {
+  <const B extends Scalar>(
+    set: ReadonlyArray<B>,
+  ): <A extends Scalar>(value: Expr<A> & ([B] extends [A] ? unknown : never)) => Expr<boolean>;
+  <A extends Scalar>(value: Expr<A>, set: ReadonlyArray<NoInfer<A>>): Expr<boolean>;
   (set: Range): (value: Operand<number>) => Expr<boolean>;
   (value: Operand<number>, set: Range): Expr<boolean>;
-} = Function.dual(2, (value: Operand<number>, set: Range) =>
+} = Function.dual(2, (value: Operand<Scalar>, set: Range | ReadonlyArray<Scalar>) =>
   expression<boolean>({
     _tag: 'InSet',
     operand: term(value),
-    set,
+    set: '_tag' in set ? set : Object.freeze({ _tag: 'Values', values: Object.freeze([...set]) }),
   }),
 );

@@ -1,5 +1,4 @@
 import { Pipeable, Predicate } from 'effect';
-import type { Schema } from 'effect';
 
 export const node = Symbol('fudokit/Expr');
 declare const result: unique symbol;
@@ -17,10 +16,20 @@ export interface State<in out A extends Scalar> extends Expr<A> {
   readonly [node]: StateNode;
 }
 
+export interface Bound {
+  readonly op: '<' | '<=' | '>' | '>=';
+  readonly value: number;
+}
+
+export type Domain =
+  | { readonly _tag: 'Boolean' }
+  | { readonly _tag: 'Integer'; readonly bounds: ReadonlyArray<Bound> }
+  | { readonly _tag: 'Literals'; readonly values: ReadonlyArray<Scalar> };
+
 export interface StateNode {
   readonly _tag: 'State';
   readonly name: string;
-  readonly schema: Schema.Schema<Scalar>;
+  readonly domain: Domain;
 }
 
 export interface Range {
@@ -35,7 +44,11 @@ export type Term = Scalar | Expression;
 export type Expression =
   | StateNode
   | { readonly _tag: 'Not'; readonly operand: Term }
-  | { readonly _tag: 'InSet'; readonly operand: Term; readonly set: Range }
+  | {
+      readonly _tag: 'InSet';
+      readonly operand: Term;
+      readonly set: Range | { readonly _tag: 'Values'; readonly values: ReadonlyArray<Scalar> };
+    }
   | { readonly _tag: BinaryOp; readonly left: Term; readonly right: Term };
 
 export function term(value: Operand<Scalar>): Term {
@@ -69,7 +82,7 @@ export interface Model {
   readonly name: string;
   readonly [declarations]: {
     readonly states: ReadonlyArray<StateNode>;
-    readonly init: ReadonlyArray<Expression>;
+    readonly init: ReadonlyArray<Term>;
     readonly actions: ReadonlyArray<Action>;
     readonly invariants: ReadonlyArray<Invariant>;
   };

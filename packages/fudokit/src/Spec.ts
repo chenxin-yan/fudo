@@ -1,5 +1,7 @@
 import { Context, Effect, Pipeable, Predicate, Schema } from 'effect';
 
+import { checkWrite, domainOf, InvalidModel, literalError } from './internal/domain.ts';
+import { checkInitialLiterals, planInit } from './internal/init.ts';
 import { assignment, declarations, node, term } from './internal/model.ts';
 import type {
   Action,
@@ -17,10 +19,7 @@ import type {
 
 export type { Model, State, Update };
 
-export class InvalidModel extends Schema.TaggedError<InvalidModel>()('InvalidModel', {
-  path: Schema.String,
-  message: Schema.String,
-}) {}
+export { InvalidModel };
 
 /** Opaque requirement for reusable declaration effects, supplied by define. */
 export interface BuildScope {
@@ -51,9 +50,14 @@ export function define<S extends Schema.Constraint, Y extends Effect.Effect<unkn
     if (builder.states.size === 0) {
       return yield* new InvalidModel({ path: 'states', message: 'Declare at least one state variable' });
     }
+    const states = Object.freeze([...builder.states.values()]);
+    const initial = planInit(states, builder.init);
+    if ('_tag' in initial) {
+      return yield* initial;
+    }
     const data = Object.freeze({
-      states: Object.freeze([...builder.states.values()]),
-      init: Object.freeze([...builder.init]),
+      states,
+      init: initial,
       actions: Object.freeze([...builder.actions]),
       invariants: Object.freeze([...builder.invariants]),
     });
@@ -71,14 +75,18 @@ export const state = Effect.fnUntraced(function* <A extends Scalar>(
   if (states.has(name)) {
     return yield* new InvalidModel({ path: `states.${name}`, message: 'Duplicate state name' });
   }
-  const ref = Object.freeze({ _tag: 'State', name, schema } as const);
+  const domain = domainOf(schema, `states.${name}`);
+  if (domain._tag === 'InvalidModel') {
+    return yield* domain;
+  }
+  const ref = Object.freeze({ _tag: 'State', name, domain } as const);
   states.set(name, ref);
   return Object.freeze({ ...Pipeable.Prototype, [node]: ref });
 });
 
-function foreignReference(builder: Builder, expr: Term, path: string): InvalidModel | undefined {
+function validateTerm(builder: Builder, expr: Term, path: string): InvalidModel | undefined {
   if (!Predicate.isObjectKeyword(expr)) {
-    return;
+    return literalError(expr, path);
   }
   if (expr._tag === 'State') {
     if (builder.states.get(expr.name) !== expr) {
@@ -87,21 +95,31 @@ function foreignReference(builder: Builder, expr: Term, path: string): InvalidMo
     return;
   }
   if (expr._tag === 'Not') {
-    return foreignReference(builder, expr.operand, `${path}.operand`);
+    return validateTerm(builder, expr.operand, `${path}.operand`);
   }
   if (expr._tag === 'InSet') {
-    return (
-      foreignReference(builder, expr.operand, `${path}.operand`) ??
-      foreignReference(builder, expr.set.from, `${path}.from`) ??
-      foreignReference(builder, expr.set.to, `${path}.to`)
-    );
+    const error = validateTerm(builder, expr.operand, `${path}.operand`);
+    if (error) {
+      return error;
+    }
+    if (expr.set._tag === 'Values') {
+      for (const value of expr.set.values) {
+        const issue = literalError(value, path);
+        if (issue) {
+          return issue;
+        }
+      }
+      return;
+    }
+    return validateTerm(builder, expr.set.from, `${path}.from`) ?? validateTerm(builder, expr.set.to, `${path}.to`);
   }
-  return foreignReference(builder, expr.left, `${path}.left`) ?? foreignReference(builder, expr.right, `${path}.right`);
+  return validateTerm(builder, expr.left, `${path}.left`) ?? validateTerm(builder, expr.right, `${path}.right`);
 }
 
 export const init = Effect.fnUntraced(function* (predicate: Expr<boolean>) {
   const builder = yield* Builder;
-  const error = foreignReference(builder, predicate[node], `init[${builder.init.length}]`);
+  const error =
+    validateTerm(builder, predicate[node], `init[${builder.init.length}]`) ?? checkInitialLiterals(predicate[node]);
   if (error) {
     return yield* error;
   }
@@ -123,7 +141,7 @@ export const action = Effect.fnUntraced(function* (name: string, { when, updates
   if (builder.actions.some(action => action.name === name)) {
     return yield* new InvalidModel({ path, message: 'Duplicate action name' });
   }
-  const guardError = when && foreignReference(builder, when[node], `${path}.when`);
+  const guardError = when && validateTerm(builder, when[node], `${path}.when`);
   if (guardError) {
     return yield* guardError;
   }
@@ -134,7 +152,10 @@ export const action = Effect.fnUntraced(function* (name: string, { when, updates
   for (const [index, update] of updates.entries()) {
     const { target, value } = update[assignment];
     const at = `${path}.updates[${index}]`;
-    const error = foreignReference(builder, target, `${at}.target`) ?? foreignReference(builder, value, `${at}.value`);
+    const error =
+      validateTerm(builder, target, `${at}.target`) ??
+      validateTerm(builder, value, `${at}.value`) ??
+      checkWrite(target, value, `${at}.value`);
     if (error) {
       return yield* error;
     }
@@ -154,7 +175,7 @@ export const invariant = Effect.fnUntraced(function* (name: string, predicate: E
   if (builder.invariants.some(invariant => invariant.name === name)) {
     return yield* new InvalidModel({ path, message: 'Duplicate invariant name' });
   }
-  const error = foreignReference(builder, predicate[node], `${path}.predicate`);
+  const error = validateTerm(builder, predicate[node], `${path}.predicate`);
   if (error) {
     return yield* error;
   }
