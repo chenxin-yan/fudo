@@ -92,13 +92,17 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('official TLC', () => {
     }
   });
 
-  it('explains rejected JVM options without printing environment values', async () => {
-    vi.stubEnv('JAVA_TOOL_OPTIONS', '-XX:NotAnOption=example_marker');
+  it.each([
+    ['-XX:NotAnOption=example_marker', 'unrecognized JVM option'],
+    ['-Xms1g', 'Check JVM options and available memory'],
+    ['-XX:+UseSerialGC', 'Check JVM options and available memory'],
+  ])('explains JVM startup failure for %s without exposing environment values', async (option, diagnostic) => {
+    vi.stubEnv('JAVA_TOOL_OPTIONS', '-Dreview.label=example_marker ' + option);
     try {
       const error = await Effect.runPromise(Effect.flip(Spec.check(Retry(true))));
       expect(error).toMatchObject({
         _tag: 'CheckerError',
-        message: expect.stringContaining('unrecognized JVM option'),
+        message: expect.stringContaining(diagnostic),
       });
       expect(error.message).not.toContain('example_marker');
     } finally {
