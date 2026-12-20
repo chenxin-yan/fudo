@@ -2,22 +2,53 @@ import { Effect, Schema } from 'effect';
 import { expect, it } from 'vite-plus/test';
 
 import { Expr, Spec } from '../../src/index.ts';
+import { planTlaInit } from '../../src/internal/init.ts';
 import { declarations } from '../../src/internal/model.ts';
 
-it('binds finite sources before dependent equalities and residual conditions', () => {
+it.each([true, false])('orders only the TLA+ plan (dependent condition first: %s)', dependentFirst => {
   const Accounts = Spec.define('Accounts', Schema.Void, function* () {
     const a = yield* Spec.state('a', Schema.Natural);
     const b = yield* Spec.state('b', Schema.Natural);
+    const split = Expr.eq(Expr.sub(100, a), b);
+    const choice = Expr.inSet(a, Expr.range(0, 100));
     yield* Spec.init(Expr.eq(Expr.add(a, b), 100));
-    yield* Spec.init(Expr.eq(b, Expr.sub(100, a)));
-    yield* Spec.init(Expr.inSet(a, Expr.range(0, 100)));
+    yield* Spec.init(dependentFirst ? split : choice);
+    yield* Spec.init(dependentFirst ? choice : split);
   });
-  const init = Effect.runSync(Accounts(undefined))[declarations].init;
-  expect(init).toMatchObject([
-    { _tag: 'InSet', operand: { name: 'a' } },
-    { _tag: 'Eq', left: { name: 'b' } },
-    { _tag: 'Eq', left: { _tag: 'Add' } },
-  ]);
+  const {
+    states: [a, b],
+    init,
+  } = Effect.runSync(Accounts(undefined))[declarations];
+  const total = { _tag: 'Eq', left: { _tag: 'Add', left: a, right: b }, right: 100 };
+  const remainder = { _tag: 'Sub', left: 100, right: a };
+  const split = { _tag: 'Eq', left: remainder, right: b };
+  const choice = { _tag: 'InSet', operand: a, set: { _tag: 'Range', from: 0, to: 100 } };
+  expect(planTlaInit(init)).toEqual([choice, { _tag: 'Eq', left: b, right: remainder }, total]);
+  expect(Object.isFrozen(init)).toBe(true);
+  expect(init).toEqual(dependentFirst ? [total, split, choice] : [total, choice, split]);
+});
+
+it('keeps repeated and contradictory conditions for the checker to establish an empty start', () => {
+  const Conflict = Spec.define('Conflict', Schema.Void, function* () {
+    const n = yield* Spec.state('n', Schema.Natural);
+    const zero = Expr.eq(n, 0);
+    yield* Spec.init(zero);
+    yield* Spec.init(zero);
+    yield* Spec.init(Expr.eq(n, 1));
+  });
+  const { init } = Effect.runSync(Conflict(undefined))[declarations];
+  expect(init).toMatchObject([{ right: 0 }, { right: 0 }, { right: 1 }]);
+  expect(planTlaInit(init)).toEqual(init);
+});
+
+it('rejects a state without an explicit finite choice even when the schema is finite', () => {
+  const Missing = Spec.define('Missing', Schema.Void, function* () {
+    yield* Spec.state('flag', Schema.Boolean);
+  });
+  expect(Effect.runSync(Effect.flip(Missing(undefined)))).toMatchObject({
+    path: 'states.flag',
+    message: expect.stringContaining('finite initial choice'),
+  });
 });
 
 it('does not infer initial choices from schemas, inequalities or cycles', () => {
@@ -39,6 +70,7 @@ it.each([
   Schema.NumberFromString,
   Schema.Number,
   Schema.Literal(2_147_483_648),
+  Schema.Literal(-2_147_483_649),
 ])('rejects unsupported symbolic domains at the field', schema => {
   const Bad = Spec.define('Bad', Schema.Void, function* () {
     yield* Spec.state('balance', schema);
@@ -47,6 +79,52 @@ it.each([
     path: 'states.balance',
     message: expect.stringMatching(/Unsupported|32-bit/),
   });
+});
+
+it('accepts both signed 32-bit endpoints as schema bounds and choices without narrowing them', () => {
+  const Limits = Spec.define('Limits', Schema.Void, function* () {
+    const n = yield* Spec.state(
+      'n',
+      Schema.Int.check(Schema.isBetween({ minimum: -2_147_483_648, maximum: 2_147_483_647 })),
+    );
+    yield* Spec.init(Expr.inSet(n, [-2_147_483_648, 2_147_483_647]));
+  });
+  const { states, init } = Effect.runSync(Limits(undefined))[declarations];
+  expect(states[0]?.domain).toEqual({
+    _tag: 'Integer',
+    bounds: [
+      { op: '>=', value: -2_147_483_648 },
+      { op: '<=', value: 2_147_483_647 },
+    ],
+  });
+  expect(init).toMatchObject([{ set: { values: [-2_147_483_648, 2_147_483_647] } }]);
+});
+
+it.each([-2_147_483_649, 2_147_483_648])('rejects %i as a bound or expression literal at its author path', value => {
+  const Limits = Spec.define('Limits', Schema.Boolean, function* (bound) {
+    const n = yield* Spec.state('n', bound ? Schema.Int.check(Schema.isLessThan(value)) : Schema.Int);
+    yield* Spec.init(Expr.eq(n, Expr.add(value, 0)));
+  });
+  for (const bound of [true, false]) {
+    expect(Effect.runSync(Effect.flip(Limits(bound)))).toMatchObject({
+      path: bound ? 'states.n' : 'init[0].right.left',
+      message: expect.stringContaining('signed 32-bit'),
+    });
+  }
+});
+
+it('leaves a computed negative natural and arithmetic overflow for the checker', () => {
+  const Computed = Spec.define('Computed', Schema.Void, function* () {
+    const n = yield* Spec.state('n', Schema.Natural);
+    const other = yield* Spec.state('other', Schema.Int);
+    yield* Spec.init(Expr.eq(n, Expr.sub(0, 1)));
+    yield* Spec.init(Expr.eq(other, Expr.add(2_147_483_647, 1)));
+  });
+  const { init } = Effect.runSync(Computed(undefined))[declarations];
+  expect(planTlaInit(init)).toMatchObject([
+    { left: { name: 'n' }, right: { _tag: 'Sub', left: 0, right: 1 } },
+    { left: { name: 'other' }, right: { _tag: 'Add', left: 2_147_483_647, right: 1 } },
+  ]);
 });
 
 it('validates concrete initial values and updates but preserves computed writes', () => {
@@ -101,7 +179,9 @@ it('visits shared conjunctions and dependent range bounds without expanding the 
     yield* Spec.init(Expr.inSet(other, Expr.range(0, end)));
     yield* Spec.init(choice);
   });
-  expect(Effect.runSync(Shared(undefined))[declarations].init).toMatchObject([
+  const { init } = Effect.runSync(Shared(undefined))[declarations];
+  expect(init).toMatchObject([{ _tag: 'InSet' }, { _tag: 'And' }]);
+  expect(planTlaInit(init)).toMatchObject([
     { _tag: 'InSet', operand: { name: 'n' } },
     { _tag: 'InSet', operand: { name: 'other' } },
   ]);

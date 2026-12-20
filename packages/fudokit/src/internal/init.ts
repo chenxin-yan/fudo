@@ -22,7 +22,7 @@ function clauses(root: Term): ReadonlyArray<Term> {
   return result;
 }
 
-function ready(root: Term, bound: Set<StateNode>): boolean {
+function ready(root: Term, bound: ReadonlySet<StateNode>): boolean {
   // A later pass may have bound more variables. Only deduplicate within this walk.
   const pending = [root];
   const seen = new Set<Term>();
@@ -58,51 +58,77 @@ function state(term: Term) {
   return Predicate.isObjectKeyword(term) && term._tag === 'State' ? term : undefined;
 }
 
-// TLC enumerates Init left to right. Select only explicit bindings, then keep every remaining constraint.
-export function planInit(
-  states: ReadonlyArray<StateNode>,
-  predicates: ReadonlyArray<Term>,
-): ReadonlyArray<Term> | InvalidModel {
-  const remaining = new Set(predicates.flatMap(clauses));
-  const ordered: Array<Term> = [];
-  const bound = new Set<StateNode>();
-  while (bound.size < states.length) {
-    const before = bound.size;
-    for (const clause of remaining) {
-      if (!Predicate.isObjectKeyword(clause)) {
-        continue;
-      }
-      let target: StateNode | undefined;
-      let binding: Term = clause;
-      if (clause._tag === 'InSet') {
-        if (clause.set._tag === 'Range' && (!ready(clause.set.from, bound) || !ready(clause.set.to, bound))) {
-          continue;
-        }
-        target = state(clause.operand);
-      } else if (clause._tag === 'Eq') {
-        if (ready(clause.right, bound)) {
-          target = state(clause.left);
-        } else if (ready(clause.left, bound)) {
-          target = state(clause.right);
-          binding = Object.freeze({ _tag: 'Eq', left: clause.right, right: clause.left });
-        }
-      }
-      if (!target || bound.has(target)) {
-        continue;
-      }
-      bound.add(target);
-      remaining.delete(clause);
-      ordered.push(binding);
+function bindingTarget(clause: Term, bound: ReadonlySet<StateNode>): StateNode | undefined {
+  if (!Predicate.isObjectKeyword(clause)) {
+    return;
+  }
+  if (clause._tag === 'InSet') {
+    const target = state(clause.operand);
+    if (
+      target &&
+      !bound.has(target) &&
+      (clause.set._tag === 'Values' || (ready(clause.set.from, bound) && ready(clause.set.to, bound)))
+    ) {
+      return target;
     }
-    if (bound.size === before) {
-      const missing = states.flatMap(s => (bound.has(s) ? [] : [s.name]));
-      return new InvalidModel({
-        path: `states.${missing[0]}`,
-        message: `Supply a fixed value or finite initial choice for: ${missing.join(', ')}. Cyclic or non-enumerable conditions cannot bind state.`,
-      });
+  } else if (clause._tag === 'Eq') {
+    const left = state(clause.left);
+    const right = state(clause.right);
+    if (left && !bound.has(left) && ready(clause.right, bound)) {
+      return left;
+    }
+    if (right && !bound.has(right) && ready(clause.left, bound)) {
+      return right;
     }
   }
-  return Object.freeze([...ordered, ...remaining]);
+}
+
+// Follow explicit finite choices to a fixed point. This does not establish satisfiability.
+function finiteStates(
+  terms: ReadonlyArray<Term>,
+  onBind?: (index: number, clause: Term, target: StateNode) => void,
+): ReadonlySet<StateNode> {
+  const bound = new Set<StateNode>();
+  let before;
+  do {
+    before = bound.size;
+    for (const [index, clause] of terms.entries()) {
+      const target = bindingTarget(clause, bound);
+      if (target) {
+        bound.add(target);
+        onBind?.(index, clause, target);
+      }
+    }
+  } while (bound.size > before);
+  return bound;
+}
+
+export function validateInit(
+  states: ReadonlyArray<StateNode>,
+  predicates: ReadonlyArray<Term>,
+): InvalidModel | undefined {
+  const bound = finiteStates(predicates.flatMap(clauses));
+  const missing = states.flatMap(s => (bound.has(s) ? [] : [s.name]));
+  if (missing.length) {
+    return new InvalidModel({
+      path: `states.${missing[0]}`,
+      message: `Supply a fixed value or finite initial choice for: ${missing.join(', ')}. Cyclic or non-enumerable conditions cannot bind state.`,
+    });
+  }
+}
+
+// TLC enumerates Init left to right. Orient binding equalities and retain the remaining conditions in author order.
+export function planTlaInit(predicates: ReadonlyArray<Term>): ReadonlyArray<Term> {
+  const terms = predicates.flatMap(clauses);
+  const bindings = new Map<number, Term>();
+  finiteStates(terms, (index, clause, target) => {
+    if (Predicate.isObjectKeyword(clause) && clause._tag === 'Eq' && clause.right === target) {
+      bindings.set(index, Object.freeze({ _tag: 'Eq', left: target, right: clause.left }));
+    } else {
+      bindings.set(index, clause);
+    }
+  });
+  return Object.freeze([...bindings.values(), ...terms.filter((_, index) => !bindings.has(index))]);
 }
 
 export function checkInitialLiterals(predicate: Term): InvalidModel | undefined {

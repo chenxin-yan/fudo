@@ -1,9 +1,10 @@
 import { Effect, Schema } from 'effect';
-import { describe, expect, it } from 'vite-plus/test';
+import { expect, it } from 'vite-plus/test';
 
 import { Expr, Spec } from '../../src/index.ts';
+import { conformance } from './providers.ts';
 
-describe.skipIf(!process.env.TLA2TOOLS_JAR)('scalar semantics in TLC', () => {
+conformance('scalar semantics', check => {
   it('checks integer and Boolean operators against concrete values across all input pairs', async () => {
     const Operators = Spec.define('Operators', Schema.Void, function* () {
       const a = yield* Spec.state('a', Schema.Int);
@@ -56,9 +57,25 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('scalar semantics in TLC', () => {
         }
       }
     });
-    expect(await Effect.runPromise(Spec.check(Operators(undefined)))).toMatchObject({
+    expect(await Effect.runPromise(check(Operators(undefined)))).toMatchObject({
       _tag: 'Passed',
       initialStates: 100,
+    });
+  });
+
+  it('checks both signed endpoints without treating the integer range as a search space', async () => {
+    const Bounds = Spec.define('Bounds', Schema.Void, function* () {
+      const n = yield* Spec.state(
+        'n',
+        Schema.Int.check(Schema.isBetween({ minimum: -2_147_483_648, maximum: 2_147_483_647 })),
+      );
+      yield* Spec.init(Expr.inSet(n, [-2_147_483_648, 2_147_483_647]));
+      yield* Spec.action('Stay', { updates: [Spec.set(n, n)] });
+    });
+    expect(await Effect.runPromise(check(Bounds()))).toMatchObject({
+      _tag: 'Passed',
+      initialStates: 2,
+      distinctStates: 2,
     });
   });
 
@@ -76,13 +93,13 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('scalar semantics in TLC', () => {
       yield* Spec.action('Idle', { updates: [Spec.set(a, a)] });
     });
     for (const max of [100, 60]) {
-      expect(await Effect.runPromise(Spec.check(Accounts(max)))).toMatchObject({
+      expect(await Effect.runPromise(check(Accounts(max)))).toMatchObject({
         _tag: 'Passed',
         initialStates: max === 100 ? 101 : 21,
       });
     }
     for (const max of [40, -1]) {
-      expect(await Effect.runPromise(Effect.flip(Spec.check(Accounts(max))))).toMatchObject({
+      expect(await Effect.runPromise(Effect.flip(check(Accounts(max))))).toMatchObject({
         _tag: 'InvalidModel',
         path: 'init',
       });
@@ -116,13 +133,13 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('scalar semantics in TLC', () => {
       yield* Spec.invariant('Unchanged', flag);
       yield* Spec.invariant('Conservation', Expr.eq(Expr.add(a, b), 100));
     });
-    expect(await Effect.runPromise(Spec.check(Transfer('swap')))).toMatchObject({ _tag: 'Passed', distinctStates: 2 });
-    expect(await Effect.runPromise(Spec.check(Transfer('move')))).toMatchObject({
+    expect(await Effect.runPromise(check(Transfer('swap')))).toMatchObject({ _tag: 'Passed', distinctStates: 2 });
+    expect(await Effect.runPromise(check(Transfer('move')))).toMatchObject({
       _tag: 'Passed',
       distinctStates: 11,
       generatedStates: 21,
     });
-    expect(await Effect.runPromise(Spec.check(Transfer('split')))).toMatchObject({
+    expect(await Effect.runPromise(check(Transfer('split')))).toMatchObject({
       _tag: 'Violation',
       property: 'Conservation',
       trace: [{ state: { a: 60, b: 40 } }, { action: 'Debit', state: { a: 50, b: 40 } }],
@@ -138,19 +155,19 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('scalar semantics in TLC', () => {
         updates: [Spec.set(n, Expr.sub(n, 1))],
       });
     });
-    expect(await Effect.runPromise(Spec.check(Debit('start')))).toMatchObject({
+    expect(await Effect.runPromise(check(Debit('start')))).toMatchObject({
       _tag: 'Violation',
       property: 'TypeOK',
       reason: 'schema',
       trace: [{ state: { n: -1 } }],
     });
-    expect(await Effect.runPromise(Spec.check(Debit('step')))).toMatchObject({
+    expect(await Effect.runPromise(check(Debit('step')))).toMatchObject({
       _tag: 'Violation',
       property: 'TypeOK',
       reason: 'schema',
       trace: [{ state: { n: 0 } }, { action: 'Debit', state: { n: -1 } }],
     });
-    expect(await Effect.runPromise(Spec.check(Debit('stuck')))).toMatchObject({
+    expect(await Effect.runPromise(check(Debit('stuck')))).toMatchObject({
       _tag: 'Deadlock',
       trace: [{ state: { n: 0 } }],
     });

@@ -1,5 +1,6 @@
 import { Predicate } from 'effect';
 
+import { planTlaInit } from './init.ts';
 import { assignment, declarations } from './model.ts';
 import type { BinaryOp, Expression, Invariant, Model, Scalar, StateNode, Term } from './model.ts';
 
@@ -172,7 +173,7 @@ export function compile(model: Model, target?: Invariant): Artifacts {
     'AtState(P) == (' + first + ' = ' + first + String.raw`) /\ P`,
   ];
   const lines = [
-    'Init ==\n' + conjunction(data.init.map(render)),
+    'Init ==\n' + conjunction(planTlaInit(data.init).map(render)),
     'TypeOK ==\n' + conjunction(data.states.map(typeCheck)),
   ];
   for (const [index, action] of data.actions.entries()) {
