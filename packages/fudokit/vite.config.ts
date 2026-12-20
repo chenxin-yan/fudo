@@ -3,7 +3,7 @@ import { defineConfig } from 'vite-plus';
 import { taskInputs, typecheck } from '../../vite.shared.ts';
 
 export default defineConfig({
-  pack: { entry: ['src/index.ts'], dts: true, format: ['esm'], sourcemap: true },
+  pack: { entry: ['src/index.ts', 'src/Tlc.ts'], dts: true, format: ['esm'], sourcemap: true },
   test: { testTimeout: 20_000 },
   run: {
     tasks: {

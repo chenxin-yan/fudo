@@ -179,7 +179,9 @@ export function compile(model: Model): Artifacts {
   for (const [index, action] of data.actions.entries()) {
     const id = identifier('a', index, action.name);
     names.actions[id] = action.name;
-    const parts = action.when ? [render(action.when)] : [];
+    // A guard is a Boolean test, not a set of alternative actions. Otherwise TLC
+    // enumerates the same successor once for every true branch of a disjunction.
+    const parts = action.when ? ['(' + render(action.when) + ' = TRUE)'] : [];
     const unchanged = new Set(variables.values());
     for (const update of action.updates) {
       const { target, value } = update[assignment];
@@ -202,6 +204,7 @@ export function compile(model: Model): Artifacts {
       String.raw`Next == Work \/ (Done /\ UNCHANGED ` + vars + ')',
       'TerminalIsIdle == Done => ~ENABLED Work',
     );
+    names.invariants.TerminalIsIdle = 'terminal';
     config.push('INVARIANT TerminalIsIdle');
   } else {
     lines.push('Next == ' + work);

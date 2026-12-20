@@ -19,7 +19,7 @@ export interface Step {
   readonly state: Readonly<Record<string, Scalar>>;
 }
 
-interface Observation {
+export interface Observation {
   readonly evidence: Evidence;
   readonly initialStates: number | undefined;
   readonly distinctStates: number | undefined;
@@ -66,7 +66,7 @@ export const checkQuery = Effect.fnUntraced(function* (
 ): Effect.fn.Return<Report, InvalidModel | CheckerError, Checker> {
   const checker = yield* Checker;
   const result = yield* checker.run(artifacts, options);
-  if (result.initialStates === 0) {
+  if (result._tag === 'Completed' && result.initialStates === 0) {
     return yield* new InvalidModel({ path: 'init', message: 'Initial conditions admit no states' });
   }
   switch (result._tag) {
@@ -80,7 +80,7 @@ export const checkQuery = Effect.fnUntraced(function* (
       return { ...result, _tag: 'Passed', reason: 'complete' };
     case 'ViolatedInvariant': {
       const { id, ...observation } = result;
-      if (id === 'TerminalIsIdle') {
+      if (id === 'TerminalIsIdle' && artifacts.names.invariants.TerminalIsIdle !== undefined) {
         return { ...observation, _tag: 'Violation', reason: 'terminal-overlap', property: 'terminal' };
       }
       const property = id === 'TypeOK' ? id : artifacts.names.invariants[id];
