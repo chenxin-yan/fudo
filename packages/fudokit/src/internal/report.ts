@@ -70,7 +70,7 @@ export type Report = Observation &
     | { readonly _tag: 'Passed'; readonly reason: 'complete' }
     | {
         readonly _tag: 'Violation';
-        readonly reason: 'invariant';
+        readonly reason: 'invariant' | 'terminal-overlap';
         readonly property: string;
         readonly trace: ReadonlyArray<Step>;
       }
@@ -114,6 +114,15 @@ export const decode = Effect.fnUntraced(function* (
     }
     if (status === 12 && (error?.code === 2107 || error?.code === 2110)) {
       const id = error.text.match(/^Invariant (\w+) is violated/u)?.[1];
+      if (id === 'TerminalIsIdle') {
+        return {
+          ...observation,
+          _tag: 'Violation',
+          reason: 'terminal-overlap',
+          property: 'terminal',
+          trace: yield* readTrace(evidence),
+        };
+      }
       const property = id === 'TypeOK' ? 'TypeOK' : id && artifacts.names.invariants[id];
       if (property !== undefined) {
         return { ...observation, _tag: 'Violation', reason: 'invariant', property, trace: yield* readTrace(evidence) };

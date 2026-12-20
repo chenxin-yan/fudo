@@ -82,6 +82,7 @@ export interface Model {
   readonly name: string;
   readonly [declarations]: {
     readonly states: ReadonlyArray<StateNode>;
+    readonly terminal?: Expression;
     readonly init: ReadonlyArray<Term>;
     readonly actions: ReadonlyArray<Action>;
     readonly invariants: ReadonlyArray<Invariant>;

@@ -32,6 +32,7 @@ export interface BuildScope {
 
 interface Builder {
   readonly states: Map<string, StateNode>;
+  terminal?: Expression;
   readonly init: Array<Expression>;
   readonly actions: Array<Action>;
   readonly invariants: Array<Invariant>;
@@ -62,6 +63,7 @@ export function define<S extends Schema.Constraint, Y extends Effect.Effect<unkn
     const data = Object.freeze({
       states,
       init: initial,
+      ...(builder.terminal && { terminal: builder.terminal }),
       actions: Object.freeze([...builder.actions]),
       invariants: Object.freeze([...builder.invariants]),
     });
@@ -196,4 +198,17 @@ export const check = Effect.fnUntraced(function* <E, R>(build: Effect.Effect<Mod
   const model = yield* build;
   const evidence = yield* run(compile(model), options);
   return yield* decode(evidence);
+});
+
+/** Permit stuttering at the declared stop, without disabling any ordinary action. */
+export const terminal = Effect.fnUntraced(function* (predicate: Expr<boolean>) {
+  const builder = yield* Builder;
+  if (builder.terminal) {
+    return yield* new InvalidModel({ path: 'terminal', message: 'Declare one model-wide terminal condition' });
+  }
+  const error = validateTerm(builder, predicate[node], 'terminal');
+  if (error) {
+    return yield* error;
+  }
+  builder.terminal = predicate[node];
 });

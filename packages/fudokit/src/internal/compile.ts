@@ -128,12 +128,20 @@ export function compile(model: Model): Artifacts {
     }
     lines.push(id + ' ==\n' + conjunction(parts));
   }
-  lines.push(
-    'Next == ' +
-      (Object.keys(names.actions).join(String.raw` \/ `) ||
-        String.raw`FALSE /\ UNCHANGED <<` + [...variables.values()].join(', ') + '>>'),
-  );
   const config = ['INIT Init', 'NEXT Next', 'INVARIANT TypeOK'];
+  const vars = '<<' + [...variables.values()].join(', ') + '>>';
+  const work = Object.keys(names.actions).join(String.raw` \/ `) || String.raw`FALSE /\ UNCHANGED ` + vars;
+  if (data.terminal) {
+    lines.push(
+      'Work == ' + work,
+      'Done == ' + render(data.terminal),
+      String.raw`Next == Work \/ (Done /\ UNCHANGED ` + vars + ')',
+      'TerminalIsIdle == Done => ~ENABLED Work',
+    );
+    config.push('INVARIANT TerminalIsIdle');
+  } else {
+    lines.push('Next == ' + work);
+  }
   for (const [index, invariant] of data.invariants.entries()) {
     const id = identifier('p', index, invariant.name);
     names.invariants[id] = invariant.name;
