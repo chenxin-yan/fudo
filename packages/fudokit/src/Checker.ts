@@ -58,6 +58,10 @@ export class Checker extends Context.Service<
 
 type Witness = Observation & { readonly _tag: 'Witness'; readonly trace: ReadonlyArray<Step> };
 
+function positiveCount(value: number | undefined) {
+  return value !== undefined && Number.isSafeInteger(value) && value > 0;
+}
+
 export const checkQuery = Effect.fnUntraced(function* (
   artifacts: Artifacts,
   options: CheckOptions,
@@ -72,12 +76,7 @@ export const checkQuery = Effect.fnUntraced(function* (
     case 'Deadlock':
       return result;
     case 'Completed':
-      if (!(
-        result.initialStates !== undefined &&
-        result.initialStates > 0 &&
-        result.distinctStates !== undefined &&
-        result.distinctStates > 0
-      )) {
+      if (!positiveCount(result.initialStates) || !positiveCount(result.distinctStates)) {
         return yield* new CheckerError({ message: 'Missing evidence of nonempty exploration' });
       }
       return { ...result, _tag: 'Passed', reason: 'complete' };
