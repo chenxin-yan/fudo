@@ -45,12 +45,11 @@ type Observations<T extends Projection['observations']> =
       ? Readonly<Record<string, never>>
       : { readonly [Ref in T[number] as Name<Ref>]: Ref[typeof node]['schema']['Type'] };
 
-export type Projected<P extends Projection | void> =
-  Types.IsUnion<P> extends true
-    ? Model<unknown, unknown, Services<Exclude<P, void>['commands'][number]>>
-    : P extends Projection
-      ? Model<Commands<P['commands']>, Observations<P['observations']>, Services<P['commands'][number]>>
-      : Model<never, never, never>;
+export type Projected<P extends Projection | void> = [P] extends [Projection]
+  ? Model<Commands<P['commands']>, Observations<P['observations']>, Services<P['commands'][number]>>
+  : [P] extends [void]
+    ? Model<never, never, never>
+    : Model<unknown, unknown, Services<Exclude<P, void>['commands'][number]>>;
 
 type Definition = (...args: Array<never>) => Effect.Effect<Model, unknown, unknown>;
 export type Command<D extends Definition> = Effect.Success<ReturnType<D>> extends Model<infer C> ? C : never;
