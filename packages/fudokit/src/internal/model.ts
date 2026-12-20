@@ -1,4 +1,5 @@
 import { Pipeable, Predicate, Schema } from 'effect';
+import type { Effect } from 'effect';
 
 export const node = Symbol('fudokit/Expr');
 declare const result: unique symbol;
@@ -13,9 +14,9 @@ export interface Expr<A extends Scalar> extends Pipeable.Pipeable {
 }
 
 // A write target cannot be widened by a fragment that accepts a broader type.
-export interface State<A extends Scalar> extends Expr<A> {
+export interface State<A extends Scalar, Name extends string = string> extends Expr<A> {
   readonly [accepts]?: (value: A) => void;
-  readonly [node]: StateNode;
+  readonly [node]: StateNode & { readonly name: Name; readonly schema: Schema.Schema<A> };
 }
 
 export interface Bound {
@@ -32,6 +33,7 @@ export interface StateNode {
   readonly _tag: 'State';
   readonly name: string;
   readonly domain: Domain;
+  readonly schema: Schema.Schema<Scalar>;
 }
 
 export interface Range {
@@ -78,6 +80,12 @@ export type Temporal = { readonly name: string; readonly predicate: Expression }
   | { readonly kind: 'leadsTo'; readonly when: Expression }
 );
 
+export const actionNode = Symbol('fudokit/Action');
+
+export interface ActionRef<Name extends string = string> {
+  readonly [actionNode]: Action & { readonly name: Name };
+}
+
 export interface Action {
   readonly fairness?: Fairness;
   readonly name: string;
@@ -92,8 +100,10 @@ export interface Invariant {
 
 export const declarations = Symbol('fudokit/Model');
 
-export interface Model {
+export interface Model<C = unknown, O = unknown, R = unknown> {
   readonly name: string;
+  readonly decodeCommand: (input: unknown) => Effect.Effect<C, Schema.SchemaError, R>;
+  readonly decodeObservation: (input: unknown) => Effect.Effect<O, Schema.SchemaError>;
   readonly [declarations]: {
     readonly states: ReadonlyArray<StateNode>;
     readonly terminal?: Expression;
