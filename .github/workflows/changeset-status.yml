@@ -1,8 +1,7 @@
 name: Changeset Status
 
 on:
-  # The comment job needs a token that can write to a fork's pull request; no job runs the pull request's code.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
 
 permissions: {}
 
@@ -21,11 +20,11 @@ jobs:
     outputs:
       comment-body: ${{ steps.pr-status.outputs.comment-body }}
     steps:
-      # pull_request_target must not execute PR code. Keep the default base
-      # checkout; the status action reads the PR in a temporary worktree.
-      - name: Checkout
+      # The status action fetches the PR head into its own temporary worktree.
+      - name: Checkout base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
       - name: Generate Changesets status
@@ -33,6 +32,11 @@ jobs:
         uses: changesets/action/pr-status@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
 
   pr-comment:
+    # Fork and Dependabot workflows get read-only tokens. Keep their status checks, not comments.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.actor != 'dependabot[bot]'
     needs: pr-status
     runs-on: ubuntu-latest
     timeout-minutes: 5
