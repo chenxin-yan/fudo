@@ -38,6 +38,12 @@ export type Report = Observation &
       }
     | {
         readonly _tag: 'Violation';
+        readonly reason: 'terminal-overlap';
+        readonly property: 'terminal';
+        readonly trace: ReadonlyArray<Step>;
+      }
+    | {
+        readonly _tag: 'Violation';
         readonly reason: 'invariant';
         readonly property: string;
         readonly trace: ReadonlyArray<Step>;
@@ -86,6 +92,9 @@ export const checkQuery = Effect.fnUntraced(function* (
       return { ...result, _tag: 'Passed', reason: 'complete' };
     case 'ViolatedInvariant': {
       const { id, ...observation } = result;
+      if (id === 'TerminalIsIdle' && artifacts.names.invariants.TerminalIsIdle !== undefined) {
+        return { ...observation, _tag: 'Violation', reason: 'terminal-overlap', property: 'terminal' };
+      }
       if (id === 'TypeOK') {
         return { ...observation, _tag: 'Violation', reason: 'schema', property: id };
       }

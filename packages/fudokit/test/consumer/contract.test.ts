@@ -80,6 +80,7 @@ it('carries only projected names and decoded types to case data, dispatch and ob
 it('preserves the guarantees of each report variant in the public types', () => {
   expectTypeOf<Extract<Spec.Report, { reason: 'schema' }>['property']>().toEqualTypeOf<'TypeOK'>();
   expectTypeOf<Extract<Spec.Report, { reason: 'invariant' }>['property']>().toEqualTypeOf<string>();
+  expectTypeOf<Extract<Spec.Report, { reason: 'terminal-overlap' }>['property']>().toEqualTypeOf<'terminal'>();
 });
 
 it('requires an explicit provider without erasing projected builds or fragment services', () => {

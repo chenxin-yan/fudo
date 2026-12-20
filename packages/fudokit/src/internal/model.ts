@@ -98,6 +98,7 @@ export interface Model<C = unknown, O = unknown, R = unknown> {
   readonly decodeObservation: (input: unknown) => Effect.Effect<O, Schema.SchemaError>;
   readonly [declarations]: {
     readonly states: ReadonlyArray<StateNode>;
+    readonly terminal?: Expression;
     readonly init: ReadonlyArray<Term>;
     readonly actions: ReadonlyArray<Action>;
     readonly invariants: ReadonlyArray<Invariant>;
