@@ -5,9 +5,10 @@ import type { CheckOptions } from './Checker.ts';
 import { compile } from './internal/compile.ts';
 import { checkWrite, domainOf, InvalidModel, literalError } from './internal/domain.ts';
 import { checkInitialLiterals, validateInit } from './internal/init.ts';
-import { assignment, declarations, node, term } from './internal/model.ts';
+import { actionNode, assignment, declarations, node, term } from './internal/model.ts';
 import type {
   Action,
+  ActionRef,
   Expr,
   Expression,
   Term,
@@ -19,8 +20,11 @@ import type {
   StateNode,
   Update,
 } from './internal/model.ts';
+import { decoders } from './internal/projection.ts';
+import type { Projected, Projection } from './internal/projection.ts';
 
-export type { Model, State, Update };
+export type { ActionRef, Model, State, Update };
+export type { Command, Observation, Projection } from './internal/projection.ts';
 
 export { InvalidModel };
 
@@ -39,25 +43,66 @@ interface Builder {
 
 const Builder = Context.Service<BuildScope, Builder>('fudokit/Spec/Builder');
 
+type Declaration = Effect.Effect<unknown, unknown, unknown>;
+type Body<S extends Schema.Constraint, Y extends Declaration, P> = (decoded: S['Type']) => Generator<Y, P, never>;
+type Definition<
+  S extends Schema.Constraint,
+  Y extends Declaration,
+  P extends Projection | void,
+  Args extends Array<unknown>,
+> = {
+  readonly name: string;
+  readonly inputSchema: S;
+  (
+    ...args: Args
+  ): Effect.Effect<
+    Projected<P>,
+    InvalidModel | Schema.SchemaError | Effect.Error<Y>,
+    S['DecodingServices'] | Exclude<Effect.Services<Y>, BuildScope>
+  >;
+};
+
 /** Decode the input and collect declarations afresh on each execution. */
-export function define<S extends Schema.Constraint, Y extends Effect.Effect<unknown, unknown, unknown>>(
+export function define<Y extends Declaration, const P extends Projection | void>(
+  name: string,
+  body: Body<Schema.Void, Y, P>,
+): Definition<Schema.Void, Y, P, []>;
+export function define<S extends Schema.Constraint, Y extends Declaration, const P extends Projection | void>(
   name: string,
   input: S,
-  body: (decoded: S['Type']) => Generator<Y, void, never>,
+  body: Body<S, Y, P>,
+): Definition<S, Y, P, [encoded: S['Encoded']]>;
+export function define<S extends Schema.Constraint, Y extends Declaration, P extends Projection | void>(
+  name: string,
+  ...args: [Body<Schema.Void, Y, P>] | [S, Body<S, Y, P>]
+) {
+  return args.length === 1 ? definition(name, Schema.Void, args[0]) : definition(name, args[0], args[1]);
+}
+
+function definition<S extends Schema.Constraint, Y extends Declaration, P extends Projection | void>(
+  name: string,
+  input: S,
+  body: Body<S, Y, P>,
 ) {
   const decode = Schema.decodeEffect(input);
   const declare = Effect.fnUntraced(body);
   const build = Effect.fnUntraced(function* (encoded: S['Encoded']) {
     const decoded = yield* decode(encoded);
     const builder: Builder = { states: new Map(), init: [], actions: [], invariants: [] };
-    yield* Effect.provideService(declare(decoded), Builder, builder);
+    const projection = yield* Effect.provideService(declare(decoded), Builder, builder);
     if (builder.states.size === 0) {
       return yield* new InvalidModel({ path: 'states', message: 'Declare at least one state variable' });
     }
     const states = Object.freeze([...builder.states.values()]);
-    const error = validateInit(states, builder.init);
-    if (error) {
-      return yield* error;
+    const initError = validateInit(states, builder.init);
+    if (initError) {
+      return yield* initError;
+    }
+    if (projection) {
+      const error = validateProjection(projection, builder);
+      if (error) {
+        return yield* error;
+      }
     }
     const data = Object.freeze({
       states,
@@ -66,16 +111,40 @@ export function define<S extends Schema.Constraint, Y extends Effect.Effect<unkn
       actions: Object.freeze([...builder.actions]),
       invariants: Object.freeze([...builder.invariants]),
     });
-    return Object.freeze<Model>({ name, [declarations]: data });
+    return Object.freeze<Model>({ name, ...decoders(projection), [declarations]: data });
   });
   Object.defineProperty(build, 'name', { value: name });
   return Object.freeze(Object.assign(build, { inputSchema: input } as const));
 }
 
-export const state = Effect.fnUntraced(function* <A extends Scalar>(
-  name: string,
+function validateProjection(projection: Projection, builder: Builder) {
+  const seen = new Set<Action | StateNode>();
+  for (const [index, { action }] of projection.commands.entries()) {
+    const ref = action[actionNode];
+    if (seen.has(ref) || !builder.actions.includes(ref)) {
+      return new InvalidModel({
+        path: `commands[${index}]`,
+        message: `Expected a unique action from this build, got "${ref.name}"`,
+      });
+    }
+    seen.add(ref);
+  }
+  for (const [index, state] of projection.observations.entries()) {
+    const ref = state[node];
+    if (seen.has(ref) || builder.states.get(ref.name) !== ref) {
+      return new InvalidModel({
+        path: `observations[${index}]`,
+        message: `Expected a unique state from this build, got "${ref.name}"`,
+      });
+    }
+    seen.add(ref);
+  }
+}
+
+export const state = Effect.fnUntraced(function* <A extends Scalar, Name extends string = string>(
+  name: Name,
   schema: Schema.Schema<A>,
-): Effect.fn.Return<State<A>, InvalidModel, BuildScope> {
+): Effect.fn.Return<State<A, Name>, InvalidModel, BuildScope> {
   const { states } = yield* Builder;
   if (states.has(name)) {
     return yield* new InvalidModel({ path: `states.${name}`, message: 'Duplicate state name' });
@@ -84,7 +153,7 @@ export const state = Effect.fnUntraced(function* <A extends Scalar>(
   if (domain._tag === 'InvalidModel') {
     return yield* domain;
   }
-  const ref = Object.freeze({ _tag: 'State', name, domain } as const);
+  const ref = Object.freeze({ _tag: 'State', name, schema, domain } as const);
   states.set(name, ref);
   return Object.freeze({ ...Pipeable.Prototype, [node]: ref });
 });
@@ -157,7 +226,10 @@ export interface ActionOptions {
   readonly updates: ReadonlyArray<Update>;
 }
 
-export const action = Effect.fnUntraced(function* (name: string, { when, updates }: ActionOptions) {
+export const action = Effect.fnUntraced(function* <Name extends string>(
+  name: Name,
+  { when, updates }: ActionOptions,
+): Effect.fn.Return<ActionRef<Name>, InvalidModel, BuildScope> {
   const builder = yield* Builder;
   const path = `actions.${name}`;
   if (builder.actions.some(action => action.name === name)) {
@@ -186,9 +258,9 @@ export const action = Effect.fnUntraced(function* (name: string, { when, updates
     }
     targets.add(target);
   }
-  builder.actions.push(
-    Object.freeze({ name, ...(when && { when: when[node] }), updates: Object.freeze([...updates]) }),
-  );
+  const ref = Object.freeze({ name, ...(when && { when: when[node] }), updates: Object.freeze([...updates]) });
+  builder.actions.push(ref);
+  return Object.freeze({ [actionNode]: ref });
 });
 
 export const invariant = Effect.fnUntraced(function* (name: string, predicate: Expr<boolean>) {

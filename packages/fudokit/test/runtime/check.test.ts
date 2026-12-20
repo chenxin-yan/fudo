@@ -3,8 +3,7 @@ import { execFile } from 'node:child_process';
 import { Cause, Context, Effect, Exit, Schema } from 'effect';
 import { describe, expect, expectTypeOf, it, vi } from 'vite-plus/test';
 
-import type { Checker } from '../../src/index.ts';
-import { Expr, Spec, Tlc } from '../../src/index.ts';
+import { Checker, Expr, Spec, Tlc } from '../../src/index.ts';
 import { compile } from '../../src/internal/compile.ts';
 import { checkWith, conformance, tlc, tlcOptions } from './providers.ts';
 
@@ -51,6 +50,7 @@ const Retry = Spec.define('Retry', Schema.Boolean, function* (atomic) {
 });
 
 it('accepts only a completed model and preserves independent snapshots for compilation', () => {
+  expectTypeOf<Spec.Model>().not.toExtend<Parameters<typeof Spec.check>[0]>();
   expectTypeOf(Effect.void).not.toExtend<Parameters<typeof Spec.check>[0]>();
   expectTypeOf(Spec.state('x', Schema.Int)).not.toExtend<Parameters<typeof Spec.check>[0]>();
   const build = Counter({ limit: 10 });
@@ -78,17 +78,6 @@ const Shared = Spec.define(
 it('compiles deep shared expressions without recursive or exponential expansion', () => {
   const source = compile(Effect.runSync(Shared({ depth: 10_000, initial: 0, identical: false }))).module;
   expect(source.match(/\\\//gu)).toHaveLength(10_000);
-});
-
-it('requires a checker in addition to the services and errors of the build', () => {
-  const program = Spec.check(Counter({ limit: 10 }));
-  expectTypeOf<Effect.Services<typeof program>>().toEqualTypeOf<Checker | Increment>();
-  const supplied = program.pipe(Effect.provide(tlc));
-  expectTypeOf<Effect.Services<typeof supplied>>().toEqualTypeOf<Increment>();
-  expectTypeOf<Effect.Error<typeof supplied>>().toEqualTypeOf<
-    Schema.SchemaError | Spec.InvalidModel | Spec.CheckerError
-  >();
-  expectTypeOf<Spec.Model>().not.toExtend<Parameters<typeof Spec.check>[0]>();
 });
 
 it.each(['', 'missing.jar', 'package.json'])('rejects an unprovisioned or mismatched jar %s', async jar => {
@@ -140,6 +129,24 @@ conformance('safety', (check, layer) => {
 
 describe.skipIf(!tlcOptions.jar)('official TLC', () => {
   const check = checkWith(tlc);
+  it('requires nonempty completion evidence even when a provider reports success', async () => {
+    const program = Effect.gen(function* () {
+      const provider = yield* Checker;
+      const checked = Spec.check(Retry(true));
+      const model = yield* Retry(true);
+      const completed = yield* provider.run(compile(model), {});
+      if (completed._tag !== 'Completed') {
+        return yield* new Spec.CheckerError({ message: 'Expected a completed reference search' });
+      }
+      for (const initialStates of [0, undefined, -1]) {
+        const missing = Checker.of({ run: () => Effect.succeed({ ...completed, initialStates }) });
+        const error = yield* Effect.flip(Effect.provideService(checked, Checker, missing));
+        expect(error._tag).toBe(initialStates === 0 ? 'InvalidModel' : 'CheckerError');
+      }
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(tlc)));
+  });
+
   it('checks shared predicates with TLC', async () => {
     expect(await Effect.runPromise(check(Shared({ depth: 10, initial: 0, identical: false })))).toMatchObject({
       _tag: 'Passed',

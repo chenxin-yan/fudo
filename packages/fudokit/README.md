@@ -1,8 +1,8 @@
 # Fudo
 
-Fudo is a formal verification toolkit in TypeScript and Effect. Describe how a system may behave and what must always hold in one specification, then use it for deterministic simulation, model checking with TLC and trace validation. The system you describe can be written in any language.
+Fudo is a formal verification toolkit in TypeScript and Effect. Describe what a system can do and what must hold. The model can describe a system written in any language. A check verifies the model, not the implementation.
 
-`fudokit` is in early development. You can build and check symbolic models. Simulation and implementation trace validation are not available yet.
+`fudokit` is in early development. Simulation and implementation trace validation are not available yet. To run this example, install `fudokit` and its `effect` peer, then [provision Java and TLC](#check-a-model).
 
 ```ts
 import { Effect, Schema } from 'effect';
@@ -32,9 +32,52 @@ if (report._tag !== 'Passed') {
 
 [Project and development guide](https://github.com/chenxin-yan/fudo)
 
-The callable definition exposes `.name` and `.inputSchema` without running the body. Use `Expr.and`, `Expr.or` and `Expr.not` for model logic. JavaScript sees expression objects as truthy, so `p && q` drops `p`. Pipes put the reference on the left: `count.pipe(Expr.sub(3))` means `count - 3`.
+The callable definition exposes `.name` and `.inputSchema` without running the body. Omit the schema for a definition with no input: `Spec.define('Switch', function* () { ... })` uses `Schema.Void` and you call `Switch()`. To reuse one completed build inside an Effect program, use `const build = yield* Effect.cached(Counter({ limit: 10 }))` and then `yield* build` wherever you need the model.
 
 An action without `when` is unconditional. All its updates read the same pre-step state. Enabled actions are alternatives, not a sequence in declaration order.
+
+## Choose the public commands and observations
+
+Return the handles a driver needs. Leave out internal steps and private state. A body that returns nothing still builds a model, but declares no public interface. This extra return lets TypeScript retain names across fragments without a second list of names or a separate state schema.
+
+```ts
+const Id = Schema.Natural.pipe(Schema.brand('RequestId'));
+const phases = Effect.fn('phases')(function* () {
+  const phase = yield* Spec.state('phase', Schema.Literals(['ready', 'sent']));
+  yield* Spec.init(Expr.eq(phase, 'ready'));
+  yield* Spec.action('Expire', { updates: [Spec.set(phase, 'ready')] });
+  return phase;
+});
+
+const Request = Spec.define('Request', function* () {
+  const phase = yield* phases();
+  const send = yield* Spec.action('Send', { updates: [Spec.set(phase, 'sent')] });
+  return { commands: [{ action: send, payload: Id }], observations: [phase] };
+});
+
+type Command = Spec.Command<typeof Request>; // { readonly name: 'Send'; readonly payload: typeof Id.Type }
+type Observation = Spec.Observation<typeof Request>; // { readonly phase: 'ready' | 'sent' }
+const request = await Effect.runPromise(Request());
+const command = await Effect.runPromise(request.decodeCommand({ name: 'Send', payload: 3 }));
+const observation = await Effect.runPromise(request.decodeObservation({ phase: 'sent' }));
+```
+
+Omit `payload` for a command without arguments. The payload schema decodes command data. It does not add a parameter to the modeled transition or run a driver. Observations use decoded state values. The decoders reject unknown names, missing fields and invalid values with `Schema.SchemaError`.
+
+Return fixed lists directly for completion. For a list built in a loop, a computed name or a conditional choice of fields, the affected type falls back to `unknown`. Validate external data with the concrete build's decoders and narrow the result before use. A build checks that each returned handle belongs to it and appears only once.
+
+## Avoid dropping a rule
+
+Suppose `p` means a switch is off and `q` means it is on. `Expr.and(p, q)` can never hold. JavaScript treats both objects as truthy: `p && q` keeps only `q`, and `p || q` keeps only `p`. Both pass strict TypeScript and Effect diagnostics. `!p` produces a JavaScript boolean, which TypeScript rejects in `Spec.init` or `Spec.invariant`. Use `Expr.not(p)`. For three predicates, use `p.pipe(Expr.and(q), Expr.and(r))`. Pipes put the reference on the left: `count.pipe(Expr.sub(3))` means `count - 3`.
+
+`Spec.invariant('Impossible', Expr.and(p, q))` alone also passes TypeScript but adds no invariant. Write `yield* Spec.invariant(...)`. To catch a missing `yield*` in a strict TypeScript 7 project with Effect 4, run:
+
+```sh
+pnpm add -D @effect/tsgo@0.76.2
+pnpm exec effect-tsgo diagnostics --project tsconfig.json --lspconfig '{}' --format text --severity error
+```
+
+Look for `effect(floatingEffect)`. These diagnostics do not recover discarded operands.
 
 ## Scalar state and initial conditions
 
@@ -56,12 +99,12 @@ curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.j
 
 Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.layer`. To use an environment variable, read it in your entry point. The timeout applies separately to each checker process including JVM startup.
 
-Keep the build as an Effect. To reuse a snapshot within one program, cache the build, not the verification:
+Each execution of the build creates a new snapshot. To check the same snapshot with two different per-query budgets, cache the build within the program, not the verification:
 
 ```ts
 const program = Effect.gen(function* () {
   const build = yield* Effect.cached(Counter({ limit: 10 }));
-  return yield* Spec.check(build);
+  return yield* Effect.all([Spec.check(build, { timeoutMs: 5000 }), Spec.check(build, { timeoutMs: 30_000 })]);
 });
 await Effect.runPromise(program.pipe(Effect.provide(checker)));
 ```
