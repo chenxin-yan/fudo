@@ -55,7 +55,12 @@ export default defineConfig({
   run: {
     tasks: {
       ...typecheck,
-      'check:task': { command: 'vp check', cache: { input: [...taskInputs], output: [] } },
+      // Type-aware lint resolves the consumer tests through the package exports.
+      'check:task': {
+        dependsOn: ['fudokit#build:task'],
+        command: 'vp check',
+        cache: { input: [...taskInputs], output: [] },
+      },
     },
   },
 });

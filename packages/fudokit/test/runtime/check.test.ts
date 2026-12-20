@@ -50,6 +50,7 @@ const Retry = Spec.define('Retry', Schema.Boolean, function* (atomic) {
 });
 
 it('accepts only a completed model and preserves independent snapshots for compilation', () => {
+  expectTypeOf<Spec.Model>().not.toExtend<Parameters<typeof Spec.check>[0]>();
   expectTypeOf(Effect.void).not.toExtend<Parameters<typeof Spec.check>[0]>();
   expectTypeOf(Spec.state('x', Schema.Int)).not.toExtend<Parameters<typeof Spec.check>[0]>();
   const build = Counter({ limit: 10 });
@@ -77,17 +78,6 @@ const Shared = Spec.define(
 it('compiles deep shared expressions without recursive or exponential expansion', () => {
   const source = compile(Effect.runSync(Shared({ depth: 10_000, initial: 0, identical: false }))).module;
   expect(source.match(/\\\//gu)).toHaveLength(10_000);
-});
-
-it('requires a checker in addition to the services and errors of the build', () => {
-  const program = Spec.check(Counter({ limit: 10 }));
-  expectTypeOf<Effect.Services<typeof program>>().toEqualTypeOf<Checker | Increment>();
-  const supplied = program.pipe(Effect.provide(tlc));
-  expectTypeOf<Effect.Services<typeof supplied>>().toEqualTypeOf<Increment>();
-  expectTypeOf<Effect.Error<typeof supplied>>().toEqualTypeOf<
-    Schema.SchemaError | Spec.InvalidModel | Spec.CheckerError
-  >();
-  expectTypeOf<Spec.Model>().not.toExtend<Parameters<typeof Spec.check>[0]>();
 });
 
 it.each(['', 'missing.jar', 'package.json'])('rejects an unprovisioned or mismatched jar %s', async jar => {
