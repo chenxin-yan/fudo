@@ -84,6 +84,38 @@ it('keeps fragment errors and services with or without an input', () => {
   expect(Effect.runSync(Retry().pipe(Effect.provideService(Enabled, false), Effect.flip))).toBe('Disabled');
 });
 
+it('rejects unexpected JavaScript arguments before running a no-input body', () => {
+  let ran = false;
+  const Switch = Spec.define('Switch', function* () {
+    ran = true;
+    const on = yield* Spec.state('on', Schema.Boolean);
+    yield* Spec.init(Expr.eq(on, false));
+  });
+  const fromJavaScript: (...args: Array<unknown>) => ReturnType<typeof Switch> = Switch;
+  for (const extra of [undefined, { limit: 10 }]) {
+    expect(Effect.runSync(Effect.flip(fromJavaScript(extra)))).toMatchObject({ _tag: 'InvalidModel', path: 'input' });
+  }
+  expect(ran).toBe(false);
+  expect(Effect.runSync(Switch()).name).toBe('Switch');
+});
+
+it('retains the fixed half of a conditional projection', () => {
+  const Flags = Spec.define('Flags', Schema.Boolean, function* (enabled) {
+    const on = yield* Spec.state('on', Schema.Boolean);
+    yield* Spec.init(Expr.eq(on, false));
+    const action = yield* Spec.action('Flip', { updates: [Spec.set(on, Expr.not(on))] });
+    if (enabled) {
+      return { commands: [{ action }], observations: [on] };
+    }
+    return { commands: [], observations: [on] };
+  });
+  expectTypeOf<Spec.Command<typeof Flags>>().toBeUnknown();
+  expectTypeOf<Spec.Observation<typeof Flags>>().toEqualTypeOf<{ readonly on: boolean }>();
+  expect(Effect.runSync(Flags(false).pipe(Effect.flatMap(model => model.decodeObservation({ on: true }))))).toEqual({
+    on: true,
+  });
+});
+
 it('does not turn a single computed name into an index signature', () => {
   const Node = Spec.define('Node', Schema.Natural, function* (index) {
     const online = yield* Spec.state(`online${index}`, Schema.optionalKey(Schema.Boolean));

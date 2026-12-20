@@ -73,18 +73,22 @@ export function define<S extends Schema.Constraint, Y extends Declaration, P ext
   name: string,
   ...args: [Body<Schema.Void, Y, P>] | [S, Body<S, Y, P>]
 ) {
-  return args.length === 1 ? definition(name, Schema.Void, args[0]) : definition(name, args[0], args[1]);
+  return args.length === 1 ? definition(name, Schema.Void, args[0], true) : definition(name, args[0], args[1], false);
 }
 
 function definition<S extends Schema.Constraint, Y extends Declaration, P extends Projection | void>(
   name: string,
   input: S,
   body: Body<S, Y, P>,
+  noInput: boolean,
 ) {
   const decode = Schema.decodeEffect(input);
   const declare = Effect.fnUntraced(body);
-  const build = Effect.fnUntraced(function* (encoded: S['Encoded']) {
-    const decoded = yield* decode(encoded);
+  const build = Effect.fnUntraced(function* (...inputs: [] | [S['Encoded']]) {
+    if (noInput && inputs.length !== 0) {
+      return yield* new InvalidModel({ path: 'input', message: 'This specification takes no arguments' });
+    }
+    const decoded = yield* decode(inputs[0]);
     const builder: Builder = { states: new Map(), init: [], actions: [], invariants: [] };
     const projection = yield* Effect.provideService(declare(decoded), Builder, builder);
     if (builder.states.size === 0) {
@@ -218,6 +222,7 @@ export const action = Effect.fnUntraced(function* <Name extends string>(
   if (updates.length === 0) {
     return yield* new InvalidModel({ path: `${path}.updates`, message: 'Expected at least one update' });
   }
+  const captured: Array<Update> = [];
   const targets = new Set<StateNode>();
   for (const [index, update] of updates.entries()) {
     const { target, value } = update[assignment];
@@ -230,8 +235,10 @@ export const action = Effect.fnUntraced(function* <Name extends string>(
       return yield* new InvalidModel({ path: `${at}.target`, message: `Duplicate update for "${target.name}"` });
     }
     targets.add(target);
+    // A caller may pass a mutable copy of an update. Keep only the assignment we validated.
+    captured.push(Object.freeze({ [assignment]: Object.freeze({ target, value }) }));
   }
-  const ref = Object.freeze({ name, ...(when && { when: when[node] }), updates: Object.freeze([...updates]) });
+  const ref = Object.freeze({ name, ...(when && { when: when[node] }), updates: Object.freeze(captured) });
   builder.actions.push(ref);
   return Object.freeze({ [actionNode]: ref });
 });
