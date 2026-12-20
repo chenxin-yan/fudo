@@ -19,9 +19,20 @@ export interface State<A extends Scalar, Name extends string = string> extends E
   readonly [node]: StateNode & { readonly name: Name; readonly schema: Schema.Schema<A> };
 }
 
+export interface Bound {
+  readonly op: '<' | '<=' | '>' | '>=';
+  readonly value: number;
+}
+
+export type Domain =
+  | { readonly _tag: 'Boolean' }
+  | { readonly _tag: 'Integer'; readonly bounds: ReadonlyArray<Bound> }
+  | { readonly _tag: 'Literals'; readonly values: ReadonlyArray<Scalar> };
+
 export interface StateNode {
   readonly _tag: 'State';
   readonly name: string;
+  readonly domain: Domain;
   readonly schema: Schema.Schema<Scalar>;
 }
 
@@ -41,7 +52,11 @@ export type Term = Scalar | Expression;
 export type Expression =
   | StateNode
   | { readonly _tag: 'Not'; readonly operand: Term }
-  | { readonly _tag: 'InSet'; readonly operand: Term; readonly set: RangeNode }
+  | {
+      readonly _tag: 'InSet';
+      readonly operand: Term;
+      readonly set: RangeNode | { readonly _tag: 'Values'; readonly values: ReadonlyArray<Scalar> };
+    }
   | { readonly _tag: BinaryOp; readonly left: Term; readonly right: Term };
 
 export function term(value: Operand<Scalar>): Term {
@@ -83,7 +98,7 @@ export interface Model<C = unknown, O = unknown, R = unknown> {
   readonly decodeObservation: (input: unknown) => Effect.Effect<O, Schema.SchemaError>;
   readonly [declarations]: {
     readonly states: ReadonlyArray<StateNode>;
-    readonly init: ReadonlyArray<Expression>;
+    readonly init: ReadonlyArray<Term>;
     readonly actions: ReadonlyArray<Action>;
     readonly invariants: ReadonlyArray<Invariant>;
   };

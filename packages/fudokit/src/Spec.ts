@@ -1,5 +1,7 @@
 import { Context, Effect, Pipeable, Predicate, Schema } from 'effect';
 
+import { checkWrite, domainOf, InvalidModel, literalError } from './internal/domain.ts';
+import { checkInitialLiterals, validateInit } from './internal/init.ts';
 import { actionNode, assignment, declarations, node, term } from './internal/model.ts';
 import type {
   Action,
@@ -21,10 +23,7 @@ import type { Projected, Projection } from './internal/projection.ts';
 export type { ActionRef, Model, State, Update };
 export type { Command, Observation, Projection } from './internal/projection.ts';
 
-export class InvalidModel extends Schema.TaggedError<InvalidModel>()('InvalidModel', {
-  path: Schema.String,
-  message: Schema.String,
-}) {}
+export { InvalidModel };
 
 /** Opaque requirement for reusable declaration effects, supplied by define. */
 export interface BuildScope {
@@ -96,6 +95,11 @@ function definition<S extends Schema.Constraint, Y extends Declaration, P extend
     if (builder.states.size === 0) {
       return yield* new InvalidModel({ path: 'states', message: 'Declare at least one state variable' });
     }
+    const states = Object.freeze([...builder.states.values()]);
+    const initError = validateInit(states, builder.init);
+    if (initError) {
+      return yield* initError;
+    }
     if (projection) {
       const error = validateProjection(projection, builder);
       if (error) {
@@ -103,7 +107,7 @@ function definition<S extends Schema.Constraint, Y extends Declaration, P extend
       }
     }
     const data = Object.freeze({
-      states: Object.freeze([...builder.states.values()]),
+      states,
       init: Object.freeze([...builder.init]),
       actions: Object.freeze([...builder.actions]),
       invariants: Object.freeze([...builder.invariants]),
@@ -146,12 +150,16 @@ export const state = Effect.fnUntraced(function* <A extends Scalar, Name extends
   if (states.has(name)) {
     return yield* new InvalidModel({ path: `states.${name}`, message: 'Duplicate state name' });
   }
-  const ref = Object.freeze({ _tag: 'State', name, schema } as const);
+  const domain = domainOf(schema, `states.${name}`);
+  if (domain._tag === 'InvalidModel') {
+    return yield* domain;
+  }
+  const ref = Object.freeze({ _tag: 'State', name, schema, domain } as const);
   states.set(name, ref);
   return Object.freeze({ ...Pipeable.Prototype, [node]: ref });
 });
 
-function foreignReference(builder: Builder, root: Term, rootPath: string): InvalidModel | undefined {
+function validateTerm(builder: Builder, root: Term, rootPath: string): InvalidModel | undefined {
   const pending = [{ expr: root, path: rootPath }];
   const seen = new Set<Expression>();
   // Push right before left so a shared invalid reference reports its first use.
@@ -162,6 +170,10 @@ function foreignReference(builder: Builder, root: Term, rootPath: string): Inval
     }
     const { expr, path } = item;
     if (!Predicate.isObjectKeyword(expr)) {
+      const error = literalError(expr, path);
+      if (error) {
+        return error;
+      }
       continue;
     }
     if (seen.has(expr)) {
@@ -178,11 +190,17 @@ function foreignReference(builder: Builder, root: Term, rootPath: string): Inval
         pending.push({ expr: expr.operand, path: path + '.operand' });
         break;
       case 'InSet':
-        pending.push(
-          { expr: expr.set.to, path: path + '.to' },
-          { expr: expr.set.from, path: path + '.from' },
-          { expr: expr.operand, path: path + '.operand' },
-        );
+        if (expr.set._tag === 'Range') {
+          pending.push({ expr: expr.set.to, path: path + '.to' }, { expr: expr.set.from, path: path + '.from' });
+        } else {
+          for (const value of expr.set.values) {
+            const error = literalError(value, path);
+            if (error) {
+              return error;
+            }
+          }
+        }
+        pending.push({ expr: expr.operand, path: path + '.operand' });
         break;
       default:
         pending.push({ expr: expr.right, path: path + '.right' }, { expr: expr.left, path: path + '.left' });
@@ -192,7 +210,8 @@ function foreignReference(builder: Builder, root: Term, rootPath: string): Inval
 
 export const init = Effect.fnUntraced(function* (predicate: Expr<boolean>) {
   const builder = yield* Builder;
-  const error = foreignReference(builder, predicate[node], `init[${builder.init.length}]`);
+  const error =
+    validateTerm(builder, predicate[node], `init[${builder.init.length}]`) ?? checkInitialLiterals(predicate[node]);
   if (error) {
     return yield* error;
   }
@@ -217,7 +236,7 @@ export const action = Effect.fnUntraced(function* <Name extends string>(
   if (builder.actions.some(action => action.name === name)) {
     return yield* new InvalidModel({ path, message: 'Duplicate action name' });
   }
-  const guardError = when && foreignReference(builder, when[node], `${path}.when`);
+  const guardError = when && validateTerm(builder, when[node], `${path}.when`);
   if (guardError) {
     return yield* guardError;
   }
@@ -229,7 +248,10 @@ export const action = Effect.fnUntraced(function* <Name extends string>(
   for (const [index, update] of updates.entries()) {
     const { target, value } = update[assignment];
     const at = `${path}.updates[${index}]`;
-    const error = foreignReference(builder, target, `${at}.target`) ?? foreignReference(builder, value, `${at}.value`);
+    const error =
+      validateTerm(builder, target, `${at}.target`) ??
+      validateTerm(builder, value, `${at}.value`) ??
+      checkWrite(target, value, `${at}.value`);
     if (error) {
       return yield* error;
     }
@@ -251,7 +273,7 @@ export const invariant = Effect.fnUntraced(function* (name: string, predicate: E
   if (builder.invariants.some(invariant => invariant.name === name)) {
     return yield* new InvalidModel({ path, message: 'Duplicate invariant name' });
   }
-  const error = foreignReference(builder, predicate[node], `${path}.predicate`);
+  const error = validateTerm(builder, predicate[node], `${path}.predicate`);
   if (error) {
     return yield* error;
   }

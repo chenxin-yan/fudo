@@ -81,3 +81,13 @@ pnpm exec effect-tsgo diagnostics --project tsconfig.json --lspconfig '{}' --for
 ```
 
 Look for `effect(floatingEffect)`. These diagnostics do not recover discarded operands.
+
+## Scalar state and initial conditions
+
+Use `Schema.Boolean`, `Schema.Int`, `Schema.Natural`, scalar literals or homogeneous literal sets for state. Integer comparisons and inclusive or exclusive bounds are supported. Input decoding can use transformations such as `Schema.NumberFromString`. Symbolic state rejects transformations and unknown checks.
+
+Numeric literals in symbolic expressions, state schemas and bounds must be integers from `-2147483648` through `2147483647` (signed 32-bit, inclusive). This is a limit of the checker representation, not a search range. Fudo checks literal assignments against the schema at build time. It leaves computed values for the checker: `Expr.sub(0, 1)` assigned to a natural violates its schema, even in the first state. Arithmetic overflow is an evaluation error, not a schema violation. Values are never clipped or wrapped.
+
+Every `Spec.init` condition must hold, including conditions from different fragments. Supply a fixed value or a finite choice such as `Expr.inSet(flag, [true, false])` or `Expr.inSet(a, Expr.range(0, 100))`. A dependent equality like `Expr.eq(b, Expr.sub(100, a))` can come first. Schemas do not supply initial values.
+
+The build rejects missing choices and cycles without a finite starting point. It keeps conditions in declaration order. Only the TLA+ plan puts choices before dependent expressions. A finite plan need not have any solutions: `count = 0` and `count = 1` together admit no start. A completed search with no initial states means the model is invalid, not that verification passed.
