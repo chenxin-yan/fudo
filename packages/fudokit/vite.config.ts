@@ -12,7 +12,11 @@ export default defineConfig({
         command: 'vp pack',
         cache: { input: [...taskInputs], output: ['dist/**'] },
       },
-      'test:task': { command: 'vp test run', cache: false },
+      'test:task': {
+        dependsOn: ['build:task'],
+        command: ['tsc --project test/consumer/tsconfig.json', 'vp test run'],
+        cache: false,
+      },
     },
   },
 });
