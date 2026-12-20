@@ -115,6 +115,18 @@ const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, 
     output.stdout.matchAll(/@!@!@STARTMSG (\d+):(\d+) @!@!@\r?\n([\s\S]*?)\r?\n@!@!@ENDMSG \1 @!@!@/gu),
     match => ({ code: Number(match[1]), severity: Number(match[2]), text: match[3] ?? '' }),
   );
+  if (!output.timedOut && output.status !== 0 && messages.length === 0) {
+    // Java echoes environment options to stderr, including their values.
+    if (/^Unrecognized (?:VM )?option[: ]/mu.test(output.stderr)) {
+      return yield* new CheckerError({
+        message:
+          'Java failed to start: unrecognized JVM option. Check JAVA_TOOL_OPTIONS, JDK_JAVA_OPTIONS and _JAVA_OPTIONS.',
+      });
+    }
+    if (output.stderr.includes('Could not create the Java Virtual Machine')) {
+      return yield* new CheckerError({ message: 'Java failed to start. Check JVM options and available memory.' });
+    }
+  }
   const trace = yield* io('Cannot read TLC trace', async () => {
     try {
       return await readFile(join(cwd, 'trace.json'), 'utf8');

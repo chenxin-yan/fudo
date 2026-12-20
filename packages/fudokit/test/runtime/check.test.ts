@@ -92,6 +92,20 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('official TLC', () => {
     }
   });
 
+  it('explains rejected JVM options without printing environment values', async () => {
+    vi.stubEnv('JAVA_TOOL_OPTIONS', '-XX:NotAnOption=example_marker');
+    try {
+      const error = await Effect.runPromise(Effect.flip(Spec.check(Retry(true))));
+      expect(error).toMatchObject({
+        _tag: 'CheckerError',
+        message: expect.stringContaining('unrecognized JVM option'),
+      });
+      expect(error.message).not.toContain('example_marker');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('distinguishes identical inputs with different injected increments', async () => {
     const check = Spec.check(Counter({ limit: 10 }));
     const [pass, fail] = await Effect.runPromise(
