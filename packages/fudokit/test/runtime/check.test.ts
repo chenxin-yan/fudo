@@ -65,6 +65,33 @@ it.each(['missing.jar', 'package.json'])('rejects unprovisioned or mismatched JA
 });
 
 describe.skipIf(!process.env.TLA2TOOLS_JAR)('official TLC', () => {
+  it('evaluates concrete invariants against actual states and excludes JVM option values from replay', async () => {
+    const Positive = Spec.define('Positive', Schema.Boolean, function* (empty) {
+      const n = yield* Spec.state('n', Schema.Int);
+      yield* Spec.init(Expr.eq(n, 0));
+      if (empty) {
+        yield* Spec.init(Expr.eq(n, 1));
+      }
+      yield* Spec.action('Stay', { updates: [Spec.set(n, n)] });
+      yield* Spec.invariant('TypeOK', Expr.gt(0, 0));
+    });
+    vi.stubEnv('JAVA_TOOL_OPTIONS', '-Dreview.label=example_marker');
+    try {
+      const result = await Effect.runPromise(Spec.check(Positive(false)));
+      expect(result).toMatchObject({
+        _tag: 'Violation',
+        reason: 'invariant',
+        property: 'TypeOK',
+        trace: [{ state: { n: 0 } }],
+      });
+      expect(result.evidence.checker.jvm).toContain('version');
+      expect(JSON.stringify(result.evidence)).not.toContain('example_marker');
+      expect(await Effect.runPromise(Effect.flip(Spec.check(Positive(true))))).toMatchObject({ _tag: 'InvalidModel' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('distinguishes identical inputs with different injected increments', async () => {
     const check = Spec.check(Counter({ limit: 10 }));
     const [pass, fail] = await Effect.runPromise(
