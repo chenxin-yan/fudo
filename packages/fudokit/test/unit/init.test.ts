@@ -87,3 +87,22 @@ it('does not silently turn an overlapping oneOf into anyOf', () => {
   });
   expect(Effect.runSync(Effect.flip(Build(undefined)))).toMatchObject({ path: 'states.s' });
 });
+
+it('visits shared conjunctions and dependent range bounds without expanding the graph', () => {
+  const Shared = Spec.define('Shared', Schema.Void, function* () {
+    const n = yield* Spec.state('n', Schema.Literals([0, 1, 2]));
+    const other = yield* Spec.state('other', Schema.Int);
+    let choice = Expr.inSet(n, Expr.range(0, 2));
+    let end = Expr.add(n, 0);
+    for (let i = 0; i < 10_000; i++) {
+      choice = Expr.and(choice, choice);
+      end = Expr.add(end, 0);
+    }
+    yield* Spec.init(Expr.inSet(other, Expr.range(0, end)));
+    yield* Spec.init(choice);
+  });
+  expect(Effect.runSync(Shared(undefined))[declarations].init).toMatchObject([
+    { _tag: 'InSet', operand: { name: 'n' } },
+    { _tag: 'InSet', operand: { name: 'other' } },
+  ]);
+});
