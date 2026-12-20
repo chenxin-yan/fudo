@@ -17,8 +17,8 @@ const Workflow = Spec.define('Workflow', Schema.String, function* (scenario) {
   if (scenario === 'other') {
     yield* Spec.action('Transfer', { when: Expr.eq(n, 2), updates: [Spec.set(n, 0)] });
   }
-  if (scenario === 'collision') {
-    yield* Spec.invariant('TerminalIsIdle', Expr.lt(n, 2));
+  if (scenario === 'TerminalIsIdle' || scenario === 'terminal') {
+    yield* Spec.invariant(scenario, Expr.lt(n, 2));
   }
   if (scenario === 'final') {
     yield* Spec.invariant('BeforeEnd', Expr.lt(n, 2));
@@ -34,7 +34,7 @@ conformance('terminal', (verify, layer) => {
       _tag: 'Deadlock',
       trace: [{ state: { step: 0 } }, { action: 'Advance', state: { step: 1 } }],
     });
-    expect(await check('early')).toMatchObject({ _tag: 'Violation', reason: 'terminal-overlap' });
+    expect(await check('early')).toMatchObject({ _tag: 'Violation', reason: 'terminal-overlap', property: 'terminal' });
     expect(await check('other')).toMatchObject({ _tag: 'Violation', reason: 'terminal-overlap' });
     expect(await check('final')).toMatchObject({ _tag: 'Violation', property: 'BeforeEnd' });
   });
@@ -60,11 +60,7 @@ conformance('terminal', (verify, layer) => {
     });
   });
 
-  it('distinguishes the internal overlap rule from a user property with the same name', async () => {
-    expect(await check('collision')).toMatchObject({
-      _tag: 'Violation',
-      reason: 'invariant',
-      property: 'TerminalIsIdle',
-    });
+  it.each(['TerminalIsIdle', 'terminal'])('preserves a user invariant named %s', async name => {
+    expect(await check(name)).toMatchObject({ _tag: 'Violation', reason: 'invariant', property: name });
   });
 });
