@@ -105,10 +105,14 @@ export function compile(model: Model): Artifacts {
     );
   }
 
+  // TLC rejects a constant FALSE as a configuration error before it enumerates Init.
+  // Give every invariant state level without constraining which states can occur.
+  const [first] = variables.values();
   const lines = [
     '---- MODULE Model ----',
     'EXTENDS Integers',
     'VARIABLES ' + [...variables.values()].join(', '),
+    'AtState(P) == (' + first + ' = ' + first + String.raw`) /\ P`,
     'Init ==\n' + conjunction(data.init.map(render)),
     'TypeOK ==\n' + conjunction(data.states.map(typeCheck)),
   ];
@@ -145,7 +149,7 @@ export function compile(model: Model): Artifacts {
   for (const [index, invariant] of data.invariants.entries()) {
     const id = identifier('p', index, invariant.name);
     names.invariants[id] = invariant.name;
-    lines.push(id + ' == ' + render(invariant.predicate));
+    lines.push(id + ' == AtState(' + render(invariant.predicate) + ')');
     config.push('INVARIANT ' + id);
   }
   return { name: model.name, module: [...lines, '====', ''].join('\n\n'), config: config.join('\n') + '\n', names };

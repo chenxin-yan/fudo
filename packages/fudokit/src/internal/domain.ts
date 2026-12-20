@@ -125,6 +125,9 @@ export function domainOf(schema: Schema.Top, path: string): Domain | InvalidMode
     }
     values.push(item.literal);
   }
+  if (ast._tag === 'Union' && ast.options?.mode === 'oneOf' && new Set(values).size !== values.length) {
+    return unsupported('overlapping oneOf literals');
+  }
   return Object.freeze({ _tag: 'Literals', values: Object.freeze(values) });
 }
 

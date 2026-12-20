@@ -141,11 +141,13 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('scalar semantics in TLC', () => {
     expect(await Effect.runPromise(Spec.check(Debit('start')))).toMatchObject({
       _tag: 'Violation',
       property: 'TypeOK',
+      reason: 'schema',
       trace: [{ state: { n: -1 } }],
     });
     expect(await Effect.runPromise(Spec.check(Debit('step')))).toMatchObject({
       _tag: 'Violation',
       property: 'TypeOK',
+      reason: 'schema',
       trace: [{ state: { n: 0 } }, { action: 'Debit', state: { n: -1 } }],
     });
     expect(await Effect.runPromise(Spec.check(Debit('stuck')))).toMatchObject({
