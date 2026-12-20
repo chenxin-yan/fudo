@@ -21,6 +21,15 @@ pnpm build       # build the library and web app
 pnpm build:pkgs  # build only the publishable packages
 ```
 
+### Library layout
+
+In [`packages/fudokit/src`](packages/fudokit/src), `index.ts` exposes the `Expr` and `Spec` namespaces and the `Checker` service. `Expr.ts` and `Spec.ts` also provide named imports via `fudokit/expr` and `fudokit/spec`. `Tlc.ts` is the separate `fudokit/checker/tlc` entry point. Keep Node and JVM dependencies out of the authoring entry points.
+
+- `model/` builds and validates the symbolic model, including the commands and observations a spec exposes.
+- `tla/` translates that model into TLA+ and a configuration for each query.
+- `tlc/` runs official TLC and decodes its output into a query result.
+- `verification/` runs queries through `Checker` and selects the overall verdict and evidence. A provider reports what happened in one run; it does not decide whether the whole spec passed.
+
 ### Web
 
 The web app uses [TanStack Start](https://tanstack.com/start) and [Fumadocs](https://www.fumadocs.dev/docs/tanstack-start), targeting `fudokit.com` on [Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/). Run these commands from the repository root:

@@ -73,7 +73,7 @@ export interface Update {
   readonly [assignment]: { readonly target: StateNode; readonly value: Term };
 }
 
-export const Fairness = Schema.Literals(['weak', 'strong']);
+export const Fairness = /* @__PURE__ */ Schema.Literals(['weak', 'strong']);
 export type Fairness = typeof Fairness.Type;
 export type Temporal = { readonly name: string; readonly predicate: Expression } & (
   | { readonly kind: 'eventually' | 'stabilizes' }

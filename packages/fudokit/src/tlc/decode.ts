@@ -2,8 +2,8 @@ import { Effect, Schema } from 'effect';
 
 import { CheckerError } from '../Checker.ts';
 import type { QueryResult, Step } from '../Checker.ts';
+import type { Scalar } from '../model/nodes.ts';
 import type { TlcEvidence } from './evidence.ts';
-import type { Scalar } from './model.ts';
 
 const snapshot = Schema.Tuple([
   Schema.Int,

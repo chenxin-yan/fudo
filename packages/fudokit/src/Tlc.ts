@@ -1,9 +1,9 @@
 import { Effect, Layer } from 'effect';
 
 import { Checker, CheckerError } from './Checker.ts';
-import { decode } from './internal/report.ts';
-import { run } from './internal/runner.ts';
-import type { Options } from './internal/runner.ts';
+import { decode } from './tlc/decode.ts';
+import { run } from './tlc/runner.ts';
+import type { Options } from './tlc/runner.ts';
 
 export type { Options as TlcOptions };
 

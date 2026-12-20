@@ -1,7 +1,7 @@
 import { Context, Effect, Schema, SchemaGetter, Unify } from 'effect';
 import type { Checker } from 'fudokit';
 import { Expr, Spec } from 'fudokit';
-import { Tlc } from 'fudokit/tlc';
+import { Tlc } from 'fudokit/checker/tlc';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 const Id = Schema.Natural.pipe(Schema.brand('RequestId'));

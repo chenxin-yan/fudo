@@ -1,7 +1,7 @@
 import { Function } from 'effect';
 
-import { expression, node, term } from './internal/model.ts';
-import type { BinaryOp, Expr, Operand, Range, Scalar } from './internal/model.ts';
+import { expression, node, term } from './model/nodes.ts';
+import type { BinaryOp, Expr, Operand, Range, Scalar } from './model/nodes.ts';
 
 export type { Expr, Operand, Range };
 
@@ -27,18 +27,18 @@ export const eq: {
     right: B & Comparable<NoInfer<A>, B>,
   ): Expr<boolean>;
   <A extends Scalar>(left: NoInfer<A>, right: Expr<A>): Expr<boolean>;
-} = binary<Scalar, boolean>('Eq');
+} = /* @__PURE__ */ binary<Scalar, boolean>('Eq');
 
-export const lt = binary<number, boolean>('Lt');
-export const lte = binary<number, boolean>('Lte');
-export const gt = binary<number, boolean>('Gt');
-export const gte = binary<number, boolean>('Gte');
-export const add = binary<number, number>('Add');
-export const sub = binary<number, number>('Sub');
-export const mul = binary<number, number>('Mul');
-export const and = binary<boolean, boolean>('And');
-export const or = binary<boolean, boolean>('Or');
-export const implies = binary<boolean, boolean>('Implies');
+export const lt = /* @__PURE__ */ binary<number, boolean>('Lt');
+export const lte = /* @__PURE__ */ binary<number, boolean>('Lte');
+export const gt = /* @__PURE__ */ binary<number, boolean>('Gt');
+export const gte = /* @__PURE__ */ binary<number, boolean>('Gte');
+export const add = /* @__PURE__ */ binary<number, number>('Add');
+export const sub = /* @__PURE__ */ binary<number, number>('Sub');
+export const mul = /* @__PURE__ */ binary<number, number>('Mul');
+export const and = /* @__PURE__ */ binary<boolean, boolean>('And');
+export const or = /* @__PURE__ */ binary<boolean, boolean>('Or');
+export const implies = /* @__PURE__ */ binary<boolean, boolean>('Implies');
 
 export function not(value: Operand<boolean>): Expr<boolean> {
   return expression({ _tag: 'Not', operand: term(value) });
@@ -55,7 +55,7 @@ export const inSet: {
   <A extends Scalar>(value: Expr<A>, set: ReadonlyArray<NoInfer<A>>): Expr<boolean>;
   (set: Range): (value: Operand<number>) => Expr<boolean>;
   (value: Operand<number>, set: Range): Expr<boolean>;
-} = Function.dual(2, (value: Operand<Scalar>, set: Range | ReadonlyArray<Scalar>) =>
+} = /* @__PURE__ */ Function.dual(2, (value: Operand<Scalar>, set: Range | ReadonlyArray<Scalar>) =>
   expression<boolean>({
     _tag: 'InSet',
     operand: term(value),

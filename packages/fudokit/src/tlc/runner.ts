@@ -9,7 +9,7 @@ import { Effect, Predicate } from 'effect';
 
 import { CheckerError } from '../Checker.ts';
 import type { CheckOptions } from '../Checker.ts';
-import type { Artifacts } from './compile.ts';
+import type { Artifacts } from '../tla/compile.ts';
 import type { TlcEvidence } from './evidence.ts';
 
 const digest = 'b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7';

@@ -3,7 +3,22 @@ import { defineConfig } from 'vite-plus';
 import { taskInputs, typecheck } from '../../vite.shared.ts';
 
 export default defineConfig({
-  pack: { entry: ['src/index.ts', 'src/Tlc.ts'], dts: true, format: ['esm'], sourcemap: true },
+  pack: {
+    // Separate chunks keep declaration setup and verification out of unrelated imports.
+    // Only the subpaths in package.json are public.
+    entry: [
+      'src/index.ts',
+      'src/Checker.ts',
+      'src/Expr.ts',
+      'src/Spec.ts',
+      'src/Tlc.ts',
+      'src/model/builder.ts',
+      'src/verification/check.ts',
+    ],
+    dts: true,
+    format: ['esm'],
+    sourcemap: true,
+  },
   test: { testTimeout: 20_000 },
   run: {
     tasks: {

@@ -1,7 +1,7 @@
 import { Predicate, Schema } from 'effect';
 import type { SchemaAST } from 'effect';
 
-import type { Bound, Domain, Scalar, StateNode, Term } from './model.ts';
+import type { Bound, Domain, Scalar, StateNode, Term } from './nodes.ts';
 
 export class InvalidModel extends Schema.TaggedError<InvalidModel>()('InvalidModel', {
   path: Schema.String,

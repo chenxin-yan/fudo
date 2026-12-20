@@ -1,8 +1,8 @@
 import { Schema } from 'effect';
 import type { Effect, Types } from 'effect';
 
-import { actionNode, node } from './model.ts';
-import type { ActionRef, Model, StateNode } from './model.ts';
+import { actionNode, node } from './nodes.ts';
+import type { ActionRef, Model, StateNode } from './nodes.ts';
 
 interface Binding {
   readonly action: ActionRef;

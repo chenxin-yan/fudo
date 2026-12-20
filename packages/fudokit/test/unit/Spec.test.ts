@@ -2,7 +2,7 @@ import { Context, Effect, Schema, SchemaGetter } from 'effect';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 import { Expr, Spec } from '../../src/index.ts';
-import { assignment, declarations } from '../../src/internal/model.ts';
+import { assignment, declarations } from '../../src/model/nodes.ts';
 
 it('allocates fresh state each time the same build effect runs', () => {
   const Counter = Spec.define('Counter', Schema.Void, function* () {

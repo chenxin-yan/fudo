@@ -133,6 +133,26 @@ conformance('progress under explicit scheduling assumptions', (check, layer) => 
     ]);
   });
 
+  it('keeps a safety violation decisive when progress and reachability also fail', async () => {
+    const Idle = Spec.define('Idle', function* () {
+      const ready = yield* Spec.state('ready', Schema.Boolean);
+      yield* Spec.init(Expr.eq(ready, false));
+      yield* Spec.action('Wait', { updates: [Spec.set(ready, ready)] });
+      yield* Spec.invariant('AlwaysReady', ready);
+      yield* Spec.reachable('CanBeReady', ready);
+      yield* Spec.eventually('EventuallyReady', ready);
+    });
+    const report = await Effect.runPromise(check(Idle()));
+    expect(report).toMatchObject({
+      _tag: 'Violation',
+      reason: 'invariant',
+      property: 'AlwaysReady',
+      reachability: [{ name: 'CanBeReady', _tag: 'Unreachable' }],
+      progress: [{ name: 'EventuallyReady', _tag: 'Violation', reason: 'temporal' }],
+    });
+    expect(report.evidence).toBe(report.safety.evidence);
+  });
+
   it('does not treat vacuous response as evidence of a reachable trigger', async () => {
     const Idle = Spec.define('Idle', Schema.Void, function* () {
       const ready = yield* Spec.state('ready', Schema.Boolean);

@@ -7,7 +7,7 @@ Fudo is a formal verification toolkit in TypeScript and Effect. Describe what a 
 ```ts
 import { Effect, Schema } from 'effect';
 import { Expr, Spec } from 'fudokit';
-import { Tlc } from 'fudokit/tlc';
+import { Tlc } from 'fudokit/checker/tlc';
 
 const Counter = Spec.define('Counter', Schema.Struct({ limit: Schema.Natural }), function* ({ limit }) {
   const count = yield* Spec.state('count', Schema.Natural);
@@ -33,7 +33,31 @@ if (report._tag !== 'Passed') {
 
 [Project and development guide](https://github.com/chenxin-yan/fudo)
 
+## Import paths
+
+Use `import { Expr, Spec } from 'fudokit'` for convenience. To keep the same namespaced syntax while letting bundlers drop unused members, import the modules directly:
+
+```ts
+import * as Expr from 'fudokit/expr';
+import * as Spec from 'fudokit/spec';
+```
+
+Named imports like `import { eq } from 'fudokit/expr'` also work. Access members statically so bundlers can see which functions you use. A root namespace import can retain the entire namespace. Node does not tree-shake modules at runtime.
+
+`fudokit/checker` exports the shared `Checker` service and its types, not the implementations. Import the official Node.js provider separately from `fudokit/checker/tlc`.
+
+## Authoring
+
 The callable definition exposes `.name` and `.inputSchema` without running the body. Both `Counter.name` and the built model’s `.name` retain the literal type `'Counter'` when the name is known statically. A dynamic string stays `string`. Omit the schema for a definition with no input: `Spec.define('Switch', function* () { ... })` uses `Schema.Void` and you call `Switch()`. To reuse one completed build inside an Effect program, use `const build = yield* Effect.cached(Counter({ limit: 10 }))` and then `yield* build` wherever you need the model.
+
+Use direct calls for a single expression. These two forms build the same symbolic addition:
+
+```ts
+Expr.add(count, 1);
+count.pipe(Expr.add(1));
+```
+
+For multiple operations, `count.pipe(Expr.add(1), Expr.lte(limit))` reads left to right and means `Expr.lte(Expr.add(count, 1), limit)`.
 
 An action without `when` is unconditional. All its updates read the same pre-step state. Enabled actions are alternatives, not a sequence in declaration order.
 
@@ -107,7 +131,7 @@ Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/t
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
 ```
 
-The `fudokit/tlc` entry point is the Node.js provider. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.layer`. To use an environment variable, read it in your entry point. The timeout applies separately to each checker process including JVM startup.
+The `fudokit/checker/tlc` entry point is the Node.js provider. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.layer`. To use an environment variable, read it in your entry point. The timeout applies separately to each checker process including JVM startup.
 
 Each execution of the build creates a new snapshot. To check the same snapshot with two different per-query budgets, cache the build within the program, not the verification:
 
