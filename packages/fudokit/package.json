@@ -1,0 +1,48 @@
+{
+  "name": "fudokit",
+  "version": "0.0.0",
+  "description": "A formal verification toolkit in TypeScript and Effect. Specify how a system may behave and what must hold, then simulate, model-check and replay it.",
+  "keywords": [
+    "formal-verification",
+    "specification",
+    "model-checking",
+    "simulation",
+    "tla+",
+    "effect"
+  ],
+  "homepage": "https://github.com/chenxin-yan/fudo#readme",
+  "bugs": "https://github.com/chenxin-yan/fudo/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chenxin-yan/fudo.git",
+    "directory": "packages/fudokit"
+  },
+  "license": "MIT",
+  "author": "Chenxin Yan",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "vp run build:task",
+    "prepack": "vp pack",
+    "test": "vp run test:task",
+    "check:types": "vp run check:types:task",
+    "check:effect": "effect-tsgo diagnostics --project tsconfig.json --lspconfig {} --format text --severity error"
+  },
+  "peerDependencies": {
+    "effect": "^4.2.0"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "catalog:",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

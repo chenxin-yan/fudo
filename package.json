@@ -1,32 +1,7 @@
 {
-  "name": "fudokit",
-  "version": "0.0.0",
-  "description": "A formal verification toolkit in TypeScript and Effect. Specify how a system may behave and what must hold, then simulate, model-check and replay it.",
-  "keywords": [
-    "formal-verification",
-    "specification",
-    "model-checking",
-    "simulation",
-    "tla+",
-    "effect"
-  ],
-  "homepage": "https://github.com/chenxin-yan/fudo#readme",
-  "bugs": "https://github.com/chenxin-yan/fudo/issues",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/chenxin-yan/fudo.git"
-  },
-  "license": "MIT",
-  "author": "Chenxin Yan",
+  "name": "fudo",
+  "private": true,
   "type": "module",
-  "sideEffects": false,
-  "files": [
-    "dist"
-  ],
-  "exports": {
-    ".": "./dist/index.mjs",
-    "./package.json": "./package.json"
-  },
   "packageManager": "pnpm@12.9.0",
   "devEngines": {
     "runtime": {
@@ -36,29 +11,25 @@
     }
   },
   "scripts": {
-    "build": "vp pack",
-    "prepack": "vp pack",
-    "test": "vp run test:task",
+    "dev": "vp run web#dev:task",
+    "build": "vp run -r build:task",
+    "build:pkgs": "vp run --fail-if-no-match --filter \"./packages/*\" build:task",
+    "test": "vp run -r test:task",
     "lint": "vp lint",
     "lint:fix": "vp lint --fix",
     "format": "vp fmt --check",
     "format:fix": "vp fmt",
-    "check": "vp run check:task && vp run check:types && vp run check:effect --severity error && pnpm peers check && vp run check:deps",
+    "check": "vp run check:task && vp run check:types && vp run check:effect && pnpm peers check && vp run check:deps",
     "check:fix": "vp run format:fix && vp run lint:fix && vp run check",
-    "check:types": "vp run check:types:task && pnpm --filter fudo-website check:types",
-    "check:effect": "effect-tsgo diagnostics --project tsconfig.json --lspconfig {} --format text",
+    "check:types": "vp run -r check:types:task",
+    "check:effect": "vp run fudokit#check:effect",
     "check:deps": "knip"
-  },
-  "peerDependencies": {
-    "effect": "^4.2.0"
   },
   "devDependencies": {
     "@changesets/changelog-github": "catalog:",
     "@changesets/cli": "catalog:",
     "@cloudflare/oxlint-config": "catalog:",
-    "@effect/tsgo": "catalog:",
     "@types/node": "catalog:",
-    "effect": "catalog:",
     "knip": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:"

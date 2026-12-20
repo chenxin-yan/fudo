@@ -17,6 +17,6 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "*.ts"],
+  "include": ["*.ts"],
   "exclude": ["**/node_modules", "**/dist"]
 }

@@ -26,11 +26,8 @@ jobs:
       - uses: $/.github/actions/setup
       - run: pnpm check
       - run: pnpm build
-      - run: pnpm --filter fudo-website build
-      - name: Validate the Worker without deploying
-        run: pnpm --filter fudo-website check:deploy
       - name: Check the generated route tree is current
-        run: git diff --exit-code -- website/src/routeTree.gen.ts
+        run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
 
   test:
     name: Test (Linux)

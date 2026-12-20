@@ -73,7 +73,7 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
       - name: Build packages
-        run: pnpm build
+        run: pnpm build:pkgs
       - name: Pack packages
         id: pack
         uses: changesets/action/pack@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
