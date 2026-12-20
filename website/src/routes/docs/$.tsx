@@ -11,7 +11,7 @@ import {
 import { Suspense, use } from 'react';
 
 import { useMDXComponents } from '@/components/mdx';
-import { appName, getPageImageUrl, gitConfig } from '@/lib/shared';
+import { appName, getPageImageUrl, gitConfig, siteOrigin } from '@/lib/shared';
 import { docsClient, source } from '@/lib/source';
 
 export const Route = createFileRoute('/docs/$')({
@@ -27,6 +27,9 @@ export const Route = createFileRoute('/docs/$')({
       ? [
           { title: `${loaderData.title} – ${appName}` },
           ...(loaderData.description ? [{ name: 'description', content: loaderData.description }] : []),
+          { property: 'og:title', content: loaderData.title },
+          { property: 'og:type', content: 'website' },
+          { property: 'og:url', content: loaderData.url },
           { property: 'og:image', content: loaderData.imageUrl },
         ]
       : [],
@@ -53,7 +56,8 @@ const serverLoader = createServerFn({
       title: page.data.title,
       description: page.data.description,
       markdownUrl: `${page.url}.md`,
-      imageUrl: getPageImageUrl(page),
+      url: new URL(page.url, siteOrigin).href,
+      imageUrl: new URL(getPageImageUrl(page), siteOrigin).href,
     };
   });
 
