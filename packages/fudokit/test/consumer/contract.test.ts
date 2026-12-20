@@ -160,6 +160,24 @@ it('keeps payload decoding services separate from model construction', () => {
   const command = model.decodeCommand({ name: 'Set', payload: true });
   expectTypeOf<Effect.Services<typeof command>>().toEqualTypeOf<Enabled>();
   expect(Effect.runSync(command.pipe(Effect.provideService(Enabled, false)))).toEqual({ name: 'Set', payload: false });
+
+  const Conditional = Spec.define('Conditional', Schema.Boolean, function* (flag) {
+    const on = yield* Spec.state('on', Schema.Boolean);
+    yield* Spec.init(Expr.eq(on, false));
+    const action = yield* Spec.action('Set', { updates: [Spec.set(on, true)] });
+    const binding = { action, ...(flag && { payload }) };
+    return { commands: [binding], observations: [on] };
+  });
+  expectTypeOf<Spec.Command<typeof Conditional>>().toBeUnknown();
+  expectTypeOf<Spec.Observation<typeof Conditional>>().toEqualTypeOf<{ readonly on: boolean }>();
+  const withPayload = Effect.runSync(Conditional(true)).decodeCommand({ name: 'Set', payload: true });
+  expectTypeOf<Effect.Services<typeof withPayload>>().toEqualTypeOf<Enabled>();
+  expect(Effect.runSync(withPayload.pipe(Effect.provideService(Enabled, false)))).toEqual({
+    name: 'Set',
+    payload: false,
+  });
+  const plain = Effect.runSync(Conditional(false)).decodeCommand({ name: 'Set' });
+  expect(Effect.runSync(plain.pipe(Effect.provideService(Enabled, false)))).toEqual({ name: 'Set' });
 });
 
 it('does not turn a single computed name into an index signature', () => {

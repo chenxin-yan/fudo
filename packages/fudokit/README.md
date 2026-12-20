@@ -58,7 +58,16 @@ const observation = await Effect.runPromise(request.decodeObservation({ phase: '
 
 Omit `payload` for a command without arguments. The payload schema decodes command data. It does not add a parameter to the modeled transition or run a driver. Observations use decoded state values. The decoders reject unknown names, missing fields and invalid values with `Schema.SchemaError`.
 
-Return fixed lists directly for completion. For a list built in a loop, a computed name, a conditionally present payload or a conditional choice of fields, the affected type falls back to `unknown`. Validate external data with the concrete build's decoders and narrow the result before use. A build checks that each returned handle belongs to it and appears only once.
+Return fixed lists directly for completion. When TypeScript retains a variable key set or optional payload, the affected projection falls back to `unknown`. The other projection can stay precise. Decode external data with the concrete build and narrow the result before use. Each returned handle must belong to the build and appear only once.
+
+For a conditional payload, put the condition **inside** the binding. In this declaration body, `flag` is a decoded JavaScript boolean, not a symbolic expression:
+
+```ts
+const binding = { action, ...(flag && { payload }) };
+return { commands: [binding], observations: [on] };
+```
+
+This keeps the payload schema’s decoding services in the Effect requirements for both builds. Avoid `flag ? configured : plain` with prebuilt `{ action, payload }` and `{ action }` objects. TypeScript can widen the result to `{ action }` before Fudo sees it. Then neither the payload nor its required services are visible to the type checker, and decoding can fail at runtime.
 
 ## Avoid dropping a rule
 
