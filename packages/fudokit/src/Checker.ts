@@ -32,7 +32,13 @@ export type Report = Observation &
     | { readonly _tag: 'Passed'; readonly reason: 'complete' }
     | {
         readonly _tag: 'Violation';
-        readonly reason: 'invariant' | 'schema';
+        readonly reason: 'schema';
+        readonly property: 'TypeOK';
+        readonly trace: ReadonlyArray<Step>;
+      }
+    | {
+        readonly _tag: 'Violation';
+        readonly reason: 'invariant';
         readonly property: string;
         readonly trace: ReadonlyArray<Step>;
       }
@@ -80,11 +86,14 @@ export const checkQuery = Effect.fnUntraced(function* (
       return { ...result, _tag: 'Passed', reason: 'complete' };
     case 'ViolatedInvariant': {
       const { id, ...observation } = result;
-      const property = id === 'TypeOK' ? id : artifacts.names.invariants[id];
+      if (id === 'TypeOK') {
+        return { ...observation, _tag: 'Violation', reason: 'schema', property: id };
+      }
+      const property = artifacts.names.invariants[id];
       if (typeof property !== 'string') {
         return yield* new CheckerError({ message: 'Unknown invariant: ' + id });
       }
-      return { ...observation, _tag: 'Violation', reason: id === 'TypeOK' ? 'schema' : 'invariant', property };
+      return { ...observation, _tag: 'Violation', reason: 'invariant', property };
     }
   }
 });
