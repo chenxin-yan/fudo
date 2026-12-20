@@ -1,9 +1,9 @@
 import { Effect, Schema } from 'effect';
 
-import { InvalidModel } from './domain.ts';
+import { CheckerError } from '../Checker.ts';
+import type { QueryResult, Step } from '../Checker.ts';
+import type { TlcEvidence } from './evidence.ts';
 import type { Scalar } from './model.ts';
-import { CheckerError } from './runner.ts';
-import type { Evidence } from './runner.ts';
 
 const snapshot = Schema.Tuple([
   Schema.Int,
@@ -18,12 +18,7 @@ const traceSchema = Schema.fromJsonString(
   }),
 );
 
-export interface Step {
-  readonly action?: string;
-  readonly state: Readonly<Record<string, Scalar>>;
-}
-
-const readTrace = Effect.fnUntraced(function* (evidence: Evidence) {
+const readTrace = Effect.fnUntraced(function* (evidence: TlcEvidence) {
   const { names } = evidence.artifacts;
   const { counterexample } = yield* Schema.decodeUnknownEffect(traceSchema)(evidence.trace).pipe(
     Effect.mapError(cause => new CheckerError({ message: 'Invalid TLC trace: ' + cause.message })),
@@ -57,72 +52,39 @@ const readTrace = Effect.fnUntraced(function* (evidence: Evidence) {
   return steps;
 });
 
-interface Observation {
-  readonly evidence: Evidence;
-  readonly initialStates: number | undefined;
-  readonly distinctStates: number | undefined;
-  readonly generatedStates: number | undefined;
-  readonly scope: 'finite-instance';
-}
-
-export type Report = Observation &
-  (
-    | { readonly _tag: 'Passed'; readonly reason: 'complete' }
-    | {
-        readonly _tag: 'Violation';
-        readonly reason: 'invariant' | 'schema';
-        readonly property: string;
-        readonly trace: ReadonlyArray<Step>;
-      }
-    | { readonly _tag: 'Deadlock'; readonly reason: 'deadlock'; readonly trace: ReadonlyArray<Step> }
-    | { readonly _tag: 'Inconclusive'; readonly reason: 'timeout' }
-  );
-
 function count(digits?: string) {
   return digits === undefined ? undefined : Number(digits.replaceAll(',', ''));
 }
 
-export const decode = Effect.fnUntraced(function* (
-  evidence: Evidence,
-): Effect.fn.Return<Report, CheckerError | InvalidModel> {
-  const { messages, status, artifacts } = evidence;
+export const decode = Effect.fnUntraced(function* (evidence: TlcEvidence): Effect.fn.Return<QueryResult, CheckerError> {
+  const { messages, status } = evidence;
   const find = (code: number) => messages.find(message => message.code === code)?.text;
   const initialStates = count(
     find(2190)?.match(/([\d,]+) distinct state/u)?.[1] ?? find(2191)?.match(/with ([\d,]+) of them distinct/u)?.[1],
   );
   const stats = find(2199)?.match(/([\d,]+) states generated, ([\d,]+) distinct states found/u);
-  const observation: Observation = {
+  const observation = {
     evidence,
-    scope: 'finite-instance',
+    scope: 'finite-instance' as const,
     initialStates,
     generatedStates: count(stats?.[1]),
     distinctStates: count(stats?.[2]),
   };
-  if (initialStates === 0) {
-    return yield* new InvalidModel({ path: 'init', message: 'Initial conditions admit no states' });
-  }
   if (evidence.timedOut) {
     return { ...observation, _tag: 'Inconclusive', reason: 'timeout' };
   }
   const error = messages.find(message => message.severity === 1 || message.severity === 2);
   if (find(2186)) {
-    if (status === 0 && !error && find(2193) && initialStates && observation.distinctStates) {
-      return { ...observation, _tag: 'Passed', reason: 'complete' };
+    if (status === 0 && !error && find(2193)) {
+      return { ...observation, _tag: 'Completed' };
     }
     if (status === 11 && error?.code === 2114) {
       return { ...observation, _tag: 'Deadlock', reason: 'deadlock', trace: yield* readTrace(evidence) };
     }
     if (status === 12 && (error?.code === 2107 || error?.code === 2110)) {
       const id = error.text.match(/^Invariant (\w+) is violated/u)?.[1];
-      const property = id === 'TypeOK' ? 'TypeOK' : id && artifacts.names.invariants[id];
-      if (property !== undefined) {
-        return {
-          ...observation,
-          _tag: 'Violation',
-          reason: id === 'TypeOK' ? 'schema' : 'invariant',
-          property,
-          trace: yield* readTrace(evidence),
-        };
+      if (id) {
+        return { ...observation, _tag: 'ViolatedInvariant', id, trace: yield* readTrace(evidence) };
       }
     }
   }
