@@ -57,3 +57,15 @@ Save `report.evidence` for replay. Write `artifacts.module` and `artifacts.confi
 Use `yield* Spec.terminal(Expr.eq(step, 2))` for intentional completion. It permits a state-preserving step only there. An earlier stall is a deadlock. Enabled ordinary work at the declared stop is a `terminal-overlap` violation. This does not require the stop to be reachable.
 
 `yield* Spec.reachable('AtLimit', Expr.eq(count, limit))` requires at least one matching state. See `report.reachability` for each witness, including matches at the initial state. Each target runs in a separate JVM with the same per-process budget and a negated invariant to obtain a trace. An exhaustive miss is `Unreachable`; an incomplete miss is `Inconclusive`. The main check still detects deadlocks and invariant failures. Only the separate witness search continues past stalled branches.
+
+## Progress and fairness
+
+```ts
+yield * Spec.eventually('FirstReply', replied);
+yield * Spec.leadsTo('EveryReply', { when: ready, eventually: replied });
+yield * Spec.stabilizes('CaughtUp', current);
+```
+
+The first rule requires a reply at least once on each behavior. The second requires a reply whenever the system is ready, now or later, with no deadline. If the system never becomes ready, that rule passes; use `Spec.reachable` to check the trigger separately. Stabilization requires the condition to stay true from some point onward.
+
+There is no fairness by default. Set `fairness: 'weak'` on an action to rule out indefinitely skipping continuously enabled state-changing work. Use `'strong'` for work enabled infinitely often. Neither assumption guarantees connectivity. Each property runs separately. See `report.progress` for its verdict, fairness assumptions and evidence. A liveness violation includes a loop: `Stuttering` repeats the final state forever; `Cycle` names the action returning to the zero-based trace index `toIndex`.

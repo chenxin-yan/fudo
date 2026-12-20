@@ -1,7 +1,7 @@
 import { Predicate } from 'effect';
 
 import { assignment, declarations } from './model.ts';
-import type { BinaryOp, Invariant, Model, Scalar, StateNode, Term } from './model.ts';
+import type { BinaryOp, Fairness, Invariant, Temporal, Model, Scalar, StateNode, Term } from './model.ts';
 
 const operators: Record<BinaryOp, string> = {
   Eq: '=',
@@ -19,6 +19,8 @@ const operators: Record<BinaryOp, string> = {
 
 export interface Artifacts {
   readonly name: string;
+  readonly fairness: ReadonlyArray<{ readonly action: string; readonly kind: Fairness }>;
+  readonly temporal?: string;
   readonly module: string;
   readonly config: string;
   readonly names: {
@@ -37,8 +39,12 @@ function conjunction(parts: ReadonlyArray<string>) {
   return parts.map(part => String.raw`  /\ ` + part).join('\n');
 }
 
-export function compile(model: Model, target?: Invariant): Artifacts {
+export function compile(model: Model, query?: Invariant | Temporal): Artifacts {
   const data = model[declarations];
+  const target = query && !('kind' in query) ? query : undefined;
+  const temporal = query && 'kind' in query ? query : undefined;
+  const fairness: Array<{ action: string; kind: Fairness }> = [];
+  const assumptions: Array<string> = [];
   const names: Artifacts['names'] = { states: {}, actions: {}, invariants: {}, strings: {} };
   const variables = new Map<StateNode, string>();
   const strings = new Map<string, string>();
@@ -115,6 +121,10 @@ export function compile(model: Model, target?: Invariant): Artifacts {
   for (const [index, action] of data.actions.entries()) {
     const id = identifier('a', index, action.name);
     names.actions[id] = action.name;
+    if (temporal && action.fairness) {
+      fairness.push({ action: action.name, kind: action.fairness });
+      assumptions.push((action.fairness === 'weak' ? 'WF' : 'SF') + '_vars(' + id + ')');
+    }
     const parts = action.when ? [render(action.when)] : [];
     const unchanged = new Set(variables.values());
     for (const update of action.updates) {
@@ -128,7 +138,9 @@ export function compile(model: Model, target?: Invariant): Artifacts {
     }
     lines.push(id + ' ==\n' + conjunction(parts));
   }
-  const config = ['INIT Init', 'NEXT Next', 'INVARIANT TypeOK'];
+  const config = temporal
+    ? ['SPECIFICATION Behavior', 'INVARIANT TypeOK']
+    : ['INIT Init', 'NEXT Next', 'INVARIANT TypeOK'];
   const vars = '<<' + [...variables.values()].join(', ') + '>>';
   const work = Object.keys(names.actions).join(String.raw` \/ `) || String.raw`FALSE /\ UNCHANGED ` + vars;
   if (data.terminal) {
@@ -142,17 +154,37 @@ export function compile(model: Model, target?: Invariant): Artifacts {
   } else {
     lines.push('Next == ' + work);
   }
+  if (temporal) {
+    const predicate = '(' + render(temporal.predicate) + ')';
+    const formula =
+      temporal.kind === 'leadsTo'
+        ? '(' + render(temporal.when) + ') ~> ' + predicate
+        : (temporal.kind === 'eventually' ? '<>' : '<>[]') + predicate;
+    lines.push(
+      'vars == ' + vars,
+      'Behavior ==\n' + conjunction(['Init', '[][Next]_vars', ...assumptions]),
+      'Progress == ' + formula,
+    );
+    config.push('PROPERTY Progress');
+  }
   if (target) {
     names.invariants.NoWitness = target.name;
     lines.push('NoWitness == ~(' + render(target.predicate) + ')');
     // Only the safety run judges deadlock. A stalled branch cannot rule out a witness elsewhere.
     config.push('CHECK_DEADLOCK FALSE', 'INVARIANT NoWitness');
   }
-  for (const [index, invariant] of (target ? [] : data.invariants).entries()) {
+  for (const [index, invariant] of (query ? [] : data.invariants).entries()) {
     const id = identifier('p', index, invariant.name);
     names.invariants[id] = invariant.name;
     lines.push(id + ' == ' + render(invariant.predicate));
     config.push('INVARIANT ' + id);
   }
-  return { name: model.name, module: [...lines, '====', ''].join('\n\n'), config: config.join('\n') + '\n', names };
+  return {
+    fairness,
+    ...(temporal && { temporal: temporal.name }),
+    name: model.name,
+    module: [...lines, '====', ''].join('\n\n'),
+    config: config.join('\n') + '\n',
+    names,
+  };
 }

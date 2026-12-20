@@ -18,6 +18,10 @@ const traceSchema = Schema.fromJsonString(
   }),
 );
 
+export type Loop =
+  | { readonly _tag: 'Stuttering' }
+  | { readonly _tag: 'Cycle'; readonly toIndex: number; readonly action: string };
+
 export interface Step {
   readonly action?: string;
   readonly state: Readonly<Record<string, Scalar>>;
@@ -74,6 +78,13 @@ export type Finding = Observation &
         readonly property: string;
         readonly trace: ReadonlyArray<Step>;
       }
+    | {
+        readonly _tag: 'Violation';
+        readonly reason: 'temporal';
+        readonly property: string;
+        readonly trace: ReadonlyArray<Step>;
+        readonly loop: Loop;
+      }
     | { readonly _tag: 'Deadlock'; readonly reason: 'deadlock'; readonly trace: ReadonlyArray<Step> }
     | { readonly _tag: 'Inconclusive'; readonly reason: 'timeout' | 'incomplete-obligation' }
   );
@@ -108,6 +119,27 @@ export const decode = Effect.fnUntraced(function* (
   if (find(2186)) {
     if (status === 0 && !error && find(2193) && initialStates && observation.distinctStates) {
       return { ...observation, _tag: 'Passed', reason: 'complete' };
+    }
+    if (status === 13 && error?.code === 2116 && artifacts.temporal !== undefined) {
+      const trace = yield* readTrace(evidence);
+      const result = {
+        ...observation,
+        _tag: 'Violation',
+        reason: 'temporal',
+        trace,
+        property: artifacts.temporal,
+      } as const;
+      // TLC's JSON stuttering self-edge can repeat the last application action.
+      if (find(2218)) {
+        return { ...result, loop: { _tag: 'Stuttering' } };
+      }
+      const back = find(2122)?.match(/^(\d+): Back to state: <(\w+) /u);
+      const toIndex = Number(back?.[1]) - 1;
+      const action = back?.[2] && artifacts.names.actions[back[2]];
+      if (action !== undefined && toIndex >= 0 && toIndex < trace.length) {
+        return { ...result, loop: { _tag: 'Cycle', toIndex, action } };
+      }
+      return yield* new CheckerError({ message: 'Missing or invalid TLC liveness loop' });
     }
     if (status === 11 && error?.code === 2114) {
       return { ...observation, _tag: 'Deadlock', reason: 'deadlock', trace: yield* readTrace(evidence) };

@@ -10,6 +10,8 @@ import type {
   Expression,
   Term,
   Invariant,
+  Fairness,
+  Temporal,
   Model,
   Operand,
   Scalar,
@@ -33,6 +35,7 @@ interface Builder {
   terminal?: Expression;
   readonly init: Array<Expression>;
   readonly actions: Array<Action>;
+  readonly temporal: Array<Temporal>;
   readonly targets: Array<Invariant>;
   readonly invariants: Array<Invariant>;
 }
@@ -49,7 +52,7 @@ export function define<S extends Schema.Constraint, Y extends Effect.Effect<unkn
   const declare = Effect.fnUntraced(body);
   const build = Effect.fnUntraced(function* (encoded: S['Encoded']) {
     const decoded = yield* decode(encoded);
-    const builder: Builder = { states: new Map(), init: [], actions: [], targets: [], invariants: [] };
+    const builder: Builder = { states: new Map(), init: [], actions: [], targets: [], temporal: [], invariants: [] };
     yield* Effect.provideService(declare(decoded), Builder, builder);
     if (builder.states.size === 0) {
       return yield* new InvalidModel({ path: 'states', message: 'Declare at least one state variable' });
@@ -64,6 +67,7 @@ export function define<S extends Schema.Constraint, Y extends Effect.Effect<unkn
       init: initial,
       ...(builder.terminal && { terminal: builder.terminal }),
       actions: Object.freeze([...builder.actions]),
+      temporal: Object.freeze([...builder.temporal]),
       targets: Object.freeze([...builder.targets]),
       invariants: Object.freeze([...builder.invariants]),
     });
@@ -137,11 +141,12 @@ export function set<A extends Scalar>(target: State<A>, value: Operand<NoInfer<A
 }
 
 export interface ActionOptions {
+  readonly fairness?: Fairness;
   readonly when?: Expr<boolean>;
   readonly updates: ReadonlyArray<Update>;
 }
 
-export const action = Effect.fnUntraced(function* (name: string, { when, updates }: ActionOptions) {
+export const action = Effect.fnUntraced(function* (name: string, { when, updates, fairness }: ActionOptions) {
   const builder = yield* Builder;
   const path = `actions.${name}`;
   if (builder.actions.some(action => action.name === name)) {
@@ -171,7 +176,12 @@ export const action = Effect.fnUntraced(function* (name: string, { when, updates
     targets.add(target);
   }
   builder.actions.push(
-    Object.freeze({ name, ...(when && { when: when[node] }), updates: Object.freeze([...updates]) }),
+    Object.freeze({
+      name,
+      ...(fairness && { fairness }),
+      ...(when && { when: when[node] }),
+      updates: Object.freeze([...updates]),
+    }),
   );
 });
 
@@ -195,8 +205,8 @@ export const reachable = namedPredicate('targets');
 
 export type { CheckOptions };
 export { CheckerError } from './internal/runner.ts';
-export type { Report, Reachability } from './internal/check.ts';
-export type { Step } from './internal/report.ts';
+export type { Report, Reachability, Progress } from './internal/check.ts';
+export type { Step, Loop } from './internal/report.ts';
 export type { Artifacts } from './internal/compile.ts';
 export type { Evidence } from './internal/runner.ts';
 
@@ -217,3 +227,38 @@ export const terminal = Effect.fnUntraced(function* (predicate: Expr<boolean>) {
   }
   builder.terminal = predicate[node];
 });
+
+const progress = Effect.fnUntraced(function* (property: Temporal) {
+  const builder = yield* Builder;
+  const path = 'progress.' + property.name;
+  if (builder.temporal.some(item => item.name === property.name)) {
+    return yield* new InvalidModel({ path, message: 'Duplicate temporal property' });
+  }
+  if (property.kind === 'leadsTo') {
+    const error = validateTerm(builder, property.when, path + '.when');
+    if (error) {
+      return yield* error;
+    }
+  }
+  const error = validateTerm(
+    builder,
+    property.predicate,
+    path + (property.kind === 'leadsTo' ? '.eventually' : '.predicate'),
+  );
+  if (error) {
+    return yield* error;
+  }
+  builder.temporal.push(Object.freeze(property));
+});
+
+export function eventually(name: string, predicate: Expr<boolean>) {
+  return progress({ name, kind: 'eventually', predicate: predicate[node] });
+}
+
+export function stabilizes(name: string, predicate: Expr<boolean>) {
+  return progress({ name, kind: 'stabilizes', predicate: predicate[node] });
+}
+
+export function leadsTo(name: string, rule: { readonly when: Expr<boolean>; readonly eventually: Expr<boolean> }) {
+  return progress({ name, kind: 'leadsTo', when: rule.when[node], predicate: rule.eventually[node] });
+}

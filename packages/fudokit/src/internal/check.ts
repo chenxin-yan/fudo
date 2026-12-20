@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
 
+import type { Artifacts } from './compile.ts';
 import { compile } from './compile.ts';
 import type { InvalidModel } from './domain.ts';
 import { declarations } from './model.ts';
@@ -15,7 +16,10 @@ export type Reachability = { readonly name: string; readonly evidence: Evidence 
   | { readonly _tag: 'Inconclusive' }
 );
 
+export type Progress = Finding & { readonly name: string; readonly fairness: Artifacts['fairness'] };
+
 export type Report = (Finding | (Observation & { readonly _tag: 'Unreachable'; readonly reason: 'unreachable' })) & {
+  readonly progress: ReadonlyArray<Progress>;
   readonly reachability: ReadonlyArray<Reachability>;
 };
 
@@ -36,12 +40,25 @@ export const checkModel = Effect.fnUntraced(function* (
       reachability.push({ name, evidence, _tag: result._tag === 'Passed' ? 'Unreachable' : 'Inconclusive' });
     }
   }
-  const report: Report = { ...primary, reachability };
+  const progress: Array<Progress> = [];
+  let violation: Finding | undefined;
+  for (const property of model[declarations].temporal) {
+    const artifacts = compile(model, property);
+    const result = yield* decode(yield* run(artifacts, options));
+    if (result._tag === 'Violation' || result._tag === 'Deadlock') {
+      violation ??= result;
+    }
+    progress.push({ ...result, name: property.name, fairness: artifacts.fairness });
+  }
+  const report: Report = { ...primary, reachability, progress };
   if (primary._tag === 'Passed') {
+    if (violation) {
+      return { ...violation, progress, reachability };
+    }
     if (reachability.some(r => r._tag === 'Unreachable')) {
       return { ...report, _tag: 'Unreachable', reason: 'unreachable' };
     }
-    if (reachability.some(r => r._tag === 'Inconclusive')) {
+    if (reachability.some(r => r._tag === 'Inconclusive') || progress.some(r => r._tag === 'Inconclusive')) {
       return { ...report, _tag: 'Inconclusive', reason: 'incomplete-obligation' };
     }
   }

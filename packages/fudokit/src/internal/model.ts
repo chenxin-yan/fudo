@@ -65,7 +65,14 @@ export interface Update {
   readonly [assignment]: { readonly target: StateNode; readonly value: Term };
 }
 
+export type Fairness = 'weak' | 'strong';
+export type Temporal = { readonly name: string; readonly predicate: Expression } & (
+  | { readonly kind: 'eventually' | 'stabilizes' }
+  | { readonly kind: 'leadsTo'; readonly when: Expression }
+);
+
 export interface Action {
+  readonly fairness?: Fairness;
   readonly name: string;
   readonly when?: Expression;
   readonly updates: ReadonlyArray<Update>;
@@ -85,6 +92,7 @@ export interface Model {
     readonly terminal?: Expression;
     readonly init: ReadonlyArray<Term>;
     readonly actions: ReadonlyArray<Action>;
+    readonly temporal: ReadonlyArray<Temporal>;
     readonly targets: ReadonlyArray<Invariant>;
     readonly invariants: ReadonlyArray<Invariant>;
   };
