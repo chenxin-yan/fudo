@@ -2,7 +2,7 @@
 
 Fudo is a formal verification toolkit in TypeScript and Effect. From one typed specification of how a system may behave and what must always hold, Fudo simulates the system deterministically, checks it with the TLA+ model checker and replays traces from real implementations, in any language, against it.
 
-Fudo is in early development: nothing is usable yet. The private workspace root manages two projects:
+Fudo is in early development. The library supports scalar model checking. Simulation and implementation trace validation are planned. The private workspace root manages two projects:
 
 - [`packages/fudokit`](packages/fudokit) — the published `fudokit` library.
 - [`apps/web`](apps/web) — the private `web` app for `fudokit.com`.
@@ -46,6 +46,8 @@ To check the bundle without deploying, run `pnpm --filter web build` followed by
 Vite+ runs each project's `:task` definitions from its own `vite.config.ts`. Shared type checks and cache inputs live in `vite.shared.ts`. From the root, run `pnpm --filter fudokit pack` to prepare a library tarball.
 
 In `packages/fudokit`, name tests `*.test.ts` and put them in `test/unit/` or `test/runtime/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
+
+To run the official TLC integration suite, [provision Java 21 and set `TLA2TOOLS_JAR`](packages/fudokit/README.md#check-a-model) before `pnpm test`. CI runs these tests. Without the variable, local tests skip the JVM cases.
 
 To change a tool version, edit `package.json`, then run `mise lock` and commit both files.
 

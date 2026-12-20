@@ -1,5 +1,6 @@
 import { Context, Effect, Pipeable, Predicate, Schema } from 'effect';
 
+import { compile } from './internal/compile.ts';
 import { checkWrite, domainOf, InvalidModel, literalError } from './internal/domain.ts';
 import { checkInitialLiterals, planInit } from './internal/init.ts';
 import { assignment, declarations, node, term } from './internal/model.ts';
@@ -16,6 +17,9 @@ import type {
   StateNode,
   Update,
 } from './internal/model.ts';
+import { decode } from './internal/report.ts';
+import { run } from './internal/runner.ts';
+import type { CheckOptions } from './internal/runner.ts';
 
 export type { Model, State, Update };
 
@@ -180,4 +184,16 @@ export const invariant = Effect.fnUntraced(function* (name: string, predicate: E
     return yield* error;
   }
   builder.invariants.push(Object.freeze({ name, predicate: predicate[node] }));
+});
+
+export type { CheckOptions };
+export { CheckerError } from './internal/runner.ts';
+export type { Report, Step } from './internal/report.ts';
+export type { Artifacts } from './internal/compile.ts';
+export type { Evidence } from './internal/runner.ts';
+
+export const check = Effect.fnUntraced(function* <E, R>(build: Effect.Effect<Model, E, R>, options: CheckOptions = {}) {
+  const model = yield* build;
+  const evidence = yield* run(compile(model), options);
+  return yield* decode(evidence);
 });

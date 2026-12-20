@@ -2,7 +2,7 @@
 
 Fudo is a formal verification toolkit in TypeScript and Effect. Describe how a system may behave and what must always hold in one specification, then use it for deterministic simulation, model checking with TLC and trace validation. The system you describe can be written in any language.
 
-`fudokit` is in early development. You can build a symbolic model. Simulation, model checking and trace validation are not available yet.
+`fudokit` is in early development. You can build and check symbolic models. Simulation and implementation trace validation are not available yet.
 
 ```ts
 import { Effect, Schema } from 'effect';
@@ -33,3 +33,23 @@ An action without `when` is unconditional. All its updates read the same pre-ste
 Use `Schema.Boolean`, `Schema.Int`, `Schema.Natural`, scalar literals or homogeneous literal sets for state. Integer comparisons and inclusive or exclusive bounds are supported. Symbolic state rejects transformations and unknown checks. Numeric literals must fit a signed 32-bit integer.
 
 Every `Spec.init` condition must hold. Supply a fixed value or a finite choice such as `Expr.inSet(flag, [true, false])` or `Expr.inSet(a, Expr.range(0, 100))`. A dependent equality like `Expr.eq(b, Expr.sub(100, a))` can come first. Schemas do not supply initial values.
+
+## Check a model
+
+Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) before running a check:
+
+```sh
+curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
+export TLA2TOOLS_JAR="$PWD/tla2tools.jar"
+```
+
+Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables. Override `jar` and `java` paths in check options if needed.
+
+```ts
+const report = await Effect.runPromise(Spec.check(Counter({ limit: 10 }), { timeoutMs: 30_000 }));
+// Passed: 1 initial state, 11 distinct states
+```
+
+`Passed` means TLC completed exploration of this instance, not all possible inputs. `Violation` and `Deadlock` carry a trace starting with the initial state. Counts on early stops are observations, not graph sizes. A process timeout yields `Inconclusive`; no timeout applies by default. Interruption stops the JVM and interrupts the Effect. Model, evaluation and infrastructure errors fail the Effect instead. Computed values are checked by the generated `TypeOK` invariant, not filtered out.
+
+Save `report.evidence` for replay. Write `artifacts.module` and `artifacts.config` as `Model.tla` and `Model.cfg` in a fresh directory with the verified `tla2tools.jar`. Run `checker.command` there with the recorded JVM and timeout. Keep `artifacts.names` to translate variables, actions, properties and interned strings back to author names.

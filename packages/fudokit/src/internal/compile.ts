@@ -1,0 +1,144 @@
+import { Predicate } from 'effect';
+
+import { assignment, declarations } from './model.ts';
+import type { BinaryOp, Model, Scalar, StateNode, Term } from './model.ts';
+
+const operators: Record<BinaryOp, string> = {
+  Eq: '=',
+  Lt: '<',
+  Lte: '<=',
+  Gt: '>',
+  Gte: '>=',
+  Add: '+',
+  Sub: '-',
+  Mul: '*',
+  And: '/\\',
+  Or: String.raw`\/`,
+  Implies: '=>',
+};
+
+export interface Artifacts {
+  readonly name: string;
+  readonly module: string;
+  readonly config: string;
+  readonly names: {
+    readonly states: Record<string, string>;
+    readonly actions: Record<string, string>;
+    readonly invariants: Record<string, string>;
+    readonly strings: Record<string, string>;
+  };
+}
+
+function identifier(prefix: string, index: number, name: string) {
+  return prefix + index + '_' + name.replaceAll(/[^a-zA-Z0-9_]/gu, '_');
+}
+
+function conjunction(parts: ReadonlyArray<string>) {
+  return parts.map(part => String.raw`  /\ ` + part).join('\n');
+}
+
+export function compile(model: Model): Artifacts {
+  const data = model[declarations];
+  const names: Artifacts['names'] = { states: {}, actions: {}, invariants: {}, strings: {} };
+  const variables = new Map<StateNode, string>();
+  const strings = new Map<string, string>();
+  for (const [index, state] of data.states.entries()) {
+    const id = identifier('v', index, state.name);
+    variables.set(state, id);
+    names.states[id] = state.name;
+  }
+
+  function variable(state: StateNode) {
+    const id = variables.get(state);
+    if (id === undefined) {
+      throw new Error('Unbound state: ' + state.name);
+    }
+    return id;
+  }
+
+  // Intern string values so author text cannot become TLA+ source.
+  function literal(value: Scalar): string {
+    if (typeof value === 'boolean') {
+      return value ? 'TRUE' : 'FALSE';
+    }
+    if (typeof value === 'number') {
+      return value === -2_147_483_648 ? '(-2147483647 - 1)' : '(' + value + ')';
+    }
+    const id = strings.get(value) ?? 's' + strings.size;
+    strings.set(value, id);
+    names.strings[id] = value;
+    return '"' + id + '"';
+  }
+
+  function render(expr: Term): string {
+    if (!Predicate.isObjectKeyword(expr)) {
+      return literal(expr);
+    }
+    switch (expr._tag) {
+      case 'State':
+        return variable(expr);
+      case 'Not':
+        return '(~' + render(expr.operand) + ')';
+      case 'InSet': {
+        const set =
+          expr.set._tag === 'Range'
+            ? render(expr.set.from) + '..' + render(expr.set.to)
+            : '{' + expr.set.values.map(literal).join(', ') + '}';
+        return '(' + render(expr.operand) + String.raw` \in ` + set + ')';
+      }
+      default:
+        return '(' + render(expr.left) + ' ' + operators[expr._tag] + ' ' + render(expr.right) + ')';
+    }
+  }
+
+  function typeCheck(state: StateNode) {
+    const id = variable(state);
+    const domain = state.domain;
+    if (domain._tag === 'Boolean') {
+      return id + String.raw` \in BOOLEAN`;
+    }
+    if (domain._tag === 'Literals') {
+      return id + String.raw` \in {` + domain.values.map(literal).join(', ') + '}';
+    }
+    return [id + String.raw` \in Int`, ...domain.bounds.map(b => id + ' ' + b.op + ' ' + literal(b.value))].join(
+      String.raw` /\ `,
+    );
+  }
+
+  const lines = [
+    '---- MODULE Model ----',
+    'EXTENDS Integers',
+    'VARIABLES ' + [...variables.values()].join(', '),
+    'Init ==\n' + conjunction(data.init.map(render)),
+    'TypeOK ==\n' + conjunction(data.states.map(typeCheck)),
+  ];
+  for (const [index, action] of data.actions.entries()) {
+    const id = identifier('a', index, action.name);
+    names.actions[id] = action.name;
+    const parts = action.when ? [render(action.when)] : [];
+    const unchanged = new Set(variables.values());
+    for (const update of action.updates) {
+      const { target, value } = update[assignment];
+      const key = variable(target);
+      parts.push(key + "' = " + render(value));
+      unchanged.delete(key);
+    }
+    if (unchanged.size) {
+      parts.push('UNCHANGED <<' + [...unchanged].join(', ') + '>>');
+    }
+    lines.push(id + ' ==\n' + conjunction(parts));
+  }
+  lines.push(
+    'Next == ' +
+      (Object.keys(names.actions).join(String.raw` \/ `) ||
+        String.raw`FALSE /\ UNCHANGED <<` + [...variables.values()].join(', ') + '>>'),
+  );
+  const config = ['INIT Init', 'NEXT Next', 'INVARIANT TypeOK'];
+  for (const [index, invariant] of data.invariants.entries()) {
+    const id = identifier('p', index, invariant.name);
+    names.invariants[id] = invariant.name;
+    lines.push(id + ' == ' + render(invariant.predicate));
+    config.push('INVARIANT ' + id);
+  }
+  return { name: model.name, module: [...lines, '====', ''].join('\n\n'), config: config.join('\n') + '\n', names };
+}
