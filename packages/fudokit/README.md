@@ -26,7 +26,7 @@ Each run decodes the input and collects declarations in a fresh model. It does n
 
 [Project and development guide](https://github.com/chenxin-yan/fudo)
 
-The callable definition exposes `.name` and `.inputSchema` without running the body. Omit the schema for a definition with no input: `Spec.define('Switch', function* () { ... })` uses `Schema.Void` and you call `Switch()`. To reuse one completed build inside an Effect program, use `const build = yield* Effect.cached(Counter({ limit: 10 }))` and then `yield* build` wherever you need the model.
+The callable definition exposes `.name` and `.inputSchema` without running the body. Both `Counter.name` and the built model’s `.name` retain the literal type `'Counter'` when the name is known statically. A dynamic string stays `string`. Omit the schema for a definition with no input: `Spec.define('Switch', function* () { ... })` uses `Schema.Void` and you call `Switch()`. To reuse one completed build inside an Effect program, use `const build = yield* Effect.cached(Counter({ limit: 10 }))` and then `yield* build` wherever you need the model.
 
 An action without `when` is unconditional. All its updates read the same pre-step state. Enabled actions are alternatives, not a sequence in declaration order.
 

@@ -46,28 +46,30 @@ type Definition<
   Y extends Declaration,
   P extends Projection | void,
   Args extends Array<unknown>,
+  Name extends string,
 > = {
-  readonly name: string;
+  readonly name: Name;
   readonly inputSchema: S;
   (
     ...args: Args
   ): Effect.Effect<
-    Projected<P>,
+    Projected<P> & { readonly name: Name },
     InvalidModel | Schema.SchemaError | Effect.Error<Y>,
     S['DecodingServices'] | Exclude<Effect.Services<Y>, BuildScope>
   >;
 };
 
 /** Decode the input and collect declarations afresh on each execution. */
-export function define<Y extends Declaration, const P extends Projection | void>(
-  name: string,
+export function define<Y extends Declaration, const P extends Projection | void, Name extends string = string>(
+  name: Name,
   body: Body<Schema.Void, Y, P>,
-): Definition<Schema.Void, Y, P, []>;
-export function define<S extends Schema.Constraint, Y extends Declaration, const P extends Projection | void>(
-  name: string,
-  input: S,
-  body: Body<S, Y, P>,
-): Definition<S, Y, P, [encoded: S['Encoded']]>;
+): Definition<Schema.Void, Y, P, [], Name>;
+export function define<
+  S extends Schema.Constraint,
+  Y extends Declaration,
+  const P extends Projection | void,
+  Name extends string = string,
+>(name: Name, input: S, body: Body<S, Y, P>): Definition<S, Y, P, [encoded: S['Encoded']], Name>;
 export function define<S extends Schema.Constraint, Y extends Declaration, P extends Projection | void>(
   name: string,
   ...args: [Body<Schema.Void, Y, P>] | [S, Body<S, Y, P>]
