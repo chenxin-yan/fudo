@@ -1,8 +1,9 @@
 import { Context, Effect, Pipeable, Predicate, Schema } from 'effect';
 
+import type { CheckOptions } from './Checker.ts';
 import { checkModel } from './internal/check.ts';
 import { checkWrite, domainOf, InvalidModel, literalError } from './internal/domain.ts';
-import { checkInitialLiterals, planInit } from './internal/init.ts';
+import { checkInitialLiterals, validateInit } from './internal/init.ts';
 import { assignment, declarations, Fairness, node, term } from './internal/model.ts';
 import type {
   Action,
@@ -18,7 +19,6 @@ import type {
   StateNode,
   Update,
 } from './internal/model.ts';
-import type { CheckOptions } from './internal/runner.ts';
 
 export type { Model, State, Update };
 
@@ -57,13 +57,13 @@ export function define<S extends Schema.Constraint, Y extends Effect.Effect<unkn
       return yield* new InvalidModel({ path: 'states', message: 'Declare at least one state variable' });
     }
     const states = Object.freeze([...builder.states.values()]);
-    const initial = planInit(states, builder.init);
-    if ('_tag' in initial) {
-      return yield* initial;
+    const error = validateInit(states, builder.init);
+    if (error) {
+      return yield* error;
     }
     const data = Object.freeze({
       states,
-      init: initial,
+      init: Object.freeze([...builder.init]),
       ...(builder.terminal && { terminal: builder.terminal }),
       actions: Object.freeze([...builder.actions]),
       temporal: Object.freeze([...builder.temporal]),
@@ -228,11 +228,11 @@ export const invariant = namedPredicate('invariants');
 export const reachable = namedPredicate('targets');
 
 export type { CheckOptions };
-export { CheckerError } from './internal/runner.ts';
+export { CheckerError } from './Checker.ts';
+export type { Step, Loop } from './Checker.ts';
 export type { Report, Reachability, Progress } from './internal/check.ts';
-export type { Step, Loop } from './internal/report.ts';
 export type { Artifacts } from './internal/compile.ts';
-export type { Evidence } from './internal/runner.ts';
+export type { Evidence } from './internal/evidence.ts';
 
 export const check = Effect.fnUntraced(function* <E, R>(build: Effect.Effect<Model, E, R>, options: CheckOptions = {}) {
   const model = yield* build;

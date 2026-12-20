@@ -2,6 +2,7 @@ import { Effect, Schema } from 'effect';
 import { expect, it } from 'vite-plus/test';
 
 import { Expr, Spec } from '../../src/index.ts';
+import { conformance } from './providers.ts';
 
 const Workflow = Spec.define('Workflow', Schema.String, function* (scenario) {
   const n = yield* Spec.state('step', Schema.Natural);
@@ -14,16 +15,18 @@ const Workflow = Spec.define('Workflow', Schema.String, function* (scenario) {
   if (scenario === 'other') {
     yield* Spec.action('Transfer', { when: Expr.eq(n, 2), updates: [Spec.set(n, 0)] });
   }
+  if (scenario === 'collision') {
+    yield* Spec.invariant('TerminalIsIdle', Expr.lt(n, 2));
+  }
   if (scenario === 'final') {
     yield* Spec.invariant('BeforeEnd', Expr.lt(n, 2));
   }
 });
 
-const check = (scenario: string) => Effect.runPromise(Spec.check(Workflow(scenario)));
+conformance('terminal', verify => {
+  const check = (scenario: string) => Effect.runPromise(verify(Workflow(scenario)));
 
-it.skipIf(!process.env.TLA2TOOLS_JAR)(
-  'allows only genuine stops and keeps final invariants and other work visible',
-  async () => {
+  it('allows only genuine stops and keeps final invariants and other work visible', async () => {
     expect(await check('done')).toMatchObject({ _tag: 'Passed', distinctStates: 3 });
     expect(await check('stuck')).toMatchObject({
       _tag: 'Deadlock',
@@ -32,5 +35,12 @@ it.skipIf(!process.env.TLA2TOOLS_JAR)(
     expect(await check('early')).toMatchObject({ _tag: 'Violation', reason: 'terminal-overlap' });
     expect(await check('other')).toMatchObject({ _tag: 'Violation', reason: 'terminal-overlap' });
     expect(await check('final')).toMatchObject({ _tag: 'Violation', property: 'BeforeEnd' });
-  },
-);
+  });
+  it('distinguishes the internal overlap rule from a user property with the same name', async () => {
+    expect(await check('collision')).toMatchObject({
+      _tag: 'Violation',
+      reason: 'invariant',
+      property: 'TerminalIsIdle',
+    });
+  });
+});

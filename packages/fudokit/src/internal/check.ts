@@ -1,25 +1,35 @@
 import { Effect } from 'effect';
 
+import { checkQuery, CheckerError } from '../Checker.ts';
+import type { Checker, CheckOptions, Finding, Observation, Step } from '../Checker.ts';
 import type { Artifacts } from './compile.ts';
 import { compile } from './compile.ts';
 import type { InvalidModel } from './domain.ts';
 import { declarations } from './model.ts';
 import type { Model } from './model.ts';
-import { decode, decodeSearch } from './report.ts';
-import type { Finding, Observation, Step } from './report.ts';
-import { run } from './runner.ts';
-import type { CheckerError, CheckOptions, Evidence } from './runner.ts';
 
-export type Reachability = { readonly name: string; readonly evidence: Evidence } & (
-  | { readonly _tag: 'Reached'; readonly witness: ReadonlyArray<Step> }
-  | { readonly _tag: 'Unreachable' }
-  | { readonly _tag: 'Inconclusive' }
-);
+export type Reachability = Observation & { readonly name: string } & (
+    | { readonly _tag: 'Reached'; readonly witness: ReadonlyArray<Step> }
+    | { readonly _tag: 'Unreachable' }
+    | { readonly _tag: 'Inconclusive' }
+  );
 
 export type Progress = Finding & { readonly name: string; readonly fairness: Artifacts['fairness'] };
 
-export type Report = (Finding | (Observation & { readonly _tag: 'Unreachable'; readonly reason: 'unreachable' })) & {
-  /** The independent safety run, even when a temporal counterexample takes precedence. */
+type Summary =
+  | Finding
+  | (Observation &
+      (
+        | { readonly _tag: 'Unreachable'; readonly reason: 'unreachable'; readonly targets: ReadonlyArray<string> }
+        | {
+            readonly _tag: 'Inconclusive';
+            readonly reason: 'incomplete-obligation';
+            readonly name: string;
+            readonly kind: 'reachability' | 'progress';
+          }
+      ));
+
+export type Report = Summary & {
   readonly safety: Finding;
   readonly progress: ReadonlyArray<Progress>;
   readonly reachability: ReadonlyArray<Reachability>;
@@ -28,42 +38,52 @@ export type Report = (Finding | (Observation & { readonly _tag: 'Unreachable'; r
 export const checkModel = Effect.fnUntraced(function* (
   model: Model,
   options: CheckOptions,
-): Effect.fn.Return<Report, InvalidModel | CheckerError> {
-  const primary = yield* decode(yield* run(compile(model), options));
+): Effect.fn.Return<Report, InvalidModel | CheckerError, Checker> {
+  const safety = yield* checkQuery(compile(model), options);
+  if (safety._tag === 'Witness') {
+    return yield* new CheckerError({ message: 'Unexpected witness during safety checking' });
+  }
   const reachability: Array<Reachability> = [];
   // A witness ends its own search early. It must never stop the safety run.
   for (const target of model[declarations].targets) {
-    const evidence = yield* run(compile(model, target), options);
-    const result = yield* decodeSearch(evidence);
+    const result = yield* checkQuery(compile(model, target), options);
     const name = target.name;
+    const { evidence, scope, initialStates, generatedStates, distinctStates } = result;
+    const observation = { name, evidence, scope, initialStates, generatedStates, distinctStates };
     if (result._tag === 'Witness') {
-      reachability.push({ name, evidence, _tag: 'Reached', witness: result.trace });
+      reachability.push({ ...observation, _tag: 'Reached', witness: result.trace });
     } else {
-      reachability.push({ name, evidence, _tag: result._tag === 'Passed' ? 'Unreachable' : 'Inconclusive' });
+      reachability.push({ ...observation, _tag: result._tag === 'Passed' ? 'Unreachable' : 'Inconclusive' });
     }
   }
   const progress: Array<Progress> = [];
-  let violation: Finding | undefined;
   for (const property of model[declarations].temporal) {
     const artifacts = compile(model, property);
-    const result = yield* decode(yield* run(artifacts, options));
-    if (result._tag === 'Violation' || result._tag === 'Deadlock') {
-      violation ??= result;
+    const result = yield* checkQuery(artifacts, options);
+    if (result._tag === 'Witness') {
+      return yield* new CheckerError({ message: 'Unexpected witness during progress checking' });
     }
     progress.push({ ...result, name: property.name, fairness: artifacts.fairness });
   }
-  const runs = { safety: primary, reachability, progress };
-  if (violation && (primary._tag === 'Passed' || primary._tag === 'Inconclusive')) {
+  const runs = { safety, reachability, progress };
+  const violation = progress.find(r => r._tag === 'Violation' || r._tag === 'Deadlock');
+  if (violation && (safety._tag === 'Passed' || safety._tag === 'Inconclusive')) {
     return { ...violation, ...runs };
   }
-  const report: Report = { ...primary, ...runs };
-  if (primary._tag === 'Passed') {
-    if (reachability.some(r => r._tag === 'Unreachable')) {
-      return { ...report, _tag: 'Unreachable', reason: 'unreachable' };
+  if (safety._tag === 'Passed') {
+    const misses = reachability.filter(r => r._tag === 'Unreachable');
+    const first = misses[0];
+    if (first) {
+      return { ...first, ...runs, _tag: 'Unreachable', reason: 'unreachable', targets: misses.map(r => r.name) };
     }
-    if (reachability.some(r => r._tag === 'Inconclusive') || progress.some(r => r._tag === 'Inconclusive')) {
-      return { ...report, _tag: 'Inconclusive', reason: 'incomplete-obligation' };
+    const incomplete = reachability.find(r => r._tag === 'Inconclusive');
+    if (incomplete) {
+      return { ...incomplete, ...runs, _tag: 'Inconclusive', reason: 'incomplete-obligation', kind: 'reachability' };
+    }
+    const timeout = progress.find(r => r._tag === 'Inconclusive');
+    if (timeout) {
+      return { ...timeout, ...runs, _tag: 'Inconclusive', reason: 'incomplete-obligation', kind: 'progress' };
     }
   }
-  return report;
+  return { ...safety, ...runs };
 });

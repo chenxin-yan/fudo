@@ -2,6 +2,7 @@ import { Effect, Schema } from 'effect';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 import { Expr, Spec } from '../../src/index.ts';
+import { conformance, limitQuery } from './providers.ts';
 
 const Counter = Spec.define('Counter', Schema.Boolean, function* (unsafe) {
   const n = yield* Spec.state('n', Schema.Natural);
@@ -19,10 +20,9 @@ const Counter = Spec.define('Counter', Schema.Boolean, function* (unsafe) {
   }
 });
 
-it.skipIf(!process.env.TLA2TOOLS_JAR)(
-  'reports independent witnesses and proves absence only after completion',
-  async () => {
-    const report = await Effect.runPromise(Spec.check(Counter(false)));
+conformance('reachability', (check, layer) => {
+  it('reports independent witnesses and proves absence only after completion', async () => {
+    const report = await Effect.runPromise(check(Counter(false)));
     expect(report._tag).toBe('Unreachable');
     expect(report.reachability).toMatchObject([
       { name: 'visit 0', _tag: 'Reached', witness: [{ state: { n: 0 } }] },
@@ -34,7 +34,7 @@ it.skipIf(!process.env.TLA2TOOLS_JAR)(
       },
       { name: 'visit 3', _tag: 'Unreachable' },
     ]);
-    expect(await Effect.runPromise(Spec.check(Counter(true)))).toMatchObject({
+    expect(await Effect.runPromise(check(Counter(true)))).toMatchObject({
       _tag: 'Violation',
       property: 'BelowTwo',
       reachability: [
@@ -42,45 +42,70 @@ it.skipIf(!process.env.TLA2TOOLS_JAR)(
         { name: 'one', _tag: 'Reached' },
       ],
     });
-    expect(await Effect.runPromise(Spec.check(Counter(true), { timeoutMs: 1 }))).toMatchObject({
+    expect(await Effect.runPromise(check(Counter(true), { timeoutMs: 1 }))).toMatchObject({
       _tag: 'Inconclusive',
       reachability: [{ _tag: 'Inconclusive' }, { _tag: 'Inconclusive' }],
     });
-  },
-);
+  });
 
-it.skipIf(!process.env.TLA2TOOLS_JAR)('keeps a deadlock and a witness on a different branch', async () => {
-  const Fork = Spec.define('Fork', Schema.Void, function* () {
-    const n = yield* Spec.state('n', Schema.Natural);
-    yield* Spec.init(Expr.eq(n, 0));
-    yield* Spec.action('Stall', { when: Expr.eq(n, 0), updates: [Spec.set(n, 1)] });
-    yield* Spec.action('Continue', { when: Expr.eq(n, 0), updates: [Spec.set(n, 2)] });
-    yield* Spec.action('Finish', { when: Expr.eq(n, 2), updates: [Spec.set(n, 3)] });
-    yield* Spec.reachable('Finish', Expr.eq(n, 3));
-    yield* Spec.reachable('Beyond', Expr.eq(n, 4));
+  it('keeps a deadlock and a witness on a different branch', async () => {
+    const Fork = Spec.define('Fork', Schema.Void, function* () {
+      const n = yield* Spec.state('n', Schema.Natural);
+      yield* Spec.init(Expr.eq(n, 0));
+      yield* Spec.action('Stall', { when: Expr.eq(n, 0), updates: [Spec.set(n, 1)] });
+      yield* Spec.action('Continue', { when: Expr.eq(n, 0), updates: [Spec.set(n, 2)] });
+      yield* Spec.action('Finish', { when: Expr.eq(n, 2), updates: [Spec.set(n, 3)] });
+      yield* Spec.reachable('Finish', Expr.eq(n, 3));
+      yield* Spec.reachable('Beyond', Expr.eq(n, 4));
+    });
+    expect(await Effect.runPromise(check(Fork(undefined)))).toMatchObject({
+      _tag: 'Deadlock',
+      reachability: [
+        { _tag: 'Reached', witness: [{ state: { n: 0 } }, { action: 'Continue' }, { action: 'Finish' }] },
+        { _tag: 'Unreachable' },
+      ],
+    });
   });
-  expect(await Effect.runPromise(Spec.check(Fork(undefined)))).toMatchObject({
-    _tag: 'Deadlock',
-    reachability: [
-      { _tag: 'Reached', witness: [{ state: { n: 0 } }, { action: 'Continue' }, { action: 'Finish' }] },
-      { _tag: 'Unreachable' },
-    ],
-  });
-});
 
-it.skipIf(!process.env.TLA2TOOLS_JAR)('does not let terminal overlap stop a witness search', async () => {
-  const Early = Spec.define('Early', Schema.Void, function* () {
-    const n = yield* Spec.state('n', Schema.Natural);
-    yield* Spec.init(Expr.eq(n, 0));
-    yield* Spec.action('Inc', { when: Expr.lt(n, 2), updates: [Spec.set(n, Expr.add(n, 1))] });
-    yield* Spec.terminal(Expr.eq(n, 1));
-    yield* Spec.reachable('Two', Expr.eq(n, 2));
+  it('does not let terminal overlap stop a witness search', async () => {
+    const Early = Spec.define('Early', Schema.Void, function* () {
+      const n = yield* Spec.state('n', Schema.Natural);
+      yield* Spec.init(Expr.eq(n, 0));
+      yield* Spec.action('Inc', { when: Expr.lt(n, 2), updates: [Spec.set(n, Expr.add(n, 1))] });
+      yield* Spec.terminal(Expr.eq(n, 1));
+      yield* Spec.reachable('Two', Expr.eq(n, 2));
+    });
+    const report = await Effect.runPromise(check(Early(undefined)));
+    expectTypeOf<'witness'>().not.toExtend<Spec.Report['reason']>();
+    expect(report).toMatchObject({
+      _tag: 'Violation',
+      reason: 'terminal-overlap',
+      reachability: [{ _tag: 'Reached', witness: [{ state: { n: 0 } }, { state: { n: 1 } }, { state: { n: 2 } }] }],
+    });
   });
-  const report = await Effect.runPromise(Spec.check(Early(undefined)));
-  expectTypeOf<'witness'>().not.toExtend<Spec.Report['reason']>();
-  expect(report).toMatchObject({
-    _tag: 'Violation',
-    reason: 'terminal-overlap',
-    reachability: [{ _tag: 'Reached', witness: [{ state: { n: 0 } }, { state: { n: 1 } }, { state: { n: 2 } }] }],
+
+  it('identifies each completed miss and attributes incomplete searches to the right target', async () => {
+    const Targets = Spec.define('Targets', Schema.Boolean, function* (includeMisses) {
+      const n = yield* Spec.state('n', Schema.Int);
+      yield* Spec.init(Expr.eq(n, 0));
+      yield* Spec.action('Stay', { updates: [Spec.set(n, n)] });
+      yield* Spec.reachable('slow', Expr.eq(n, 0));
+      if (includeMisses) {
+        yield* Spec.reachable('one', Expr.eq(n, 1));
+        yield* Spec.reachable('two', Expr.eq(n, 2));
+      }
+    });
+    const limited = limitQuery(layer, artifacts => artifacts.names.invariants.NoWitness === 'slow');
+    const report = await Effect.runPromise(limited(Targets(true)));
+    expect(report).toMatchObject({
+      _tag: 'Unreachable',
+      targets: ['one', 'two'],
+      safety: { _tag: 'Passed' },
+      reachability: [{ _tag: 'Inconclusive' }, { _tag: 'Unreachable' }, { _tag: 'Unreachable' }],
+    });
+    expect(report.evidence).toBe(report.reachability[1]?.evidence);
+    const incomplete = await Effect.runPromise(limited(Targets(false)));
+    expect(incomplete).toMatchObject({ _tag: 'Inconclusive', reason: 'incomplete-obligation', name: 'slow' });
+    expect(incomplete.evidence).toBe(incomplete.reachability[0]?.evidence);
   });
 });

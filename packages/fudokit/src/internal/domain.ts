@@ -13,7 +13,7 @@ const scalar = Schema.is(Schema.Union([Schema.Boolean, Schema.String, Schema.Int
 
 export function literalError(value: Scalar, path: string): InvalidModel | undefined {
   if (typeof value === 'number' && !integer(value)) {
-    return new InvalidModel({ path, message: `Expected a signed 32-bit TLC integer, got ${String(value)}` });
+    return new InvalidModel({ path, message: `Expected a signed 32-bit integer, got ${String(value)}` });
   }
 }
 
@@ -32,27 +32,27 @@ function boundsFor(id: string, data: unknown): ReadonlyArray<Bound> | undefined 
   }
   switch (id) {
     case 'effect/schema/isGreaterThan':
-      if (integer(data.exclusiveMinimum)) {
+      if (Predicate.isNumber(data.exclusiveMinimum)) {
         return [{ op: '>', value: data.exclusiveMinimum }];
       }
       break;
     case 'effect/schema/isGreaterThanOrEqualTo':
-      if (integer(data.minimum)) {
+      if (Predicate.isNumber(data.minimum)) {
         return [{ op: '>=', value: data.minimum }];
       }
       break;
     case 'effect/schema/isLessThan':
-      if (integer(data.exclusiveMaximum)) {
+      if (Predicate.isNumber(data.exclusiveMaximum)) {
         return [{ op: '<', value: data.exclusiveMaximum }];
       }
       break;
     case 'effect/schema/isLessThanOrEqualTo':
-      if (integer(data.maximum)) {
+      if (Predicate.isNumber(data.maximum)) {
         return [{ op: '<=', value: data.maximum }];
       }
       break;
     case 'effect/schema/isBetween':
-      if (between(data) && integer(data.minimum) && integer(data.maximum)) {
+      if (between(data)) {
         return [
           { op: data.exclusiveMinimum ? '>' : '>=', value: data.minimum },
           { op: data.exclusiveMaximum ? '<' : '<=', value: data.maximum },
@@ -94,6 +94,10 @@ export function domainOf(schema: Schema.Top, path: string): Domain | InvalidMode
         return unsupported(rep.id);
       }
       for (const bound of next) {
+        const error = literalError(bound.value, path);
+        if (error) {
+          return error;
+        }
         bounds.push(Object.freeze(bound));
       }
     }

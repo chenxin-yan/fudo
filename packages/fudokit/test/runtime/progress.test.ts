@@ -1,12 +1,10 @@
 import { Effect, Schema } from 'effect';
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 import { Expr, Spec } from '../../src/index.ts';
-import { run } from '../../src/internal/runner.ts';
+import { conformance, limitQuery } from './providers.ts';
 
-vi.mock('../../src/internal/runner.ts', { spy: true });
-
-describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling assumptions', () => {
+conformance('progress under explicit scheduling assumptions', (check, layer) => {
   const Retry = Spec.define('Retry', Schema.Boolean, function* (fairReturns) {
     const phase = yield* Spec.state('phase', Schema.Literals(['ready', 'replied', 'down']));
     const receipt = yield* Spec.state('receipt', Schema.Boolean);
@@ -33,7 +31,7 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
   });
 
   it('separates the first reply from a response to every retry', async () => {
-    const unfair = await Effect.runPromise(Spec.check(Retry(false)));
+    const unfair = await Effect.runPromise(check(Retry(false)));
     expect(unfair).toMatchObject({
       _tag: 'Violation',
       property: 'EveryReply',
@@ -43,6 +41,9 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
       },
       reachability: [{ _tag: 'Reached', name: 'CanRetry' }],
     });
+    expectTypeOf<'incomplete-obligation'>().not.toExtend<Spec.Progress['reason']>();
+    expectTypeOf<'incomplete-obligation'>().not.toExtend<Spec.Report['safety']['reason']>();
+    expect(unfair.evidence).toBe(unfair.progress[1]?.evidence);
     expect(unfair.evidence.artifacts.config).toContain('PROPERTY Progress');
     expect(unfair.progress).toMatchObject([
       { name: 'FirstReply', _tag: 'Passed' },
@@ -62,9 +63,23 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
   });
 
   it('replies to every retry when returning the receipt is weakly fair', async () => {
-    const fair = await Effect.runPromise(Spec.check(Retry(true)));
+    const fair = await Effect.runPromise(check(Retry(true)));
     expect(fair._tag).toBe('Passed');
     expect(fair.progress.map(r => r._tag)).toEqual(['Passed', 'Passed']);
+  });
+
+  it('identifies a timed-out property without changing the safety verdict', async () => {
+    const limited = limitQuery(layer, artifacts => artifacts.temporal === 'FirstReply');
+    const report = await Effect.runPromise(limited(Retry(true)));
+    expect(report).toMatchObject({
+      _tag: 'Inconclusive',
+      reason: 'incomplete-obligation',
+      name: 'FirstReply',
+      kind: 'progress',
+      safety: { _tag: 'Passed' },
+      progress: [{ _tag: 'Inconclusive', reason: 'timeout' }, { _tag: 'Passed' }],
+    });
+    expect(report.evidence).toBe(report.progress[0]?.evidence);
   });
 
   it('distinguishes infinitely many opportunities from continuous enablement', async () => {
@@ -82,15 +97,15 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
       yield* Spec.eventually('Delivered', delivered);
     });
     // Limit only the safety run. The temporal search can still prove a violation.
-    vi.mocked(run).mockImplementationOnce((artifacts, options) => run(artifacts, { ...options, timeoutMs: 1 }));
-    const weak = await Effect.runPromise(Spec.check(Link('weak')));
+    const limited = limitQuery(layer, artifacts => artifacts.temporal === undefined);
+    const weak = await Effect.runPromise(limited(Link('weak')));
     expect(weak).toMatchObject({
       _tag: 'Violation',
       reason: 'temporal',
-      safety: { _tag: 'Inconclusive', reason: 'timeout', evidence: { timedOut: true } },
+      safety: { _tag: 'Inconclusive', reason: 'timeout' },
       loop: { _tag: 'Cycle', action: 'Toggle', toIndex: 0 },
     });
-    expect(await Effect.runPromise(Spec.check(Link('strong')))).toMatchObject({
+    expect(await Effect.runPromise(check(Link('strong')))).toMatchObject({
       _tag: 'Passed',
       progress: [{ fairness: [{ kind: 'weak' }, { kind: 'strong' }] }],
     });
@@ -109,7 +124,7 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
       yield* Spec.leadsTo('Recovery', { when: Expr.not(current), eventually: current });
       yield* Spec.stabilizes('Stable', current);
     });
-    expect((await Effect.runPromise(Spec.check(Replica(undefined)))).progress).toMatchObject([
+    expect((await Effect.runPromise(check(Replica(undefined)))).progress).toMatchObject([
       { name: 'Recovery', _tag: 'Passed' },
       { name: 'Stable', _tag: 'Violation', loop: { _tag: 'Cycle' } },
     ]);
@@ -123,7 +138,7 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
       yield* Spec.leadsTo('Response', { when: ready, eventually: Expr.not(ready) });
       yield* Spec.reachable('Trigger', ready);
     });
-    expect(await Effect.runPromise(Spec.check(Idle(undefined)))).toMatchObject({
+    expect(await Effect.runPromise(check(Idle(undefined)))).toMatchObject({
       _tag: 'Unreachable',
       progress: [{ _tag: 'Passed', fairness: [] }],
       reachability: [{ _tag: 'Unreachable' }],
