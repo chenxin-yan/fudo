@@ -19,6 +19,20 @@ pnpm test
 pnpm build       # dist/ for publishing
 ```
 
+### Website
+
+The private `website/` workspace uses [TanStack Start](https://tanstack.com/start) and [Fumadocs](https://www.fumadocs.dev/docs/tanstack-start). Run these commands from the repository root:
+
+```sh
+pnpm --filter fudo-website dev    # http://localhost:3000
+pnpm --filter fudo-website build
+pnpm --filter fudo-website start  # serve the production build
+```
+
+Edit pages in `website/content/docs/`. When you add or rename routes in `website/src/routes/`, run the dev server or build and commit the regenerated `website/src/routeTree.gen.ts`.
+
+### Tests and tooling
+
 Name tests `*.test.ts` and put them in `test/unit/` or `test/runtime/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
 
 To change a tool version, edit `package.json`, then run `mise lock` and commit both files.

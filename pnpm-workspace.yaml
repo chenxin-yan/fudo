@@ -1,4 +1,7 @@
-# Settings only: fudokit is a single published package, not a workspace.
+# Changesets discovers the published root package through the explicit "." pattern.
+packages:
+  - '.'
+  - website
 strictPeerDependencies: true
 # Running a check must not install dependencies or rewrite the lockfile.
 verifyDepsBeforeRun: error

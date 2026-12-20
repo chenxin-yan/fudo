@@ -1,0 +1,18 @@
+import { createGetUrl } from 'fumadocs-core/source';
+
+export const appName = 'Fudo';
+export const docsRoute = '/docs';
+const docsImageRoute = '/og/docs';
+export const docsImageName = 'image.webp';
+
+export const gitConfig = {
+  user: 'chenxin-yan',
+  repo: 'fudo',
+  branch: 'main',
+};
+
+const getImageUrl = createGetUrl(docsImageRoute);
+
+export function getPageImageUrl(page: { slugs: Array<string>; locale?: string }) {
+  return getImageUrl([...page.slugs, docsImageName], page.locale);
+}

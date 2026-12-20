@@ -1,0 +1,20 @@
+---
+title: Introduction
+description: Fudo is a TypeScript toolkit for specifying how a system may behave and what must always hold.
+---
+
+Fudo is in early development. The npm package is `fudokit`, but it has no usable API yet.
+
+The goal is to write one specification in TypeScript and Effect. The system you describe can be written in any language.
+
+## What can a specification tell you?
+
+- **Simulation** shows one possible sequence of events.
+- **Model checking** looks for a sequence that breaks a rule in a finite model.
+- **Trace validation** checks whether the model allows a sequence recorded by a real implementation.
+
+A model check only covers the system you described. A matching trace tells you about that execution, not every execution.
+
+## Where to start
+
+[See how a retry can commit twice](/docs/retries) or follow the [design discussion on GitHub](https://github.com/chenxin-yan/fudo/issues/3).

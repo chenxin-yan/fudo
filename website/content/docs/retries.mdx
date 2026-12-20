@@ -1,0 +1,34 @@
+---
+title: Modeling retries
+description: Why a crash between two writes can cause a duplicate commit.
+---
+
+A client sends a request. If it gets no reply, it retries with the same request ID.
+The server looks for a saved receipt to decide whether it has processed that request.
+
+The rule we want to check is simple: **each request ID commits at most once**.
+A rule that must hold in every reachable state is called an _invariant_.
+
+## Two separate writes
+
+Suppose the server commits the change first and saves the receipt in a second step.
+What happens if it crashes between the two?
+
+| Step                    | Commits | Saved receipt |
+| ----------------------- | ------- | ------------- |
+| Start                   | 0       | No            |
+| Commit the change       | 1       | No            |
+| Crash and restart       | 1       | No            |
+| Retry the same request  | 1       | No            |
+| Commit the change again | 2       | No            |
+
+This sequence is a _counterexample_: it shows how the invariant can fail.
+The model counts commits so we can detect duplicates. The server only sees the receipt.
+
+## One atomic write
+
+Now suppose the storage system saves the change and the receipt together, or saves neither.
+The server can still crash before replying, but after a successful commit the retry finds the receipt.
+
+Modeling both writes as one _atomic action_ rules out a crash between them.
+Only make that assumption if the storage system actually provides that guarantee.
