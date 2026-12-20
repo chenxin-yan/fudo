@@ -31,8 +31,12 @@ type Dynamic<T extends ReadonlyArray<Binding | Observable>> = number extends T['
   : Types.IsUnion<T> | { [I in keyof T]: Varies<Name<T[I]>> }[number];
 
 type Case<B extends Binding> = B extends { readonly payload: infer S extends Schema.Constraint }
-  ? Schema.Struct.Type<{ name: Schema.Literal<Name<B>>; payload: S }>
-  : { readonly name: Name<B> };
+  ? Types.IsUnion<S['~type.optionality']> extends true
+    ? unknown
+    : Schema.Struct.Type<{ name: Schema.Literal<Name<B>>; payload: S }>
+  : 'payload' extends keyof B
+    ? unknown
+    : { readonly name: Name<B> };
 
 type Services<B extends Binding> = B extends { readonly payload?: infer S extends Schema.Constraint }
   ? S['DecodingServices']
@@ -45,12 +49,11 @@ type Observations<T extends Projection['observations']> =
       ? Readonly<Record<string, never>>
       : { readonly [Ref in T[number] as Name<Ref>]: Ref[typeof node]['schema']['Type'] };
 
-export type Projected<P extends Projection | void> =
-  Types.IsUnion<P> extends true
-    ? Model<unknown, unknown, Services<Exclude<P, void>['commands'][number]>>
-    : P extends Projection
-      ? Model<Commands<P['commands']>, Observations<P['observations']>, Services<P['commands'][number]>>
-      : Model<never, never, never>;
+export type Projected<P extends Projection | void> = [P] extends [Projection]
+  ? Model<Commands<P['commands']>, Observations<P['observations']>, Services<P['commands'][number]>>
+  : [P] extends [void]
+    ? Model<never, never, never>
+    : Model<unknown, unknown, Services<Exclude<P, void>['commands'][number]>>;
 
 type Definition = (...args: Array<never>) => Effect.Effect<Model, unknown, unknown>;
 export type Command<D extends Definition> = Effect.Success<ReturnType<D>> extends Model<infer C> ? C : never;

@@ -43,6 +43,8 @@ conformance('progress under explicit scheduling assumptions', (check, layer) => 
     });
     expectTypeOf<'incomplete-obligation'>().not.toExtend<Spec.Progress['reason']>();
     expectTypeOf<'incomplete-obligation'>().not.toExtend<Spec.Report['safety']['reason']>();
+    expect(unfair).not.toHaveProperty('name');
+    expect(unfair).not.toHaveProperty('fairness');
     expect(unfair.evidence).toBe(unfair.progress[1]?.evidence);
     expect(unfair.evidence.artifacts.config).toContain('PROPERTY Progress');
     expect(unfair.progress).toMatchObject([
@@ -79,6 +81,7 @@ conformance('progress under explicit scheduling assumptions', (check, layer) => 
       safety: { _tag: 'Passed' },
       progress: [{ _tag: 'Inconclusive', reason: 'timeout' }, { _tag: 'Passed' }],
     });
+    expect(report).not.toHaveProperty('fairness');
     expect(report.evidence).toBe(report.progress[0]?.evidence);
   });
 

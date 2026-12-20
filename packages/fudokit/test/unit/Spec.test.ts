@@ -96,6 +96,19 @@ it('records symbolic predicates and snapshots action updates before the caller r
   expect(Object.isFrozen(data.actions[0]?.updates)).toBe(true);
 });
 
+it('keeps the validated assignment when a copied update is reused', () => {
+  const Counter = Spec.define('Counter', function* () {
+    const n = yield* Spec.state('n', Schema.Int);
+    yield* Spec.init(Expr.eq(n, 0));
+    const write = { ...Spec.set(n, 1) };
+    yield* Spec.action('One', { updates: [write] });
+    Object.assign(write, Spec.set(n, 2));
+    yield* Spec.action('Two', { updates: [write] });
+  });
+  const { actions } = Effect.runSync(Counter())[declarations];
+  expect(actions.map(action => action.updates[0]?.[assignment].value)).toEqual([1, 2]);
+});
+
 it('rejects a nested reference from a prior run even when the state has the same name', () => {
   let previous: Spec.State<number> | undefined;
   const Counter = Spec.define('Counter', Schema.Void, function* () {

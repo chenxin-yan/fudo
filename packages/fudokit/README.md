@@ -6,7 +6,8 @@ Fudo is a formal verification toolkit in TypeScript and Effect. Describe what a 
 
 ```ts
 import { Effect, Schema } from 'effect';
-import { Expr, Spec, Tlc } from 'fudokit';
+import { Expr, Spec } from 'fudokit';
+import { Tlc } from 'fudokit/tlc';
 
 const Counter = Spec.define('Counter', Schema.Struct({ limit: Schema.Natural }), function* ({ limit }) {
   const count = yield* Spec.state('count', Schema.Natural);
@@ -64,7 +65,7 @@ const observation = await Effect.runPromise(request.decodeObservation({ phase: '
 
 Omit `payload` for a command without arguments. The payload schema decodes command data. It does not add a parameter to the modeled transition or run a driver. Observations use decoded state values. The decoders reject unknown names, missing fields and invalid values with `Schema.SchemaError`.
 
-Return fixed lists directly for completion. For a list built in a loop, a computed name or a conditional choice of fields, the affected type falls back to `unknown`. Validate external data with the concrete build's decoders and narrow the result before use. A build checks that each returned handle belongs to it and appears only once.
+Return fixed lists directly for completion. For a list built in a loop, a computed name, a conditionally present payload or a conditional choice of fields, the affected type falls back to `unknown`. Validate external data with the concrete build's decoders and narrow the result before use. A build checks that each returned handle belongs to it and appears only once.
 
 ## Avoid dropping a rule
 
@@ -97,7 +98,7 @@ Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/t
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
 ```
 
-Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.layer`. To use an environment variable, read it in your entry point. The timeout applies separately to each checker process including JVM startup.
+The `fudokit/tlc` entry point is the Node.js provider. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.layer`. To use an environment variable, read it in your entry point. The timeout applies separately to each checker process including JVM startup.
 
 Each execution of the build creates a new snapshot. To check the same snapshot with two different per-query budgets, cache the build within the program, not the verification:
 
@@ -117,7 +118,7 @@ Write `artifacts.module` and `artifacts.config` as `Model.tla` and `Model.cfg` i
 
 Use `yield* Spec.terminal(Expr.eq(step, 2))` for intentional completion. It permits a state-preserving step only there. An earlier stall is a deadlock. Enabled ordinary work at the declared stop is a `terminal-overlap` violation. This does not require the stop to be reachable.
 
-`yield* Spec.reachable('AtLimit', Expr.eq(count, limit))` requires at least one matching state. See `report.reachability` for each witness, including matches at the initial state. Each target runs in a separate JVM with the same per-process budget and a negated invariant to obtain a trace. The overall result prioritizes a safety violation or deadlock, then a confirmed progress violation or deadlock. If safety passed, a proven miss gives `Unreachable` even when another target or progress check timed out. Otherwise, any incomplete run makes the overall result `Inconclusive`. The main check still detects deadlocks and invariant failures. Only the separate witness search continues past stalled branches.
+`yield* Spec.reachable('AtLimit', Expr.eq(count, limit))` requires at least one matching state. See `report.reachability` for each witness, including matches at the initial state. An inconclusive target keeps the underlying finding in `stop`, including the reason and any counterexample trace. Each target runs in a separate JVM with the same per-process budget and a negated invariant to obtain a trace. The overall result prioritizes a safety violation or deadlock, then a confirmed progress violation or deadlock. If safety passed, a proven miss gives `Unreachable` even when another target or progress check timed out. Otherwise, any incomplete run makes the overall result `Inconclusive`. The main check still detects deadlocks and invariant failures. Only the separate witness search continues past stalled branches.
 
 ## Progress and fairness
 

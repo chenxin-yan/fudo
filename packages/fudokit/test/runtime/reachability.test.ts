@@ -84,6 +84,32 @@ conformance('reachability', (check, layer) => {
     });
   });
 
+  it('explains an incomplete witness search without masking the safety failure', async () => {
+    const Balance = Spec.define('Balance', function* () {
+      const n = yield* Spec.state('n', Schema.Natural);
+      yield* Spec.init(Expr.eq(n, 0));
+      yield* Spec.action('Debit', { updates: [Spec.set(n, Expr.sub(n, 1))] });
+      yield* Spec.invariant('Positive', Expr.gt(n, 0));
+      yield* Spec.reachable('Surplus', Expr.gt(n, 1));
+    });
+    const report = await Effect.runPromise(check(Balance()));
+    expect(report).toMatchObject({
+      _tag: 'Violation',
+      property: 'Positive',
+      reachability: [
+        {
+          _tag: 'Inconclusive',
+          name: 'Surplus',
+          stop: {
+            _tag: 'Violation',
+            reason: 'schema',
+            trace: [{ state: { n: 0 } }, { action: 'Debit', state: { n: -1 } }],
+          },
+        },
+      ],
+    });
+  });
+
   it('identifies each completed miss and attributes incomplete searches to the right target', async () => {
     const Targets = Spec.define('Targets', Schema.Boolean, function* (includeMisses) {
       const n = yield* Spec.state('n', Schema.Int);
@@ -103,9 +129,11 @@ conformance('reachability', (check, layer) => {
       safety: { _tag: 'Passed' },
       reachability: [{ _tag: 'Inconclusive' }, { _tag: 'Unreachable' }, { _tag: 'Unreachable' }],
     });
+    expect(report).not.toHaveProperty('name');
     expect(report.evidence).toBe(report.reachability[1]?.evidence);
     const incomplete = await Effect.runPromise(limited(Targets(false)));
     expect(incomplete).toMatchObject({ _tag: 'Inconclusive', reason: 'incomplete-obligation', name: 'slow' });
     expect(incomplete.evidence).toBe(incomplete.reachability[0]?.evidence);
+    expect(incomplete.reachability[0]).toMatchObject({ stop: { _tag: 'Inconclusive', reason: 'timeout' } });
   });
 });
