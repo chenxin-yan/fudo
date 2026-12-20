@@ -13,7 +13,7 @@ export const Route = createRootRoute({
         content: 'width=device-width, initial-scale=1',
       },
       {
-        title: `${appName} – Correctness as code`,
+        title: `${appName} – Formal verification toolkit`,
       },
     ],
     links: [{ rel: 'stylesheet', href: appCss }],
