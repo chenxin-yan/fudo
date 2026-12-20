@@ -1,8 +1,10 @@
 import { Context, Effect, Pipeable, Predicate, Schema } from 'effect';
 
+import { checkQuery } from './Checker.ts';
+import type { CheckOptions } from './Checker.ts';
 import { compile } from './internal/compile.ts';
 import { checkWrite, domainOf, InvalidModel, literalError } from './internal/domain.ts';
-import { checkInitialLiterals, planInit } from './internal/init.ts';
+import { checkInitialLiterals, validateInit } from './internal/init.ts';
 import { assignment, declarations, node, term } from './internal/model.ts';
 import type {
   Action,
@@ -17,9 +19,6 @@ import type {
   StateNode,
   Update,
 } from './internal/model.ts';
-import { decode } from './internal/report.ts';
-import { run } from './internal/runner.ts';
-import type { CheckOptions } from './internal/runner.ts';
 
 export type { Model, State, Update };
 
@@ -56,13 +55,13 @@ export function define<S extends Schema.Constraint, Y extends Effect.Effect<unkn
       return yield* new InvalidModel({ path: 'states', message: 'Declare at least one state variable' });
     }
     const states = Object.freeze([...builder.states.values()]);
-    const initial = planInit(states, builder.init);
-    if ('_tag' in initial) {
-      return yield* initial;
+    const error = validateInit(states, builder.init);
+    if (error) {
+      return yield* error;
     }
     const data = Object.freeze({
       states,
-      init: initial,
+      init: Object.freeze([...builder.init]),
       ...(builder.terminal && { terminal: builder.terminal }),
       actions: Object.freeze([...builder.actions]),
       invariants: Object.freeze([...builder.invariants]),
@@ -206,15 +205,14 @@ export const invariant = Effect.fnUntraced(function* (name: string, predicate: E
 });
 
 export type { CheckOptions };
-export { CheckerError } from './internal/runner.ts';
-export type { Report, Step } from './internal/report.ts';
+export { CheckerError } from './Checker.ts';
+export type { Report, Step } from './Checker.ts';
 export type { Artifacts } from './internal/compile.ts';
-export type { Evidence } from './internal/runner.ts';
+export type { Evidence } from './internal/evidence.ts';
 
 export const check = Effect.fnUntraced(function* <E, R>(build: Effect.Effect<Model, E, R>, options: CheckOptions = {}) {
   const model = yield* build;
-  const evidence = yield* run(compile(model), options);
-  return yield* decode(evidence);
+  return yield* checkQuery(compile(model), options);
 });
 
 /** Permit stuttering at the declared stop, without disabling any ordinary action. */

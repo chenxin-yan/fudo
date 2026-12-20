@@ -5,9 +5,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 
-import { Effect, Predicate, Schema } from 'effect';
+import { Effect, Predicate } from 'effect';
 
+import { CheckerError } from '../Checker.ts';
+import type { CheckOptions } from '../Checker.ts';
 import type { Artifacts } from './compile.ts';
+import type { TlcEvidence } from './evidence.ts';
 
 const digest = 'b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7';
 const args = [
@@ -32,16 +35,12 @@ const args = [
   'Model',
 ];
 
-export interface CheckOptions {
-  readonly jar?: string;
-  readonly java?: string;
-  /** Wall-clock budget for a checker process, including JVM startup. */
-  readonly timeoutMs?: number;
+export interface Options {
+  /** Path to the official v1.8.0 tla2tools.jar. */
+  readonly jar: string;
+  /** Executable path or command name. */
+  readonly java: string;
 }
-
-export class CheckerError extends Schema.TaggedError<CheckerError>()('CheckerError', {
-  message: Schema.String,
-}) {}
 
 function io<A>(message: string, task: () => Promise<A>) {
   return Effect.tryPromise({
@@ -93,11 +92,8 @@ function launch(cwd: string, java: string, options: CheckOptions) {
   });
 }
 
-const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, options: CheckOptions) {
-  const jar = options.jar ?? process.env.TLA2TOOLS_JAR;
-  if (!jar) {
-    return yield* new CheckerError({ message: 'Set TLA2TOOLS_JAR to the official TLC v1.8.0 tla2tools.jar' });
-  }
+const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, options: Options & CheckOptions) {
+  const { jar, java: executable } = options;
   const bytes = yield* io('Cannot read TLC v1.8.0 JAR at ' + jar, () => readFile(jar));
   if (createHash('sha256').update(bytes).digest('hex') !== digest) {
     return yield* new CheckerError({ message: 'Expected the TLC v1.8.0 JAR with SHA-256 ' + digest });
@@ -110,7 +106,6 @@ const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, 
       await writeFile(join(cwd, 'Model.cfg'), artifacts.config);
     }),
   );
-  const executable = options.java ?? 'java';
   const java = executable.includes('/') || executable.includes(sep) ? resolve(executable) : executable;
   const output = yield* launch(cwd, java, options);
   const messages = Array.from(
@@ -144,6 +139,7 @@ const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, 
     }
   });
   return {
+    _tag: 'Tlc' as const,
     artifacts,
     messages,
     trace,
@@ -162,8 +158,8 @@ const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, 
 
 export const run = Effect.fnUntraced(function* (
   artifacts: Artifacts,
-  options: CheckOptions,
-): Effect.fn.Return<Evidence, CheckerError> {
+  options: Options & CheckOptions,
+): Effect.fn.Return<TlcEvidence, CheckerError> {
   if (
     options.timeoutMs !== undefined &&
     (!Number.isInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 2_147_483_647)
@@ -176,19 +172,3 @@ export const run = Effect.fnUntraced(function* (
     cwd => io('Cannot remove TLC directory', () => rm(cwd, { recursive: true, force: true })),
   );
 });
-
-export interface Evidence {
-  readonly artifacts: Artifacts;
-  readonly messages: ReadonlyArray<{ readonly code: number; readonly severity: number; readonly text: string }>;
-  readonly trace: string | undefined;
-  readonly status: number | null;
-  readonly timedOut: boolean;
-  readonly checker: {
-    readonly release: string;
-    readonly sha256: string;
-    readonly version: string | undefined;
-    readonly jvm: string;
-    readonly command: ReadonlyArray<string>;
-    readonly timeoutMs: number | undefined;
-  };
-}
