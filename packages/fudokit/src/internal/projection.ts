@@ -31,8 +31,12 @@ type Dynamic<T extends ReadonlyArray<Binding | Observable>> = number extends T['
   : Types.IsUnion<T> | { [I in keyof T]: Varies<Name<T[I]>> }[number];
 
 type Case<B extends Binding> = B extends { readonly payload: infer S extends Schema.Constraint }
-  ? Schema.Struct.Type<{ name: Schema.Literal<Name<B>>; payload: S }>
-  : { readonly name: Name<B> };
+  ? Types.IsUnion<S['~type.optionality']> extends true
+    ? unknown
+    : Schema.Struct.Type<{ name: Schema.Literal<Name<B>>; payload: S }>
+  : 'payload' extends keyof B
+    ? unknown
+    : { readonly name: Name<B> };
 
 type Services<B extends Binding> = B extends { readonly payload?: infer S extends Schema.Constraint }
   ? S['DecodingServices']

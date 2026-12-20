@@ -1,4 +1,4 @@
-import { Context, Effect, Schema } from 'effect';
+import { Context, Effect, Schema, SchemaGetter } from 'effect';
 import type { Checker } from 'fudokit';
 import { Expr, Spec } from 'fudokit';
 import { Tlc } from 'fudokit/tlc';
@@ -127,6 +127,52 @@ it('retains the fixed half of a conditional projection', () => {
   expect(Effect.runSync(Flags(false).pipe(Effect.flatMap(model => model.decodeObservation({ on: true }))))).toEqual({
     on: true,
   });
+});
+
+it('does not promise a static payload when its presence depends on the build', () => {
+  const Optional = Spec.define('Optional', Schema.Boolean, function* (optional) {
+    const on = yield* Spec.state('on', Schema.Boolean);
+    yield* Spec.init(Expr.eq(on, false));
+    const action = yield* Spec.action('Start', { updates: [Spec.set(on, true)] });
+    const command: { action: typeof action; payload?: typeof Schema.Natural } = optional
+      ? { action }
+      : { action, payload: Schema.Natural };
+    return { commands: [command], observations: [on] };
+  });
+  const Variable = Spec.define('Variable', Schema.Boolean, function* (optional) {
+    const on = yield* Spec.state('on', Schema.Boolean);
+    yield* Spec.init(Expr.eq(on, false));
+    const action = yield* Spec.action('Start', { updates: [Spec.set(on, true)] });
+    const payload = optional ? Schema.optionalKey(Schema.String) : Schema.Number;
+    return { commands: [{ action, payload }], observations: [on] };
+  });
+  expectTypeOf<Spec.Command<typeof Optional>>().toBeUnknown();
+  expectTypeOf<Spec.Command<typeof Variable>>().toBeUnknown();
+  for (const Build of [Optional, Variable]) {
+    const optional = Effect.runSync(Build(true));
+    expect(Effect.runSync(optional.decodeCommand({ name: 'Start' }))).toEqual({ name: 'Start' });
+    const required = Effect.runSync(Build(false));
+    expect(Effect.runSync(Effect.flip(required.decodeCommand({ name: 'Start' }))).message).toContain('payload');
+  }
+});
+
+it('keeps payload decoding services separate from model construction', () => {
+  const payload = Schema.Boolean.pipe(
+    Schema.decode({
+      decode: SchemaGetter.transformEffect((value: boolean) => Effect.map(Enabled, enabled => enabled && value)),
+      encode: SchemaGetter.passthrough<boolean>(),
+    }),
+  );
+  const Configure = Spec.define('Configure', function* () {
+    const on = yield* Spec.state('on', Schema.Boolean);
+    yield* Spec.init(Expr.eq(on, false));
+    const action = yield* Spec.action('Set', { updates: [Spec.set(on, true)] });
+    return { commands: [{ action, payload }], observations: [on] };
+  });
+  const model = Effect.runSync(Configure());
+  const command = model.decodeCommand({ name: 'Set', payload: true });
+  expectTypeOf<Effect.Services<typeof command>>().toEqualTypeOf<Enabled>();
+  expect(Effect.runSync(command.pipe(Effect.provideService(Enabled, false)))).toEqual({ name: 'Set', payload: false });
 });
 
 it('does not turn a single computed name into an index signature', () => {
