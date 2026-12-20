@@ -58,6 +58,22 @@ it('accepts only a completed model and preserves independent snapshots for compi
   expect(compile(one).module).toContain('+ (1)');
 });
 
+const Shared = Spec.define('Shared', Schema.Int, function* (depth) {
+  const n = yield* Spec.state('n', Schema.Int);
+  yield* Spec.init(Expr.eq(n, 0));
+  yield* Spec.action('Stay', { updates: [Spec.set(n, n)] });
+  let ok = Expr.eq(n, 0);
+  for (let i = 0; i < depth; i++) {
+    ok = Expr.or(ok, ok);
+  }
+  yield* Spec.invariant('Zero', ok);
+});
+
+it('compiles deep shared expressions without recursive or exponential expansion', () => {
+  const source = compile(Effect.runSync(Shared(10_000))).module;
+  expect(source.match(/\\\//gu)).toHaveLength(10_000);
+});
+
 it.each(['missing.jar', 'package.json'])('rejects unprovisioned or mismatched JAR %s', async jar => {
   expect(await Effect.runPromise(Effect.flip(Spec.check(Retry(true), { jar })))).toMatchObject({
     _tag: 'CheckerError',
@@ -65,6 +81,10 @@ it.each(['missing.jar', 'package.json'])('rejects unprovisioned or mismatched JA
 });
 
 describe.skipIf(!process.env.TLA2TOOLS_JAR)('official TLC', () => {
+  it('checks shared predicates with TLC', async () => {
+    expect(await Effect.runPromise(Spec.check(Shared(10)))).toMatchObject({ _tag: 'Passed', distinctStates: 1 });
+  });
+
   it('evaluates concrete invariants against actual states and excludes JVM option values from replay', async () => {
     const Positive = Spec.define('Positive', Schema.Boolean, function* (empty) {
       const n = yield* Spec.state('n', Schema.Int);
@@ -138,12 +158,43 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('official TLC', () => {
     expect(await Effect.runPromise(Spec.check(Retry(true)))).toMatchObject({ _tag: 'Passed', distinctStates: 4 });
   });
 
+  const spin = Spec.define('Spin', Schema.Void, function* () {
+    const n = yield* Spec.state('n', Schema.Natural);
+    yield* Spec.init(Expr.eq(n, 0));
+    yield* Spec.action('Count', { updates: [Spec.set(n, Expr.add(n, 1))] });
+  });
+
+  it('does not expose JVM option values when Java is terminated externally', async () => {
+    vi.stubEnv('JAVA_TOOL_OPTIONS', '-Dreview.label=example_marker');
+    const controller = new AbortController();
+    const launch = vi.mocked(execFile).mockClear();
+    const running = Effect.runPromiseExit(Spec.check(spin(undefined)), { signal: controller.signal });
+    try {
+      const child = await vi.waitFor(
+        () => {
+          const result = launch.mock.results[0];
+          if (result?.type !== 'return' || !result.value.stderr?.readableDidRead) {
+            throw new Error('Waiting for Java diagnostics');
+          }
+          return result.value;
+        },
+        { timeout: 5000 },
+      );
+      child.kill('SIGKILL');
+      const exit = await running;
+      if (!Exit.isFailure(exit)) {
+        throw new Error('Expected a checker failure');
+      }
+      const error = Cause.squash(exit.cause);
+      expect(error).toMatchObject({ _tag: 'CheckerError', message: expect.stringContaining('SIGKILL') });
+      expect(String(error)).not.toContain('example_marker');
+    } finally {
+      controller.abort();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('awaits the interrupted JVM without stopping a concurrent check', async () => {
-    const spin = Spec.define('Spin', Schema.Void, function* () {
-      const n = yield* Spec.state('n', Schema.Natural);
-      yield* Spec.init(Expr.eq(n, 0));
-      yield* Spec.action('Count', { updates: [Spec.set(n, Expr.add(n, 1))] });
-    });
     const controller = new AbortController();
     const launch = vi.mocked(execFile).mockClear();
     const interrupted = Effect.runPromiseExit(Spec.check(spin(undefined)), { signal: controller.signal });
