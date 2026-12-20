@@ -1,7 +1,7 @@
 import { Predicate } from 'effect';
 
 import { assignment, declarations } from './model.ts';
-import type { BinaryOp, Fairness, Invariant, Temporal, Model, Scalar, StateNode, Term } from './model.ts';
+import type { BinaryOp, Expression, Fairness, Invariant, Temporal, Model, Scalar, StateNode, Term } from './model.ts';
 
 const operators: Record<BinaryOp, string> = {
   Eq: '=',
@@ -76,10 +76,7 @@ export function compile(model: Model, query?: Invariant | Temporal): Artifacts {
     return '"' + id + '"';
   }
 
-  function render(expr: Term): string {
-    if (!Predicate.isObjectKeyword(expr)) {
-      return literal(expr);
-    }
+  function format(expr: Expression, render: (term: Term) => string): string {
     switch (expr._tag) {
       case 'State':
         return variable(expr);
@@ -95,6 +92,61 @@ export function compile(model: Model, query?: Invariant | Temporal): Artifacts {
       default:
         return '(' + render(expr.left) + ' ' + operators[expr._tag] + ' ' + render(expr.right) + ')';
     }
+  }
+
+  const definitions: Array<string> = [];
+
+  // Visit operands before their parents. Name shared calculations, but keep ordinary expressions inline.
+  function render(root: Term): string {
+    const pending = [{ term: root, expanded: false }];
+    const seen = new Set<Expression>();
+    const shared = new Set<Expression>();
+    const ordered: Array<Expression> = [];
+    while (pending.length) {
+      const item = pending.pop();
+      if (!item || !Predicate.isObjectKeyword(item.term)) {
+        continue;
+      }
+      const expr = item.term;
+      if (item.expanded) {
+        ordered.push(expr);
+      } else if (seen.has(expr)) {
+        shared.add(expr);
+      } else {
+        seen.add(expr);
+        pending.push({ term: expr, expanded: true });
+        if (expr._tag === 'InSet' || expr._tag === 'Not') {
+          if (expr._tag === 'InSet' && expr.set._tag === 'Range') {
+            pending.push({ term: expr.set.to, expanded: false }, { term: expr.set.from, expanded: false });
+          }
+          pending.push({ term: expr.operand, expanded: false });
+        } else if (expr._tag !== 'State') {
+          pending.push({ term: expr.right, expanded: false }, { term: expr.left, expanded: false });
+        }
+      }
+    }
+    const rendered = new Map<Expression, string>();
+    function reference(term: Term): string {
+      if (!Predicate.isObjectKeyword(term)) {
+        return literal(term);
+      }
+      const value = rendered.get(term);
+      if (value === undefined) {
+        throw new Error('Unbound expression');
+      }
+      return value;
+    }
+    for (const expr of ordered) {
+      const value = format(expr, reference);
+      if (shared.has(expr) && expr._tag !== 'State') {
+        const name = 'subexpr' + definitions.length;
+        definitions.push(name + ' == ' + value);
+        rendered.set(expr, name);
+      } else {
+        rendered.set(expr, value);
+      }
+    }
+    return reference(root);
   }
 
   function typeCheck(state: StateNode) {
@@ -114,11 +166,13 @@ export function compile(model: Model, query?: Invariant | Temporal): Artifacts {
   // TLC rejects a constant FALSE as a configuration error before it enumerates Init.
   // Give every invariant state level without constraining which states can occur.
   const [first] = variables.values();
-  const lines = [
+  const header = [
     '---- MODULE Model ----',
     'EXTENDS Integers',
     'VARIABLES ' + [...variables.values()].join(', '),
     'AtState(P) == (' + first + ' = ' + first + String.raw`) /\ P`,
+  ];
+  const lines = [
     'Init ==\n' + conjunction(data.init.map(render)),
     'TypeOK ==\n' + conjunction(data.states.map(typeCheck)),
   ];
@@ -187,7 +241,7 @@ export function compile(model: Model, query?: Invariant | Temporal): Artifacts {
     fairness,
     ...(temporal && { temporal: temporal.name }),
     name: model.name,
-    module: [...lines, '====', ''].join('\n\n'),
+    module: [...header, ...definitions, ...lines, '====', ''].join('\n\n'),
     config: config.join('\n') + '\n',
     names,
   };
