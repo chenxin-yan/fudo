@@ -68,7 +68,7 @@ export const checkQuery = Effect.fnUntraced(function* (
 ): Effect.fn.Return<Finding | Witness, InvalidModel | CheckerError, Checker> {
   const checker = yield* Checker;
   const result = yield* checker.run(artifacts, options);
-  if (result.initialStates === 0) {
+  if (result._tag === 'Completed' && result.initialStates === 0) {
     return yield* new InvalidModel({ path: 'init', message: 'Initial conditions admit no states' });
   }
   switch (result._tag) {
@@ -85,7 +85,7 @@ export const checkQuery = Effect.fnUntraced(function* (
       if (id === 'NoWitness' && artifacts.names.invariants.NoWitness !== undefined) {
         return { ...observation, _tag: 'Witness' };
       }
-      if (id === 'TerminalIsIdle') {
+      if (id === 'TerminalIsIdle' && artifacts.names.invariants.TerminalIsIdle !== undefined) {
         return { ...observation, _tag: 'Violation', reason: 'terminal-overlap', property: 'terminal' };
       }
       const property = id === 'TypeOK' ? id : artifacts.names.invariants[id];

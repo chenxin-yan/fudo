@@ -10,7 +10,7 @@ import type { Model } from './model.ts';
 export type Reachability = Observation & { readonly name: string } & (
     | { readonly _tag: 'Reached'; readonly witness: ReadonlyArray<Step> }
     | { readonly _tag: 'Unreachable' }
-    | { readonly _tag: 'Inconclusive' }
+    | { readonly _tag: 'Inconclusive'; readonly stop: Exclude<Finding, { readonly _tag: 'Passed' }> }
   );
 
 type Summary =
@@ -26,6 +26,11 @@ export type Report = Summary & {
   readonly reachability: ReadonlyArray<Reachability>;
 };
 
+// Copy only the common fields: extra keys break consumers narrowing the summary with 'in'.
+function observation({ evidence, scope, initialStates, generatedStates, distinctStates }: Observation): Observation {
+  return { evidence, scope, initialStates, generatedStates, distinctStates };
+}
+
 export const checkModel = Effect.fnUntraced(function* (
   model: Model,
   options: CheckOptions,
@@ -38,13 +43,13 @@ export const checkModel = Effect.fnUntraced(function* (
   // A witness ends its own search early. It must never stop the safety run.
   for (const target of model[declarations].targets) {
     const result = yield* checkQuery(compile(model, target), options);
-    const name = target.name;
-    const { evidence, scope, initialStates, generatedStates, distinctStates } = result;
-    const observation = { name, evidence, scope, initialStates, generatedStates, distinctStates };
+    const search = { name: target.name, ...observation(result) };
     if (result._tag === 'Witness') {
-      reachability.push({ ...observation, _tag: 'Reached', witness: result.trace });
+      reachability.push({ ...search, _tag: 'Reached', witness: result.trace });
+    } else if (result._tag === 'Passed') {
+      reachability.push({ ...search, _tag: 'Unreachable' });
     } else {
-      reachability.push({ ...observation, _tag: result._tag === 'Passed' ? 'Unreachable' : 'Inconclusive' });
+      reachability.push({ ...search, _tag: 'Inconclusive', stop: result });
     }
   }
   const runs = { safety, reachability };
@@ -52,11 +57,23 @@ export const checkModel = Effect.fnUntraced(function* (
     const misses = reachability.filter(r => r._tag === 'Unreachable');
     const first = misses[0];
     if (first) {
-      return { ...first, ...runs, _tag: 'Unreachable', reason: 'unreachable', targets: misses.map(r => r.name) };
+      return {
+        ...observation(first),
+        ...runs,
+        _tag: 'Unreachable',
+        reason: 'unreachable',
+        targets: misses.map(r => r.name),
+      };
     }
     const incomplete = reachability.find(r => r._tag === 'Inconclusive');
     if (incomplete) {
-      return { ...incomplete, ...runs, _tag: 'Inconclusive', reason: 'incomplete-obligation' };
+      return {
+        ...observation(incomplete),
+        name: incomplete.name,
+        ...runs,
+        _tag: 'Inconclusive',
+        reason: 'incomplete-obligation',
+      };
     }
   }
   return { ...safety, ...runs };

@@ -3,8 +3,9 @@ import { execFile } from 'node:child_process';
 import { Cause, Context, Effect, Exit, Schema } from 'effect';
 import { describe, expect, expectTypeOf, it, vi } from 'vite-plus/test';
 
-import { Checker, Expr, Spec, Tlc } from '../../src/index.ts';
+import { Checker, Expr, Spec } from '../../src/index.ts';
 import { compile } from '../../src/internal/compile.ts';
+import { Tlc } from '../../src/Tlc.ts';
 import { checkWith, conformance, tlc, tlcOptions } from './providers.ts';
 
 vi.mock('node:child_process', { spy: true });
@@ -114,6 +115,23 @@ conformance('safety', (check, layer) => {
     expect(await Effect.runPromise(check(Retry(true)))).toMatchObject({ _tag: 'Passed', distinctStates: 4 });
   });
 
+  it('evaluates overlapping true guard alternatives once per action', async () => {
+    const Overlap = Spec.define('Overlap', function* () {
+      const n = yield* Spec.state('n', Schema.Int);
+      yield* Spec.init(Expr.eq(n, 0));
+      let guard = Expr.eq(n, 0);
+      for (let i = 1; i <= 12; i++) {
+        guard = Expr.and(guard, Expr.or(Expr.lte(n, i), Expr.gte(n, -i)));
+      }
+      yield* Spec.action('Stay', { when: guard, updates: [Spec.set(n, n)] });
+    });
+    expect(await Effect.runPromise(check(Overlap()))).toMatchObject({
+      _tag: 'Passed',
+      distinctStates: 1,
+      generatedStates: 2,
+    });
+  });
+
   it('treats overflow as evaluation failure, not a finding', async () => {
     const Overflow = Spec.define('Overflow', Schema.Void, function* () {
       const n = yield* Spec.state('n', Schema.Int);
@@ -138,6 +156,12 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
       if (completed._tag !== 'Completed') {
         return yield* new Spec.CheckerError({ message: 'Expected a completed reference search' });
       }
+      const interrupted = Checker.of({
+        run: () =>
+          Effect.succeed({ ...completed, _tag: 'Inconclusive' as const, reason: 'timeout' as const, initialStates: 0 }),
+      });
+      const timeout = yield* Effect.provideService(checked, Checker, interrupted);
+      expect(timeout).toMatchObject({ _tag: 'Inconclusive', reason: 'timeout', initialStates: 0 });
       for (const initialStates of [0, undefined, -1]) {
         const missing = Checker.of({ run: () => Effect.succeed({ ...completed, initialStates }) });
         const error = yield* Effect.flip(Effect.provideService(checked, Checker, missing));

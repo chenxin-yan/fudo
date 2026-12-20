@@ -1,7 +1,8 @@
 import { Effect, Layer } from 'effect';
 import { describe } from 'vite-plus/test';
 
-import { Checker, Spec, Tlc } from '../../src/index.ts';
+import { Checker, Spec } from '../../src/index.ts';
+import { Tlc } from '../../src/Tlc.ts';
 
 // Only the test entry point selects installed providers. Shared cases never read process.env.
 export const tlcOptions = { java: process.env.TLC_JAVA ?? 'java', jar: process.env.TLA2TOOLS_JAR ?? '' };
