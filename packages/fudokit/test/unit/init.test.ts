@@ -2,8 +2,8 @@ import { Effect, Schema } from 'effect';
 import { expect, it } from 'vite-plus/test';
 
 import { Expr, Spec } from '../../src/index.ts';
-import { planTlaInit } from '../../src/internal/init.ts';
-import { declarations } from '../../src/internal/model.ts';
+import { planTlaInit } from '../../src/model/init.ts';
+import { declarations } from '../../src/model/nodes.ts';
 
 it.each([true, false])('orders only the TLA+ plan (dependent condition first: %s)', dependentFirst => {
   const Accounts = Spec.define('Accounts', Schema.Void, function* () {

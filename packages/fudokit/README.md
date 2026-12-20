@@ -7,7 +7,7 @@ Fudo is a formal verification toolkit in TypeScript and Effect. Describe what a 
 ```ts
 import { Effect, Schema } from 'effect';
 import { Expr, Spec } from 'fudokit';
-import { Tlc } from 'fudokit/tlc';
+import { Tlc } from 'fudokit/checker/tlc';
 
 const Counter = Spec.define('Counter', Schema.Struct({ limit: Schema.Natural }), function* ({ limit }) {
   const count = yield* Spec.state('count', Schema.Natural);
@@ -33,7 +33,31 @@ if (report._tag !== 'Passed') {
 
 [Project and development guide](https://github.com/chenxin-yan/fudo)
 
+## Import paths
+
+Use `import { Expr, Spec } from 'fudokit'` for convenience. To keep the same namespaced syntax while letting bundlers drop unused members, import the modules directly:
+
+```ts
+import * as Expr from 'fudokit/expr';
+import * as Spec from 'fudokit/spec';
+```
+
+Named imports like `import { eq } from 'fudokit/expr'` also work. Access members statically so bundlers can see which functions you use. A root namespace import can retain the entire namespace. Node does not tree-shake modules at runtime.
+
+`fudokit/checker` exports the shared `Checker` service and its types, not the implementations. Import the official Node.js provider separately from `fudokit/checker/tlc`.
+
+## Authoring
+
 The callable definition exposes `.name` and `.inputSchema` without running the body. Both `Counter.name` and the built model’s `.name` retain the literal type `'Counter'` when the name is known statically. A dynamic string stays `string`. Omit the schema for a definition with no input: `Spec.define('Switch', function* () { ... })` uses `Schema.Void` and you call `Switch()`. To reuse one completed build inside an Effect program, use `const build = yield* Effect.cached(Counter({ limit: 10 }))` and then `yield* build` wherever you need the model.
+
+Use direct calls for a single expression. These two forms build the same symbolic addition:
+
+```ts
+Expr.add(count, 1);
+count.pipe(Expr.add(1));
+```
+
+For multiple operations, `count.pipe(Expr.add(1), Expr.lte(limit))` reads left to right and means `Expr.lte(Expr.add(count, 1), limit)`.
 
 An action without `when` is unconditional. All its updates read the same pre-step state. Enabled actions are alternatives, not a sequence in declaration order.
 
@@ -107,7 +131,7 @@ Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/t
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
 ```
 
-The `fudokit/tlc` entry point is the Node.js provider. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.layer`. To use an environment variable, read it in your entry point. The timeout applies separately to each checker process including JVM startup.
+The `fudokit/checker/tlc` entry point is the Node.js provider. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.layer`. To use an environment variable, read it in your entry point. The timeout applies separately to each checker process including JVM startup.
 
 Each execution of the build creates a new snapshot. To check the same snapshot with two different per-query budgets, cache the build within the program, not the verification:
 
@@ -119,10 +143,24 @@ const program = Effect.gen(function* () {
 await Effect.runPromise(program.pipe(Effect.provide(checker)));
 ```
 
-`Passed` means TLC completed this instance without a safety failure and found every requested reachability witness. It does not cover other inputs. `Violation` and `Deadlock` carry a trace starting with the initial state. Counts on early stops are observations, not graph sizes. A process timeout yields `Inconclusive`; no timeout applies by default. Interruption stops the JVM and interrupts the Effect. Model, evaluation and infrastructure errors fail the Effect instead. Computed values are checked by the generated `TypeOK` invariant, not filtered out. Its violation has `reason: 'schema'`, distinct from a user invariant with the same name.
+`Passed` means TLC completed this instance without a safety failure, found every requested reachability witness and verified each progress property. It does not cover other inputs. `Violation` and `Deadlock` carry a trace starting with the initial state. Counts on early stops are observations, not graph sizes. A timeout makes that individual run `Inconclusive`. No timeout applies by default. Interruption stops the JVM and interrupts the Effect. Model, evaluation and infrastructure errors fail the Effect instead. Computed values are checked by the generated `TypeOK` invariant, not filtered out. Its violation has `reason: 'schema'`, distinct from a user invariant with the same name.
 
-For replay, save `report.safety` and `report.reachability`. Each entry contains its own evidence. On `Unreachable`, `report.targets` lists all missed names and `report.evidence` describes the first miss in declaration order, not the successful safety check. Replay each run separately. Write `artifacts.module` and `artifacts.config` as `Model.tla` and `Model.cfg` in a fresh directory with the verified `tla2tools.jar`. Run `checker.command` there with the recorded JVM and timeout. Keep `artifacts.names` to translate variables, actions, properties and interned strings back to author names.
+For replay, save `report.safety`, `report.reachability` and `report.progress`. Replay each run separately using its `evidence`. The safety result remains available even if a progress violation takes precedence. In that case, `report.evidence` describes the failing progress run. On `Unreachable`, `report.targets` lists every confirmed miss. The summary evidence describes the first miss in declaration order. On `incomplete-obligation`, `kind` and `name` identify the first incomplete search whose evidence is shown.
+
+Write `artifacts.module` and `artifacts.config` as `Model.tla` and `Model.cfg` in a fresh directory with the verified `tla2tools.jar`. Run `checker.command` there with the recorded JVM and timeout. Keep `artifacts.names` to translate variables, actions, properties and interned strings back to author names.
 
 Use `yield* Spec.terminal(Expr.eq(step, 2))` for intentional completion. It permits a state-preserving step only there. An earlier stall is a deadlock. Enabled ordinary work at the declared stop is a `terminal-overlap` violation. This does not require the stop to be reachable.
 
-`yield* Spec.reachable('AtLimit', Expr.eq(count, limit))` requires at least one matching state. See `report.reachability` for each witness, including matches at the initial state. An inconclusive target keeps the underlying finding in `stop`, including the reason and any counterexample trace. Each target runs in a separate JVM with the same per-process budget and a negated invariant to obtain a trace. After a successful safety check, an exhaustive miss changes the overall result to `Unreachable`. If no target is proven unreachable but a search is incomplete, the result is `Inconclusive`. The main check still detects deadlocks and invariant failures. Only the separate witness search continues past stalled branches.
+`yield* Spec.reachable('AtLimit', Expr.eq(count, limit))` requires at least one matching state. See `report.reachability` for each witness, including matches at the initial state. An inconclusive target keeps the underlying finding in `stop`, including the reason and any counterexample trace. Each target runs in a separate JVM with the same per-process budget and a negated invariant to obtain a trace. The overall result prioritizes a safety violation or deadlock, then a confirmed progress violation or deadlock. If safety passed, a proven miss gives `Unreachable` even when another target or progress check timed out. Otherwise, any incomplete run makes the overall result `Inconclusive`. The main check still detects deadlocks and invariant failures. Only the separate witness search continues past stalled branches.
+
+## Progress and fairness
+
+```ts
+yield * Spec.eventually('FirstReply', replied);
+yield * Spec.leadsTo('EveryReply', { when: ready, eventually: replied });
+yield * Spec.stabilizes('CaughtUp', current);
+```
+
+The first rule requires a reply at least once on each behavior. The second requires a reply whenever the system is ready, now or later, with no deadline. If the system never becomes ready, that rule passes; use `Spec.reachable` to check the trigger separately. Stabilization requires the condition to stay true from some point onward.
+
+There is no fairness by default. Set `fairness: 'weak'` on an action to rule out indefinitely skipping continuously enabled state-changing work. Use `'strong'` for work enabled infinitely often. Neither assumption guarantees connectivity. Each property runs separately. See `report.progress` for its verdict, fairness assumptions and evidence. A liveness violation includes a loop: `Stuttering` repeats the final state forever; `Cycle` names the action returning to the zero-based trace index `toIndex`.

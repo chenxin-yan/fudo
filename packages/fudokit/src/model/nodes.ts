@@ -1,5 +1,5 @@
-import { Pipeable, Predicate } from 'effect';
-import type { Effect, Schema } from 'effect';
+import { Pipeable, Predicate, Schema } from 'effect';
+import type { Effect } from 'effect';
 
 export const node = Symbol('fudokit/Expr');
 declare const result: unique symbol;
@@ -73,6 +73,13 @@ export interface Update {
   readonly [assignment]: { readonly target: StateNode; readonly value: Term };
 }
 
+export const Fairness = /* @__PURE__ */ Schema.Literals(['weak', 'strong']);
+export type Fairness = typeof Fairness.Type;
+export type Temporal = { readonly name: string; readonly predicate: Expression } & (
+  | { readonly kind: 'eventually' | 'stabilizes' }
+  | { readonly kind: 'leadsTo'; readonly when: Expression }
+);
+
 export const actionNode = Symbol('fudokit/Action');
 
 export interface ActionRef<Name extends string = string> {
@@ -80,6 +87,7 @@ export interface ActionRef<Name extends string = string> {
 }
 
 export interface Action {
+  readonly fairness?: Fairness;
   readonly name: string;
   readonly when?: Expression;
   readonly updates: ReadonlyArray<Update>;
@@ -101,6 +109,7 @@ export interface Model<C = unknown, O = unknown, R = unknown> {
     readonly terminal?: Expression;
     readonly init: ReadonlyArray<Term>;
     readonly actions: ReadonlyArray<Action>;
+    readonly temporal: ReadonlyArray<Temporal>;
     readonly targets: ReadonlyArray<Invariant>;
     readonly invariants: ReadonlyArray<Invariant>;
   };

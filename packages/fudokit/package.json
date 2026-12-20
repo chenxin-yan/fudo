@@ -26,7 +26,10 @@
   ],
   "exports": {
     ".": "./dist/index.mjs",
-    "./tlc": "./dist/Tlc.mjs",
+    "./expr": "./dist/Expr.mjs",
+    "./spec": "./dist/Spec.mjs",
+    "./checker": "./dist/Checker.mjs",
+    "./checker/tlc": "./dist/Tlc.mjs",
     "./package.json": "./package.json"
   },
   "scripts": {

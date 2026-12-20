@@ -1,7 +1,7 @@
 import { Predicate } from 'effect';
 
 import { checkWrite, InvalidModel } from './domain.ts';
-import type { StateNode, Term } from './model.ts';
+import type { StateNode, Term } from './nodes.ts';
 
 function clauses(root: Term): ReadonlyArray<Term> {
   const pending = [root];

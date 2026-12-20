@@ -1,7 +1,7 @@
 import { Context, Effect, Schema, SchemaGetter, Unify } from 'effect';
 import type { Checker } from 'fudokit';
 import { Expr, Spec } from 'fudokit';
-import { Tlc } from 'fudokit/tlc';
+import { Tlc } from 'fudokit/checker/tlc';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 const Id = Schema.Natural.pipe(Schema.brand('RequestId'));
@@ -22,7 +22,7 @@ const request = Effect.fn('request')(function* (id: typeof Id.Type) {
 
 const Submit = Spec.define('Submit', encodedId, function* (id) {
   const { key, phase } = yield* request(id);
-  const send = yield* Spec.action('Send', { updates: [Spec.set(phase, 'sent')] });
+  const send = yield* Spec.action('Send', { fairness: 'weak', updates: [Spec.set(phase, 'sent')] });
   const cancel = yield* Spec.action('Cancel', { updates: [Spec.set(phase, 'ready')] });
   return { commands: [{ action: send, payload: encodedId }, { action: cancel }], observations: [key, phase] };
 });
@@ -83,6 +83,7 @@ it('preserves the guarantees of each report variant in the public types', () => 
   expectTypeOf<Extract<Spec.Report, { reason: 'terminal-overlap' }>['property']>().toEqualTypeOf<'terminal'>();
   type Misses = Extract<Spec.Report, { _tag: 'Unreachable' }>['targets'];
   expectTypeOf<Misses>().toEqualTypeOf<readonly [string, ...Array<string>]>();
+  expectTypeOf<Extract<Spec.Report, { reason: 'temporal' }>['property']>().toEqualTypeOf<string>();
 });
 
 it('requires an explicit provider without erasing projected builds or fragment services', () => {

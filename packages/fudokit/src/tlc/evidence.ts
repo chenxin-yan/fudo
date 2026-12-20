@@ -1,4 +1,4 @@
-import type { Artifacts } from './compile.ts';
+import type { Artifacts } from '../tla/compile.ts';
 
 export interface TlcEvidence {
   readonly _tag: 'Tlc';
@@ -16,6 +16,3 @@ export interface TlcEvidence {
     readonly timeoutMs: number | undefined;
   };
 }
-
-// Each provider keeps its native replay data; never fabricate JVM fields for another engine.
-export type Evidence = TlcEvidence;

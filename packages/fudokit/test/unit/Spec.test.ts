@@ -2,7 +2,7 @@ import { Context, Effect, Schema, SchemaGetter } from 'effect';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 import { Expr, Spec } from '../../src/index.ts';
-import { assignment, declarations } from '../../src/internal/model.ts';
+import { assignment, declarations } from '../../src/model/nodes.ts';
 
 it('allocates fresh state each time the same build effect runs', () => {
   const Counter = Spec.define('Counter', Schema.Void, function* () {
@@ -219,4 +219,18 @@ it('validates deep predicates with shared subexpressions without recursive expan
     yield* Spec.invariant('Zero', predicate);
   });
   expect(Effect.runSync(Build(undefined))[declarations].invariants).toHaveLength(1);
+});
+
+it('rejects unknown fairness from JavaScript rather than assuming strong fairness', () => {
+  const Build = Spec.define('Build', Schema.Void, function* () {
+    const n = yield* Spec.state('n', Schema.Int);
+    yield* Spec.init(Expr.eq(n, 0));
+    const options = { updates: [Spec.set(n, 1)] };
+    Object.assign(options, { fairness: 'none' });
+    yield* Spec.action('Run', options);
+  });
+  expect(Effect.runSync(Effect.flip(Build(undefined)))).toMatchObject({
+    _tag: 'InvalidModel',
+    path: 'actions.Run.fairness',
+  });
 });
