@@ -38,7 +38,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
-      - run: pnpm test
+      - name: Provision official TLC v1.8.0 (digest checked by fudokit)
+        run: curl -fsSL --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o "$RUNNER_TEMP/tla2tools.jar"
+      - run: TLC_JAVA="${JAVA_HOME_21_X64:?}/bin/java" pnpm test
+        env:
+          TLA2TOOLS_JAR: ${{ runner.temp }}/tla2tools.jar
 
   passed:
     name: CI passed

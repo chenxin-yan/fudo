@@ -1,12 +1,13 @@
 # Fudo
 
-Fudo is a formal verification toolkit in TypeScript and Effect. Describe how a system may behave and what must always hold in one specification, then use it for deterministic simulation, model checking with TLC and trace validation. The system you describe can be written in any language.
+Fudo is a formal verification toolkit in TypeScript and Effect. Describe what a system can do and what must hold. The model can describe a system written in any language. A check verifies the model, not the implementation.
 
-`fudokit` is in early development. You can build a symbolic model. Simulation, model checking and trace validation are not available yet.
+`fudokit` is in early development. Simulation and implementation trace validation are not available yet. To run this example, install `fudokit` and its `effect` peer, then [provision Java and TLC](#check-a-model).
 
 ```ts
 import { Effect, Schema } from 'effect';
 import { Expr, Spec } from 'fudokit';
+import { Tlc } from 'fudokit/tlc';
 
 const Counter = Spec.define('Counter', Schema.Struct({ limit: Schema.Natural }), function* ({ limit }) {
   const count = yield* Spec.state('count', Schema.Natural);
@@ -19,10 +20,16 @@ const Counter = Spec.define('Counter', Schema.Struct({ limit: Schema.Natural }),
   yield* Spec.invariant('WithinLimit', Expr.lte(count, limit));
 });
 
-const model = await Effect.runPromise(Counter({ limit: 10 }));
+const check = Spec.check(Counter({ limit: 10 }), { timeoutMs: 30_000 });
+const checker = Tlc.layer({ java: 'java', jar: './tla2tools.jar' });
+const report = await Effect.runPromise(check.pipe(Effect.provide(checker)));
+if (report._tag !== 'Passed') {
+  throw new Error('Counter: ' + report._tag + ' (' + report.reason + ')');
+}
+// 1 initial state, 11 distinct states
 ```
 
-Each run decodes the input and collects declarations in a fresh model. It does not execute the actions or start Java. Reuse declaration code with `Effect.fn` or `Effect.gen`, not by sharing state references between builds. A foreign reference fails with `Spec.InvalidModel` and a path to the offending expression.
+`Counter({ limit: 10 })` describes a fresh build. Building alone neither executes the modeled actions nor starts Java. `Spec.check` composes the build with verification and requires `Checker`. Supply the Layer once at the edge, not inside your spec. A violation is a report, not an exception, so assert the verdict in tests. Reuse declaration code with `Effect.fn` or `Effect.gen`, not by sharing state references between builds. A foreign reference fails with `Spec.InvalidModel` and a path to the offending expression.
 
 [Project and development guide](https://github.com/chenxin-yan/fudo)
 
@@ -91,3 +98,27 @@ Numeric literals in symbolic expressions, state schemas and bounds must be integ
 Every `Spec.init` condition must hold, including conditions from different fragments. Supply a fixed value or a finite choice such as `Expr.inSet(flag, [true, false])` or `Expr.inSet(a, Expr.range(0, 100))`. A dependent equality like `Expr.eq(b, Expr.sub(100, a))` can come first. Schemas do not supply initial values.
 
 The build rejects missing choices and cycles without a finite starting point. It keeps conditions in declaration order. Only the TLA+ plan puts choices before dependent expressions. A finite plan need not have any solutions: `count = 0` and `count = 1` together admit no start. A completed search with no initial states means the model is invalid, not that verification passed.
+
+## Check a model
+
+Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) before running a check:
+
+```sh
+curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
+```
+
+The `fudokit/tlc` entry point is the Node.js provider. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.layer`. To use an environment variable, read it in your entry point. The timeout applies separately to each checker process including JVM startup.
+
+Each execution of the build creates a new snapshot. To check the same snapshot with two different per-query budgets, cache the build within the program, not the verification:
+
+```ts
+const program = Effect.gen(function* () {
+  const build = yield* Effect.cached(Counter({ limit: 10 }));
+  return yield* Effect.all([Spec.check(build, { timeoutMs: 5000 }), Spec.check(build, { timeoutMs: 30_000 })]);
+});
+await Effect.runPromise(program.pipe(Effect.provide(checker)));
+```
+
+`Passed` means TLC completed exploration of this instance, not all possible inputs. `Violation` and `Deadlock` carry a trace starting with the initial state. Counts on early stops are observations, not graph sizes. A process timeout yields `Inconclusive`; no timeout applies by default. Interruption stops the JVM and interrupts the Effect. Model, evaluation and infrastructure errors fail the Effect instead. Computed values are checked by the generated `TypeOK` invariant, not filtered out. Its violation has `reason: 'schema'`, distinct from a user invariant with the same name.
+
+Save `report.evidence` for replay. Write `artifacts.module` and `artifacts.config` as `Model.tla` and `Model.cfg` in a fresh directory with the verified `tla2tools.jar`. Run `checker.command` there with the recorded JVM and timeout. Keep `artifacts.names` to translate variables, actions, properties and interned strings back to author names.

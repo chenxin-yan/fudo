@@ -1,5 +1,7 @@
 import { Context, Effect, Schema, SchemaGetter, Unify } from 'effect';
+import type { Checker } from 'fudokit';
 import { Expr, Spec } from 'fudokit';
+import { Tlc } from 'fudokit/tlc';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 const Id = Schema.Natural.pipe(Schema.brand('RequestId'));
@@ -73,6 +75,22 @@ it('carries only projected names and decoded types to case data, dispatch and ob
     'payload',
   );
   expect(Effect.runSync(Effect.flip(model.decodeObservation({ phase: 'ready' }))).message).toContain('key');
+});
+
+it('preserves the guarantees of each report variant in the public types', () => {
+  expectTypeOf<Extract<Spec.Report, { reason: 'schema' }>['property']>().toEqualTypeOf<'TypeOK'>();
+  expectTypeOf<Extract<Spec.Report, { reason: 'invariant' }>['property']>().toEqualTypeOf<string>();
+});
+
+it('requires an explicit provider without erasing projected builds or fragment services', () => {
+  const program = Spec.check(Submit('3'));
+  expectTypeOf<Effect.Services<typeof program>>().toEqualTypeOf<Checker | Enabled>();
+  const supplied = program.pipe(Effect.provide(Tlc.layer({ java: 'java', jar: './tla2tools.jar' })));
+  expectTypeOf<Effect.Services<typeof supplied>>().toEqualTypeOf<Enabled>();
+  expectTypeOf<Effect.Error<typeof supplied>>().toEqualTypeOf<
+    'Disabled' | Schema.SchemaError | Spec.InvalidModel | Spec.CheckerError
+  >();
+  expectTypeOf<Effect.Success<typeof supplied>>().toEqualTypeOf<Spec.Report>();
 });
 
 it('keeps fragment errors and services with or without an input', () => {
