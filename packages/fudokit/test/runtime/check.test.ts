@@ -58,19 +58,23 @@ it('accepts only a completed model and preserves independent snapshots for compi
   expect(compile(one).module).toContain('+ (1)');
 });
 
-const Shared = Spec.define('Shared', Schema.Int, function* (depth) {
-  const n = yield* Spec.state('n', Schema.Int);
-  yield* Spec.init(Expr.eq(n, 0));
-  yield* Spec.action('Stay', { updates: [Spec.set(n, n)] });
-  let ok = Expr.eq(n, 0);
-  for (let i = 0; i < depth; i++) {
-    ok = Expr.or(ok, ok);
-  }
-  yield* Spec.invariant('Zero', ok);
-});
+const Shared = Spec.define(
+  'Shared',
+  Schema.Struct({ depth: Schema.Natural, initial: Schema.Int, identical: Schema.Boolean }),
+  function* ({ depth, initial, identical }) {
+    const n = yield* Spec.state('n', Schema.Int);
+    yield* Spec.init(Expr.eq(n, initial));
+    yield* Spec.action('Stay', { updates: [Spec.set(n, n)] });
+    let ok = Expr.eq(n, 0);
+    for (let i = 0; i < depth; i++) {
+      ok = Expr.or(ok, identical ? ok : Expr.not(ok));
+    }
+    yield* Spec.invariant('Zero', ok);
+  },
+);
 
 it('compiles deep shared expressions without recursive or exponential expansion', () => {
-  const source = compile(Effect.runSync(Shared(10_000))).module;
+  const source = compile(Effect.runSync(Shared({ depth: 10_000, initial: 0, identical: false }))).module;
   expect(source.match(/\\\//gu)).toHaveLength(10_000);
 });
 
@@ -82,7 +86,18 @@ it.each(['missing.jar', 'package.json'])('rejects unprovisioned or mismatched JA
 
 describe.skipIf(!process.env.TLA2TOOLS_JAR)('official TLC', () => {
   it('checks shared predicates with TLC', async () => {
-    expect(await Effect.runPromise(Spec.check(Shared(10)))).toMatchObject({ _tag: 'Passed', distinctStates: 1 });
+    expect(await Effect.runPromise(Spec.check(Shared({ depth: 10, initial: 0, identical: false })))).toMatchObject({
+      _tag: 'Passed',
+      distinctStates: 1,
+    });
+  });
+
+  it.each([
+    [0, 'Passed'],
+    [1, 'Violation'],
+  ] as const)('checks repeated identical operands from n = %i', async (initial, verdict) => {
+    const model = Shared({ depth: 32, initial, identical: true });
+    expect(await Effect.runPromise(Spec.check(model, { timeoutMs: 8000 }))).toMatchObject({ _tag: verdict });
   });
 
   it('evaluates concrete invariants against actual states and excludes JVM option values from replay', async () => {
