@@ -51,10 +51,10 @@ export const checkModel = Effect.fnUntraced(function* (
     progress.push({ ...result, name: property.name, fairness: artifacts.fairness });
   }
   const report: Report = { ...primary, reachability, progress };
+  if (violation && (primary._tag === 'Passed' || primary._tag === 'Inconclusive')) {
+    return { ...violation, progress, reachability };
+  }
   if (primary._tag === 'Passed') {
-    if (violation) {
-      return { ...violation, progress, reachability };
-    }
     if (reachability.some(r => r._tag === 'Unreachable')) {
       return { ...report, _tag: 'Unreachable', reason: 'unreachable' };
     }

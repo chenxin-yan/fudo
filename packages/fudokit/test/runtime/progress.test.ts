@@ -1,7 +1,10 @@
 import { Effect, Schema } from 'effect';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { Expr, Spec } from '../../src/index.ts';
+import { run } from '../../src/internal/runner.ts';
+
+vi.mock('../../src/internal/runner.ts', { spy: true });
 
 describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling assumptions', () => {
   it('separates the first reply from a response to every retry', async () => {
@@ -28,6 +31,7 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
       yield* Spec.leadsTo('EveryReply', { when: ready, eventually: replied });
     });
     const unfair = await Effect.runPromise(Spec.check(Retry(false)));
+    expect(unfair).toMatchObject({ _tag: 'Violation', property: 'EveryReply' });
     expect(unfair.progress).toMatchObject([
       { name: 'FirstReply', _tag: 'Passed' },
       {
@@ -62,6 +66,8 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
       });
       yield* Spec.eventually('Delivered', delivered);
     });
+    // Limit only the safety run. The temporal search can still prove a violation.
+    vi.mocked(run).mockImplementationOnce((artifacts, options) => run(artifacts, { ...options, timeoutMs: 1 }));
     const weak = await Effect.runPromise(Spec.check(Link('weak')));
     expect(weak).toMatchObject({
       _tag: 'Violation',
