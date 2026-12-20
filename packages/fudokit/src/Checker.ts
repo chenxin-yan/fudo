@@ -43,7 +43,19 @@ export type Finding = Observation &
       }
     | {
         readonly _tag: 'Violation';
-        readonly reason: 'invariant' | 'schema' | 'terminal-overlap';
+        readonly reason: 'schema';
+        readonly property: 'TypeOK';
+        readonly trace: ReadonlyArray<Step>;
+      }
+    | {
+        readonly _tag: 'Violation';
+        readonly reason: 'terminal-overlap';
+        readonly property: 'terminal';
+        readonly trace: ReadonlyArray<Step>;
+      }
+    | {
+        readonly _tag: 'Violation';
+        readonly reason: 'invariant';
         readonly property: string;
         readonly trace: ReadonlyArray<Step>;
       }
@@ -105,11 +117,14 @@ export const checkQuery = Effect.fnUntraced(function* (
       if (id === 'TerminalIsIdle' && artifacts.names.invariants.TerminalIsIdle !== undefined) {
         return { ...observation, _tag: 'Violation', reason: 'terminal-overlap', property: 'terminal' };
       }
-      const property = id === 'TypeOK' ? id : artifacts.names.invariants[id];
+      if (id === 'TypeOK') {
+        return { ...observation, _tag: 'Violation', reason: 'schema', property: id };
+      }
+      const property = artifacts.names.invariants[id];
       if (typeof property !== 'string') {
         return yield* new CheckerError({ message: 'Unknown invariant: ' + id });
       }
-      return { ...observation, _tag: 'Violation', reason: id === 'TypeOK' ? 'schema' : 'invariant', property };
+      return { ...observation, _tag: 'Violation', reason: 'invariant', property };
     }
   }
 });
