@@ -1,0 +1,121 @@
+import { Context, Effect, Schema } from 'effect';
+import { Expr, Spec } from 'fudokit';
+import { expect, expectTypeOf, it } from 'vite-plus/test';
+
+const Id = Schema.Natural.pipe(Schema.brand('RequestId'));
+const encodedId = Schema.NumberFromString.pipe(Schema.decodeTo(Id));
+class Enabled extends Context.Service<Enabled, boolean>()('test/Enabled') {}
+
+const request = Effect.fn('request')(function* (id: typeof Id.Type) {
+  if (!(yield* Enabled)) {
+    return yield* Effect.fail('Disabled' as const);
+  }
+  const key = yield* Spec.state('key', Id);
+  const phase = yield* Spec.state('phase', Schema.Literals(['ready', 'sent']));
+  yield* Spec.init(Expr.eq(key, id));
+  yield* Spec.init(Expr.eq(phase, 'ready'));
+  yield* Spec.action('Expire', { updates: [Spec.set(phase, 'ready')] });
+  return { key, phase };
+});
+
+const Submit = Spec.define('Submit', encodedId, function* (id) {
+  const { key, phase } = yield* request(id);
+  const send = yield* Spec.action('Send', { updates: [Spec.set(phase, 'sent')] });
+  const cancel = yield* Spec.action('Cancel', { updates: [Spec.set(phase, 'ready')] });
+  return { commands: [{ action: send, payload: encodedId }, { action: cancel }], observations: [key, phase] };
+});
+
+const Retry = Spec.define('Retry', function* () {
+  const { phase } = yield* request(Id.make(1));
+  const resend = yield* Spec.action('Resend', { updates: [Spec.set(phase, 'sent')] });
+  return { commands: [{ action: resend, payload: encodedId }], observations: [phase] };
+});
+
+type Dispatch<C extends { readonly name: string }> = { [Op in C as Op['name']]: (command: Op) => void };
+
+it('carries only projected names and decoded types to case data, dispatch and observations', () => {
+  type Command = Spec.Command<typeof Submit>;
+  type Observation = Spec.Observation<typeof Submit>;
+  expectTypeOf(Submit).parameter(0).toEqualTypeOf<string>();
+  expectTypeOf<Effect.Error<ReturnType<typeof Submit>>>().toEqualTypeOf<
+    'Disabled' | Spec.InvalidModel | Schema.SchemaError
+  >();
+  expectTypeOf<Command>().toEqualTypeOf<
+    { readonly name: 'Send'; readonly payload: typeof Id.Type } | { readonly name: 'Cancel' }
+  >();
+  expectTypeOf<Observation>().toEqualTypeOf<{ readonly key: typeof Id.Type; readonly phase: 'ready' | 'sent' }>();
+  const calls: Array<typeof Id.Type> = [];
+  const handlers: Dispatch<Command> = {
+    Send: command => calls.push(command.payload),
+    Cancel: () => calls.pop(),
+  };
+  const model = Effect.runSync(Submit('3').pipe(Effect.provideService(Enabled, true)));
+  const command = Effect.runSync(model.decodeCommand({ name: 'Send', payload: '3' }));
+  if (command.name === 'Send') {
+    handlers.Send(command);
+  }
+  expect(calls).toEqual([3]);
+  const observe = (key: typeof Id.Type): Observation => ({ key, phase: 'sent' });
+  expect(Effect.runSync(model.decodeObservation({ key: 3, phase: 'sent' }))).toEqual(observe(Id.make(3)));
+  expectTypeOf<{ name: 'Expire' }>().not.toExtend<Command>();
+  expectTypeOf<{ name: 'Send' }>().not.toExtend<Command>();
+  expectTypeOf<{ name: 'Send'; payload: number }>().not.toExtend<Command>();
+  expectTypeOf<Pick<typeof handlers, 'Send'>>().not.toExtend<Dispatch<Command>>();
+  expectTypeOf(handlers).not.toExtend<Dispatch<Spec.Command<typeof Retry>>>();
+  expectTypeOf<{ phase: 'ready' }>().not.toExtend<Observation>();
+  expectTypeOf<{ phase: 'redy'; key: typeof Id.Type }>().not.toExtend<Observation>();
+  expectTypeOf<Spec.Observation<typeof Retry>>().toEqualTypeOf<{ readonly phase: 'ready' | 'sent' }>();
+  expectTypeOf<Spec.Command<typeof Retry>['name']>().toEqualTypeOf<'Resend'>();
+  expect(Effect.runSync(Effect.flip(model.decodeCommand({ name: 'Send', payload: '-1' }))).message).toContain(
+    'payload',
+  );
+  expect(Effect.runSync(Effect.flip(model.decodeObservation({ phase: 'ready' }))).message).toContain('key');
+});
+
+it('keeps fragment errors and services with or without an input', () => {
+  expect(Retry.name).toBe('Retry');
+  expect(Retry.inputSchema).toBe(Schema.Void);
+  expectTypeOf(Retry).parameters.toEqualTypeOf<[]>();
+  expectTypeOf<Effect.Services<ReturnType<typeof Retry>>>().toEqualTypeOf<Enabled>();
+  expectTypeOf<Effect.Services<ReturnType<typeof Submit>>>().toEqualTypeOf<Enabled>();
+  expectTypeOf<Effect.Error<ReturnType<typeof Retry>>>().toEqualTypeOf<
+    'Disabled' | Spec.InvalidModel | Schema.SchemaError
+  >();
+  expect(Effect.runSync(Retry().pipe(Effect.provideService(Enabled, false), Effect.flip))).toBe('Disabled');
+});
+
+it('does not turn a single computed name into an index signature', () => {
+  const Node = Spec.define('Node', Schema.Natural, function* (index) {
+    const online = yield* Spec.state(`online${index}`, Schema.optionalKey(Schema.Boolean));
+    yield* Spec.init(Expr.eq(online, false));
+    const action = yield* Spec.action('Start' + index, { updates: [Spec.set(online, true)] });
+    return { commands: [{ action }], observations: [online] };
+  });
+  expectTypeOf<Spec.Command<typeof Node>>().toBeUnknown();
+  expectTypeOf<Spec.Observation<typeof Node>>().toBeUnknown();
+  const model = Effect.runSync(Node(1));
+  expect(Effect.runSync(Effect.flip(model.decodeObservation({}))).message).toContain('online1');
+  expect(Effect.runSync(Effect.flip(model.decodeObservation({ online0: true }))).message).toContain('online0');
+});
+
+it('checks conditional and loop declarations against this build, not a guessed static key set', () => {
+  const Nodes = Spec.define('Nodes', Schema.Natural, function* (size) {
+    const online = yield* Spec.state('online', Schema.Boolean);
+    yield* Spec.init(Expr.eq(online, false));
+    const commands = [];
+    for (let i = 0; i < size; i++) {
+      const action = yield* Spec.action(`Start${i}`, { updates: [Spec.set(online, true)] });
+      commands.push({ action });
+    }
+    return { commands, observations: size ? [online] : [] };
+  });
+  expectTypeOf<Spec.Command<typeof Nodes>>().toBeUnknown();
+  expectTypeOf<Spec.Observation<typeof Nodes>>().toBeUnknown();
+  const one = Effect.runSync(Nodes(1));
+  expect(Effect.runSync(one.decodeCommand({ name: 'Start0' }))).toEqual({ name: 'Start0' });
+  expect(Effect.runSync(Effect.flip(one.decodeCommand({ name: 'Start1' }))).message).toContain('name');
+  expect(Effect.runSync(Effect.flip(one.decodeObservation({ online: 1 }))).message).toContain('online');
+  const none = Effect.runSync(Nodes(0));
+  expect(Effect.runSync(none.decodeObservation({}))).toEqual({});
+  expect(Effect.runSync(Effect.flip(none.decodeObservation({ online: true }))).message).toContain('online');
+});

@@ -112,6 +112,24 @@ it('rejects a nested reference from a prior run even when the state has the same
   });
 });
 
+it.each(['commands', 'observations'] as const)('rejects a foreign handle in %s', kind => {
+  let previous: { action: Spec.ActionRef; state: Spec.State<boolean> } | undefined;
+  const Switch = Spec.define('Switch', function* () {
+    const state = yield* Spec.state('on', Schema.Boolean);
+    yield* Spec.init(Expr.eq(state, false));
+    const action = yield* Spec.action('Enable', { updates: [Spec.set(state, true)] });
+    const saved = previous;
+    previous = { action, state };
+    return {
+      commands: [{ action: kind === 'commands' && saved ? saved.action : action }],
+      observations: [kind === 'observations' && saved ? saved.state : state],
+    };
+  });
+  const build = Switch();
+  Effect.runSync(build);
+  expect(Effect.runSync(Effect.flip(build))).toMatchObject({ _tag: 'InvalidModel', path: kind + '[0]' });
+});
+
 it('checks ownership of update targets separately from their values', () => {
   let previous: Spec.State<boolean> | undefined;
   const Switch = Spec.define('Switch', Schema.Void, function* () {
@@ -146,7 +164,7 @@ it('retains literal domains and the left operand in pipes', () => {
     expect(ready).toEqual(Expr.eq(phase, 'ready'));
     expect(count.pipe(Expr.sub(3))).toEqual(Expr.sub(count, 3));
     expectTypeOf<Readonly<typeof phase>>().not.toExtend<Spec.State<string>>();
-    expectTypeOf(phase).toEqualTypeOf<Spec.State<'ready' | 'down'>>();
+    expectTypeOf(phase).toEqualTypeOf<Spec.State<'ready' | 'down', 'phase'>>();
     expectTypeOf(ready).not.toExtend<Parameters<typeof Expr.add>[0]>();
     expectTypeOf<boolean>().not.toExtend<Parameters<typeof Spec.init>[0]>();
     expectTypeOf<boolean | number>().not.toExtend<Spec.ActionOptions['when']>();
