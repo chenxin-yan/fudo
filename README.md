@@ -33,19 +33,13 @@ pnpm --filter web preview       # run the built Worker locally
 
 Edit pages in `apps/web/content/docs/`. When you add or rename routes in `apps/web/src/routes/`, run `pnpm dev` or `pnpm build` and commit the regenerated `apps/web/src/routeTree.gen.ts`.
 
-For [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/), make sure `fudokit.com` is an active zone in your Cloudflare account (`apps/web/wrangler.jsonc` attaches the custom domain and disables `workers.dev`), then connect the repository with:
+#### Deployment
 
-| Setting                                                                                  | Value                                                                                   |
-| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Worker                                                                                   | `fudo-website`                                                                          |
-| Production branch                                                                        | `main`                                                                                  |
-| Root directory                                                                           | `apps/web`                                                                              |
-| Build variables                                                                          | `NODE_VERSION=26.14.0`, `SKIP_DEPENDENCY_INSTALL=1`                                     |
-| Build command                                                                            | `pnpm install --frozen-lockfile && pnpm build`                                          |
-| Deploy command                                                                           | `pnpm exec wrangler deploy`                                                             |
-| [Watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) | `apps/web/*`, `vite.shared.ts`, `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` |
+The [release workflow](.github/workflows/release.yml) deploys the site to `https://fudokit.com` only after Changesets publishes a package to npm. Docs-only changes wait for the next release. Don't connect Workers Builds to `main`: that would deploy pushes independently of npm releases.
 
-To inspect the built Worker without publishing, run `pnpm -C apps/web exec wrangler deploy --dry-run` after building. Don't pass `--config wrangler.jsonc`: Wrangler uses the Vite plugin's generated config. Keep `NODE_VERSION` in sync with `package.json` when updating Node. Leave preview builds off unless you [configure Worker Previews](https://developers.cloudflare.com/workers/previews/configuration/) in `apps/web/wrangler.jsonc`.
+The [Wrangler action](https://github.com/cloudflare/wrangler-action) uses the `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` GitHub Actions secrets. Scope the token to the account that owns the active `fudokit.com` zone and to that zone only. [Wrangler](apps/web/wrangler.jsonc) attaches the custom domain to `fudo-website` and disables `workers.dev`.
+
+To check the bundle without deploying, run `pnpm --filter web build` followed by `pnpm -C apps/web exec wrangler deploy --dry-run`. Don't pass `--config wrangler.jsonc`: Wrangler uses the Vite plugin's generated config.
 
 ### Tests and tooling
 
