@@ -143,7 +143,7 @@ export function compile(model: Model, query?: Invariant | Temporal): Artifacts {
     : ['INIT Init', 'NEXT Next', 'INVARIANT TypeOK'];
   const vars = '<<' + [...variables.values()].join(', ') + '>>';
   const work = Object.keys(names.actions).join(String.raw` \/ `) || String.raw`FALSE /\ UNCHANGED ` + vars;
-  if (data.terminal) {
+  if (data.terminal && !target) {
     lines.push(
       'Work == ' + work,
       'Done == ' + render(data.terminal),

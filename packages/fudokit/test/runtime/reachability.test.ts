@@ -1,5 +1,5 @@
 import { Effect, Schema } from 'effect';
-import { expect, it } from 'vite-plus/test';
+import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 import { Expr, Spec } from '../../src/index.ts';
 
@@ -61,5 +61,22 @@ it.skipIf(!process.env.TLA2TOOLS_JAR)('keeps a deadlock and a witness on a diffe
       { _tag: 'Reached', witness: [{ state: { n: 0 } }, { action: 'Continue' }, { action: 'Finish' }] },
       { _tag: 'Unreachable' },
     ],
+  });
+});
+
+it.skipIf(!process.env.TLA2TOOLS_JAR)('does not let terminal overlap stop a witness search', async () => {
+  const Early = Spec.define('Early', Schema.Void, function* () {
+    const n = yield* Spec.state('n', Schema.Natural);
+    yield* Spec.init(Expr.eq(n, 0));
+    yield* Spec.action('Inc', { when: Expr.lt(n, 2), updates: [Spec.set(n, Expr.add(n, 1))] });
+    yield* Spec.terminal(Expr.eq(n, 1));
+    yield* Spec.reachable('Two', Expr.eq(n, 2));
+  });
+  const report = await Effect.runPromise(Spec.check(Early(undefined)));
+  expectTypeOf<'witness'>().not.toExtend<Spec.Report['reason']>();
+  expect(report).toMatchObject({
+    _tag: 'Violation',
+    reason: 'terminal-overlap',
+    reachability: [{ _tag: 'Reached', witness: [{ state: { n: 0 } }, { state: { n: 1 } }, { state: { n: 2 } }] }],
   });
 });

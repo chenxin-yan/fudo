@@ -5,7 +5,7 @@ import { compile } from './compile.ts';
 import type { InvalidModel } from './domain.ts';
 import { declarations } from './model.ts';
 import type { Model } from './model.ts';
-import { decode } from './report.ts';
+import { decode, decodeSearch } from './report.ts';
 import type { Finding, Observation, Step } from './report.ts';
 import { run } from './runner.ts';
 import type { CheckerError, CheckOptions, Evidence } from './runner.ts';
@@ -32,9 +32,9 @@ export const checkModel = Effect.fnUntraced(function* (
   // A witness ends its own search early. It must never stop the safety run.
   for (const target of model[declarations].targets) {
     const evidence = yield* run(compile(model, target), options);
-    const result = yield* decode(evidence);
+    const result = yield* decodeSearch(evidence);
     const name = target.name;
-    if (result._tag === 'Violation' && result.reason === 'witness') {
+    if (result._tag === 'Witness') {
       reachability.push({ name, evidence, _tag: 'Reached', witness: result.trace });
     } else {
       reachability.push({ name, evidence, _tag: result._tag === 'Passed' ? 'Unreachable' : 'Inconclusive' });

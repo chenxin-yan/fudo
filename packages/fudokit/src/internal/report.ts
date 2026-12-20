@@ -74,7 +74,7 @@ export type Finding = Observation &
     | { readonly _tag: 'Passed'; readonly reason: 'complete' }
     | {
         readonly _tag: 'Violation';
-        readonly reason: 'invariant' | 'terminal-overlap' | 'witness';
+        readonly reason: 'invariant' | 'terminal-overlap';
         readonly property: string;
         readonly trace: ReadonlyArray<Step>;
       }
@@ -93,9 +93,14 @@ function count(digits?: string) {
   return digits === undefined ? undefined : Number(digits.replaceAll(',', ''));
 }
 
-export const decode = Effect.fnUntraced(function* (
+interface Witness {
+  readonly _tag: 'Witness';
+  readonly trace: ReadonlyArray<Step>;
+}
+
+export const decodeSearch = Effect.fnUntraced(function* (
   evidence: Evidence,
-): Effect.fn.Return<Finding, CheckerError | InvalidModel> {
+): Effect.fn.Return<Finding | Witness, CheckerError | InvalidModel> {
   const { messages, status, artifacts } = evidence;
   const find = (code: number) => messages.find(message => message.code === code)?.text;
   const initialStates = count(
@@ -155,12 +160,15 @@ export const decode = Effect.fnUntraced(function* (
           trace: yield* readTrace(evidence),
         };
       }
+      if (id === 'NoWitness' && artifacts.names.invariants.NoWitness !== undefined) {
+        return { _tag: 'Witness', trace: yield* readTrace(evidence) };
+      }
       const property = id === 'TypeOK' ? 'TypeOK' : id && artifacts.names.invariants[id];
       if (property !== undefined) {
         return {
           ...observation,
           _tag: 'Violation',
-          reason: id === 'NoWitness' ? 'witness' : 'invariant',
+          reason: 'invariant',
           property,
           trace: yield* readTrace(evidence),
         };
@@ -174,4 +182,12 @@ export const decode = Effect.fnUntraced(function* (
       '): ' +
       (error?.text ?? (evidence.checker.jvm || 'missing completion evidence')),
   });
+});
+
+export const decode = Effect.fnUntraced(function* (evidence: Evidence) {
+  const result = yield* decodeSearch(evidence);
+  if (result._tag === 'Witness') {
+    return yield* new CheckerError({ message: 'Unexpected witness outside a reachability search' });
+  }
+  return result;
 });
