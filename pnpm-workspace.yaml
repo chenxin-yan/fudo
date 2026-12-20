@@ -3,6 +3,10 @@ packages:
   - '.'
   - website
 strictPeerDependencies: true
+# Use the platform binaries from the lockfile, not fallback downloads in postinstall.
+allowBuilds:
+  esbuild: false
+  workerd: false
 # Running a check must not install dependencies or rewrite the lockfile.
 verifyDepsBeforeRun: error
 minimumReleaseAge: 1440

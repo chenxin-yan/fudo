@@ -1,25 +1,23 @@
+import { cloudflare } from '@cloudflare/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import react from '@vitejs/plugin-react';
 import { fumadocsMdx } from 'fumadocs-mdx/vite';
-import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
   server: {
     port: 3000,
   },
-  plugins: [
-    fumadocsMdx(),
-    tailwindcss(),
-    tanstackStart({
-      prerender: {
-        enabled: true,
+  plugins: [fumadocsMdx(), tailwindcss(), cloudflare({ viteEnvironment: { name: 'ssr' } }), tanstackStart(), react()],
+  environments: {
+    ssr: {
+      // MDX adds these imports after Vite's scan. Prebundle them so the Worker doesn't reload mid-request.
+      optimizeDeps: {
+        include: ['fumadocs-core/source/schema', 'fumadocs-mdx/runtime/macro', 'fumadocs-core/server'],
       },
-    }),
-    react(),
-    nitro(),
-  ],
+    },
+  },
   resolve: {
     tsconfigPaths: true,
     alias: {

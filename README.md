@@ -19,15 +19,30 @@ pnpm build       # dist/ for publishing
 
 ### Website
 
-The private `website/` workspace uses [TanStack Start](https://tanstack.com/start) and [Fumadocs](https://www.fumadocs.dev/docs/tanstack-start). Run these commands from the repository root:
+The private `website/` workspace uses [TanStack Start](https://tanstack.com/start) and [Fumadocs](https://www.fumadocs.dev/docs/tanstack-start), deployed to `fudokit.com` on [Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/). Run these commands from the repository root:
 
 ```sh
-pnpm --filter fudo-website dev    # http://localhost:3000
+pnpm --filter fudo-website dev           # http://localhost:3000
 pnpm --filter fudo-website build
-pnpm --filter fudo-website start  # serve the production build
+pnpm --filter fudo-website preview       # run the built Worker locally
+pnpm --filter fudo-website check:deploy  # validate the Worker without publishing
 ```
 
-Edit pages in `website/content/docs/`. When you add or rename routes in `website/src/routes/`, run the dev server or build and commit the regenerated `website/src/routeTree.gen.ts`.
+Edit pages in `website/content/docs/`. When you add or rename routes in `website/src/routes/`, run `dev` or `build` and commit the regenerated `website/src/routeTree.gen.ts`.
+
+For [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/), make sure `fudokit.com` is an active zone in your Cloudflare account (`website/wrangler.jsonc` attaches the custom domain and disables `workers.dev`), then connect the repository with:
+
+| Setting                                                                                  | Value                                                                |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Worker                                                                                   | `fudo-website`                                                       |
+| Production branch                                                                        | `main`                                                               |
+| Root directory                                                                           | `website`                                                            |
+| Build variables                                                                          | `NODE_VERSION=26.14.0`, `SKIP_DEPENDENCY_INSTALL=1`                  |
+| Build command                                                                            | `pnpm install --frozen-lockfile && pnpm build`                       |
+| Deploy command                                                                           | `pnpm exec wrangler deploy`                                          |
+| [Watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) | `website/*`, `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` |
+
+Do not pass `--config wrangler.jsonc` to `wrangler deploy`; Wrangler uses the Vite plugin's generated config. Keep `NODE_VERSION` in sync with `package.json` when updating Node, and leave preview builds off unless you also enable `preview_urls` in `website/wrangler.jsonc`.
 
 ### Tests and tooling
 

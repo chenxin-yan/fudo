@@ -2,9 +2,9 @@ node_modules
 
 .DS_Store
 .cache
-.vercel
-.output
-.nitro
+.wrangler
+.dev.vars
+.dev.vars.*
 /build/
 /api/
 /server/build
