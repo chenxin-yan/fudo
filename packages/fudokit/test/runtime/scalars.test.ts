@@ -63,6 +63,22 @@ conformance('scalar semantics', check => {
     });
   });
 
+  it('checks both signed endpoints without treating the integer range as a search space', async () => {
+    const Bounds = Spec.define('Bounds', Schema.Void, function* () {
+      const n = yield* Spec.state(
+        'n',
+        Schema.Int.check(Schema.isBetween({ minimum: -2_147_483_648, maximum: 2_147_483_647 })),
+      );
+      yield* Spec.init(Expr.inSet(n, [-2_147_483_648, 2_147_483_647]));
+      yield* Spec.action('Stay', { updates: [Spec.set(n, n)] });
+    });
+    expect(await Effect.runPromise(check(Bounds()))).toMatchObject({
+      _tag: 'Passed',
+      initialStates: 2,
+      distinctStates: 2,
+    });
+  });
+
   it('enumerates all account splits and rejects a completed empty search', async () => {
     const Accounts = Spec.define('Accounts', Schema.Int, function* (max) {
       const a = yield* Spec.state('a', Schema.Natural);
