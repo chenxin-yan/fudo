@@ -68,7 +68,9 @@ function launch(cwd: string, java: string, options: CheckOptions) {
         clearTimeout(timer);
         closed.resolve();
         if (error && typeof error.code !== 'number' && !timedOut) {
-          resume(Effect.fail(new CheckerError({ message: 'Cannot run Java 21: ' + error.message })));
+          // execFile's message may include the full stderr, including Java option values.
+          const reason = error.signal ?? error.code ?? 'process error';
+          resume(Effect.fail(new CheckerError({ message: 'Cannot run Java 21: ' + reason })));
           return;
         }
         resume(Effect.succeed({ status: child.exitCode, stdout, stderr, timedOut }));
