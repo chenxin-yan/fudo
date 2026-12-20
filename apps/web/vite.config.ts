@@ -5,7 +5,16 @@ import react from '@vitejs/plugin-react';
 import { fumadocsMdx } from 'fumadocs-mdx/vite';
 import { defineConfig } from 'vite-plus';
 
+import { typecheck } from '../../vite.shared';
+
 export default defineConfig({
+  run: {
+    tasks: {
+      ...typecheck,
+      'dev:task': { command: 'vp dev', cache: false },
+      'build:task': { command: 'vp build', cache: false },
+    },
+  },
   server: {
     port: 3000,
   },

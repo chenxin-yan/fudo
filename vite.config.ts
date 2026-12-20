@@ -1,22 +1,10 @@
 import cloudflare from '@cloudflare/oxlint-config/vite-plus';
 import { defineConfig } from 'vite-plus';
 
-// TanStack Start owns this generated file. Check it by regenerating it in CI.
-const routeTree = 'website/src/routeTree.gen.ts';
+import { taskInputs, typecheck } from './vite.shared.ts';
 
-// What every cached task fingerprints besides the files it reads: the toolchain mise installs outside
-// the repository, and the dependency versions.
-const inputs = [
-  { auto: true },
-  { pattern: 'package.json', base: 'workspace' },
-  { pattern: 'mise.toml', base: 'workspace' },
-  { pattern: 'mise.lock', base: 'workspace' },
-  { pattern: 'pnpm-lock.yaml', base: 'workspace' },
-  { pattern: 'pnpm-workspace.yaml', base: 'workspace' },
-  '!dist/**',
-] as const;
-// Non-emitting checks are fingerprinted, with nothing to restore.
-const check = (command: string) => ({ command, cache: { input: [...inputs], output: [] } });
+// TanStack Start owns this generated file. Check it by regenerating it in CI.
+const routeTree = 'apps/web/src/routeTree.gen.ts';
 
 export default defineConfig({
   fmt: {
@@ -37,10 +25,10 @@ export default defineConfig({
     plugins: ['import', 'typescript', 'unicorn', 'oxc'],
     overrides: [
       // The generated tree imports the router's type to register it with TanStack Start.
-      { files: ['website/src/router.tsx'], rules: { 'import/no-cycle': ['error', { ignoreTypes: true }] } },
+      { files: ['apps/web/src/router.tsx'], rules: { 'import/no-cycle': ['error', { ignoreTypes: true }] } },
       // TanStack Router signals a missing page with a typed object, not an Error subclass.
       {
-        files: ['website/src/routes/docs/$.tsx'],
+        files: ['apps/web/src/routes/docs/$.tsx'],
         rules: {
           'typescript/only-throw-error': [
             'error',
@@ -63,13 +51,11 @@ export default defineConfig({
       'vitest/valid-expect': ['error', { maxArgs: 2 }],
     },
   },
-  test: { testTimeout: 20_000 },
-  pack: { entry: ['src/index.ts'], dts: true, format: ['esm'], sourcemap: true },
+  test: { projects: ['packages/*'] },
   run: {
     tasks: {
-      'check:task': check('vp check'),
-      'check:types:task': check('tsc --noEmit -p tsconfig.json'),
-      'test:task': { command: 'vp test run', cache: false },
+      ...typecheck,
+      'check:task': { command: 'vp check', cache: { input: [...taskInputs], output: [] } },
     },
   },
 });

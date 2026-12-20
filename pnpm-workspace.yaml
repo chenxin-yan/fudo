@@ -1,7 +1,7 @@
-# Changesets discovers the published root package through the explicit "." pattern.
 packages:
-  - '.'
-  - website
+  - apps/*
+  - packages/*
+disallowWorkspaceCycles: true
 strictPeerDependencies: true
 # Use the platform binaries from the lockfile, not fallback downloads in postinstall.
 allowBuilds:
