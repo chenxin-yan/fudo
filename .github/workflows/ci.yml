@@ -16,6 +16,8 @@ jobs:
   check:
     name: Static checks
     runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: "false"
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,6 +27,8 @@ jobs:
       - run: pnpm check
       - run: pnpm build
       - run: pnpm --filter fudo-website build
+      - name: Validate the Worker without deploying
+        run: pnpm --filter fudo-website check:deploy
       - name: Check the generated route tree is current
         run: git diff --exit-code -- website/src/routeTree.gen.ts
 

@@ -24,10 +24,32 @@ The private `website/` workspace uses [TanStack Start](https://tanstack.com/star
 ```sh
 pnpm --filter fudo-website dev    # http://localhost:3000
 pnpm --filter fudo-website build
-pnpm --filter fudo-website start  # serve the production build
+pnpm --filter fudo-website preview  # run the built Worker locally
+pnpm --filter fudo-website check:deploy  # validate the build without publishing
 ```
 
 Edit pages in `website/content/docs/`. When you add or rename routes in `website/src/routes/`, run the dev server or build and commit the regenerated `website/src/routeTree.gen.ts`.
+
+#### Cloudflare Workers Builds
+
+The site runs on [Cloudflare Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/). The Vite plugin builds the Worker and client assets together. Use the plugin's 1.x line with `wrangler.jsonc`; [2.x uses a different configuration format](https://github.com/cloudflare/workers-sdk/blob/main/packages/vite-plugin-cloudflare/CHANGELOG.md#200).
+
+When ready to publish, connect the repository to [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) with these settings. Connecting a production branch can publish the site.
+
+| Setting           | Value                                               |
+| ----------------- | --------------------------------------------------- |
+| Worker            | `fudo-website`                                      |
+| Production branch | `main`                                              |
+| Root directory    | `website`                                           |
+| Build variables   | `NODE_VERSION=26.14.0`, `SKIP_DEPENDENCY_INSTALL=1` |
+| Build command     | `pnpm install --frozen-lockfile && pnpm build`      |
+| Deploy command    | `pnpm exec wrangler deploy`                         |
+
+To avoid deploying on library-only updates, include `website/*`, `package.json`, `pnpm-workspace.yaml` and `pnpm-lock.yaml` in [build watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/).
+
+Keep the dashboard's `NODE_VERSION` in sync with the root `package.json` when updating the toolchain. Run the build and deploy commands in the same checkout. Wrangler follows the Vite plugin's generated configuration; do not pass `--config wrangler.jsonc` to the deploy command.
+
+Leave preview builds off until you want branch previews. The first deployment can make the site public on `workers.dev` even if the repository is private. Attach `fudokit.com` separately and set `workers_dev: false` in the Wrangler config if you only want the custom domain.
 
 ### Tests and tooling
 
