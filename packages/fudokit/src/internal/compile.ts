@@ -131,6 +131,11 @@ export function compile(model: Model, target?: Invariant): Artifacts {
       return value;
     }
     for (const expr of ordered) {
+      // P /\ P and P \/ P are just P. Keep one evaluation, including any arithmetic failure.
+      if ((expr._tag === 'And' || expr._tag === 'Or') && expr.left === expr.right) {
+        rendered.set(expr, reference(expr.left));
+        continue;
+      }
       const value = format(expr, reference);
       if (shared.has(expr) && expr._tag !== 'State') {
         const name = 'subexpr' + definitions.length;
