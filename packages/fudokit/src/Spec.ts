@@ -76,27 +76,43 @@ export const state = Effect.fnUntraced(function* <A extends Scalar>(
   return Object.freeze({ ...Pipeable.Prototype, [node]: ref });
 });
 
-function foreignReference(builder: Builder, expr: Term, path: string): InvalidModel | undefined {
-  if (!Predicate.isObjectKeyword(expr)) {
-    return;
-  }
-  if (expr._tag === 'State') {
-    if (builder.states.get(expr.name) !== expr) {
-      return new InvalidModel({ path, message: `State "${expr.name}" belongs to a different build` });
+function foreignReference(builder: Builder, root: Term, rootPath: string): InvalidModel | undefined {
+  const pending = [{ expr: root, path: rootPath }];
+  const seen = new Set<Expression>();
+  // Push right before left so a shared invalid reference reports its first use.
+  while (pending.length) {
+    const item = pending.pop();
+    if (!item) {
+      break;
     }
-    return;
+    const { expr, path } = item;
+    if (!Predicate.isObjectKeyword(expr)) {
+      continue;
+    }
+    if (seen.has(expr)) {
+      continue;
+    }
+    seen.add(expr);
+    switch (expr._tag) {
+      case 'State':
+        if (builder.states.get(expr.name) !== expr) {
+          return new InvalidModel({ path, message: `State "${expr.name}" belongs to a different build` });
+        }
+        break;
+      case 'Not':
+        pending.push({ expr: expr.operand, path: path + '.operand' });
+        break;
+      case 'InSet':
+        pending.push(
+          { expr: expr.set.to, path: path + '.to' },
+          { expr: expr.set.from, path: path + '.from' },
+          { expr: expr.operand, path: path + '.operand' },
+        );
+        break;
+      default:
+        pending.push({ expr: expr.right, path: path + '.right' }, { expr: expr.left, path: path + '.left' });
+    }
   }
-  if (expr._tag === 'Not') {
-    return foreignReference(builder, expr.operand, `${path}.operand`);
-  }
-  if (expr._tag === 'InSet') {
-    return (
-      foreignReference(builder, expr.operand, `${path}.operand`) ??
-      foreignReference(builder, expr.set.from, `${path}.from`) ??
-      foreignReference(builder, expr.set.to, `${path}.to`)
-    );
-  }
-  return foreignReference(builder, expr.left, `${path}.left`) ?? foreignReference(builder, expr.right, `${path}.right`);
 }
 
 export const init = Effect.fnUntraced(function* (predicate: Expr<boolean>) {

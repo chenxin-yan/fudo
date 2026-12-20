@@ -3,6 +3,7 @@ import type { Schema } from 'effect';
 
 export const node = Symbol('fudokit/Expr');
 declare const result: unique symbol;
+declare const accepts: unique symbol;
 
 export type Scalar = boolean | number | string;
 export type Operand<A extends Scalar> = A | Expr<A>;
@@ -13,7 +14,8 @@ export interface Expr<A extends Scalar> extends Pipeable.Pipeable {
 }
 
 // A write target cannot be widened by a fragment that accepts a broader type.
-export interface State<in out A extends Scalar> extends Expr<A> {
+export interface State<A extends Scalar> extends Expr<A> {
+  readonly [accepts]?: (value: A) => void;
   readonly [node]: StateNode;
 }
 
@@ -24,6 +26,10 @@ export interface StateNode {
 }
 
 export interface Range {
+  readonly [node]: RangeNode;
+}
+
+interface RangeNode {
   readonly _tag: 'Range';
   readonly from: Term;
   readonly to: Term;
@@ -35,7 +41,7 @@ export type Term = Scalar | Expression;
 export type Expression =
   | StateNode
   | { readonly _tag: 'Not'; readonly operand: Term }
-  | { readonly _tag: 'InSet'; readonly operand: Term; readonly set: Range }
+  | { readonly _tag: 'InSet'; readonly operand: Term; readonly set: RangeNode }
   | { readonly _tag: BinaryOp; readonly left: Term; readonly right: Term };
 
 export function term(value: Operand<Scalar>): Term {

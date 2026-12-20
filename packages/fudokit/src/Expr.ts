@@ -1,6 +1,6 @@
 import { Function } from 'effect';
 
-import { expression, term } from './internal/model.ts';
+import { expression, node, term } from './internal/model.ts';
 import type { BinaryOp, Expr, Operand, Range, Scalar } from './internal/model.ts';
 
 export type { Expr, Operand, Range };
@@ -45,7 +45,7 @@ export function not(value: Operand<boolean>): Expr<boolean> {
 }
 
 export function range(from: Operand<number>, to: Operand<number>): Range {
-  return Object.freeze({ _tag: 'Range', from: term(from), to: term(to) });
+  return Object.freeze({ [node]: Object.freeze({ _tag: 'Range', from: term(from), to: term(to) } as const) });
 }
 
 export const inSet: {
@@ -55,6 +55,6 @@ export const inSet: {
   expression<boolean>({
     _tag: 'InSet',
     operand: term(value),
-    set,
+    set: set[node],
   }),
 );
