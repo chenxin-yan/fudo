@@ -7,31 +7,32 @@ import { run } from '../../src/internal/runner.ts';
 vi.mock('../../src/internal/runner.ts', { spy: true });
 
 describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling assumptions', () => {
-  it('separates the first reply from a response to every retry', async () => {
-    const Retry = Spec.define('Retry', Schema.Boolean, function* (fairReturns) {
-      const phase = yield* Spec.state('phase', Schema.Literals(['ready', 'replied', 'down']));
-      const receipt = yield* Spec.state('receipt', Schema.Boolean);
-      const ready = Expr.eq(phase, 'ready');
-      const replied = Expr.eq(phase, 'replied');
-      yield* Spec.init(ready);
-      yield* Spec.init(Expr.eq(receipt, false));
-      yield* Spec.action('Commit', {
-        fairness: 'weak',
-        when: Expr.and(ready, Expr.not(receipt)),
-        updates: [Spec.set(receipt, true), Spec.set(phase, 'replied')],
-      });
-      yield* Spec.action('Crash', { when: replied, updates: [Spec.set(phase, 'down')] });
-      yield* Spec.action('Retry', { when: Expr.eq(phase, 'down'), updates: [Spec.set(phase, 'ready')] });
-      yield* Spec.action('ReturnReceipt', {
-        ...(fairReturns && { fairness: 'weak' }),
-        when: Expr.and(ready, receipt),
-        updates: [Spec.set(phase, 'replied')],
-      });
-      yield* Spec.invariant('ReplyHasReceipt', Expr.implies(replied, receipt));
-      yield* Spec.reachable('CanRetry', Expr.and(ready, receipt));
-      yield* Spec.eventually('FirstReply', replied);
-      yield* Spec.leadsTo('EveryReply', { when: ready, eventually: replied });
+  const Retry = Spec.define('Retry', Schema.Boolean, function* (fairReturns) {
+    const phase = yield* Spec.state('phase', Schema.Literals(['ready', 'replied', 'down']));
+    const receipt = yield* Spec.state('receipt', Schema.Boolean);
+    const ready = Expr.eq(phase, 'ready');
+    const replied = Expr.eq(phase, 'replied');
+    yield* Spec.init(ready);
+    yield* Spec.init(Expr.eq(receipt, false));
+    yield* Spec.action('Commit', {
+      fairness: 'weak',
+      when: Expr.and(ready, Expr.not(receipt)),
+      updates: [Spec.set(receipt, true), Spec.set(phase, 'replied')],
     });
+    yield* Spec.action('Crash', { when: replied, updates: [Spec.set(phase, 'down')] });
+    yield* Spec.action('Retry', { when: Expr.eq(phase, 'down'), updates: [Spec.set(phase, 'ready')] });
+    yield* Spec.action('ReturnReceipt', {
+      ...(fairReturns && { fairness: 'weak' }),
+      when: Expr.and(ready, receipt),
+      updates: [Spec.set(phase, 'replied')],
+    });
+    yield* Spec.invariant('ReplyHasReceipt', Expr.implies(replied, receipt));
+    yield* Spec.reachable('CanRetry', Expr.and(ready, receipt));
+    yield* Spec.eventually('FirstReply', replied);
+    yield* Spec.leadsTo('EveryReply', { when: ready, eventually: replied });
+  });
+
+  it('separates the first reply from a response to every retry', async () => {
     const unfair = await Effect.runPromise(Spec.check(Retry(false)));
     expect(unfair).toMatchObject({
       _tag: 'Violation',
@@ -58,6 +59,9 @@ describe.skipIf(!process.env.TLA2TOOLS_JAR)('progress under explicit scheduling 
         ],
       },
     ]);
+  });
+
+  it('replies to every retry when returning the receipt is weakly fair', async () => {
     const fair = await Effect.runPromise(Spec.check(Retry(true)));
     expect(fair._tag).toBe('Passed');
     expect(fair.progress.map(r => r._tag)).toEqual(['Passed', 'Passed']);
