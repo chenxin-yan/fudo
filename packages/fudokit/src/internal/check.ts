@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Array as Arr, Effect } from 'effect';
 
 import { checkQuery, CheckerError } from '../Checker.ts';
 import type { Checker, CheckOptions, Finding, Observation, Step } from '../Checker.ts';
@@ -17,7 +17,11 @@ type Summary =
   | Finding
   | (Observation &
       (
-        | { readonly _tag: 'Unreachable'; readonly reason: 'unreachable'; readonly targets: ReadonlyArray<string> }
+        | {
+            readonly _tag: 'Unreachable';
+            readonly reason: 'unreachable';
+            readonly targets: Arr.NonEmptyReadonlyArray<string>;
+          }
         | { readonly _tag: 'Inconclusive'; readonly reason: 'incomplete-obligation'; readonly name: string }
       ));
 
@@ -55,14 +59,13 @@ export const checkModel = Effect.fnUntraced(function* (
   const runs = { safety, reachability };
   if (safety._tag === 'Passed') {
     const misses = reachability.filter(r => r._tag === 'Unreachable');
-    const first = misses[0];
-    if (first) {
+    if (Arr.isArrayNonEmpty(misses)) {
       return {
-        ...observation(first),
+        ...observation(misses[0]),
         ...runs,
         _tag: 'Unreachable',
         reason: 'unreachable',
-        targets: misses.map(r => r.name),
+        targets: Arr.map(misses, r => r.name),
       };
     }
     const incomplete = reachability.find(r => r._tag === 'Inconclusive');

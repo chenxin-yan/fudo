@@ -23,7 +23,7 @@ const Counter = Spec.define('Counter', Schema.Boolean, function* (unsafe) {
 conformance('reachability', (check, layer) => {
   it('reports independent witnesses and proves absence only after completion', async () => {
     const report = await Effect.runPromise(check(Counter(false)));
-    expect(report._tag).toBe('Unreachable');
+    expect(report).toMatchObject({ _tag: 'Unreachable', targets: ['visit 3'] });
     expect(report.reachability).toMatchObject([
       { name: 'visit 0', _tag: 'Reached', witness: [{ state: { n: 0 } }] },
       { name: 'visit 1', _tag: 'Reached', witness: [{ state: { n: 0 } }, { action: 'Inc', state: { n: 1 } }] },
