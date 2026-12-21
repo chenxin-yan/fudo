@@ -35,6 +35,29 @@ it('retains possible private fields and actions without requiring a conditional 
   await Spec.build(Job(false));
 });
 
+it('includes both root and private values when indexing a mixed snapshot', async () => {
+  const Mounted = Spec.define('Mounted', {
+    input: Schema.literals('store', 'cache'),
+    state: { ready: Schema.boolean() },
+    parts: name => ({ [name]: Store }),
+    rules: ({ ready }) => [Spec.init(Expr.eq(ready, true))],
+  });
+  const Field = Spec.define('Field', {
+    state: { [String('ready')]: Schema.boolean() },
+    parts: () => ({ store: Store }),
+    rules: ({ ready }) => (ready ? [Spec.init(Expr.eq(ready, true))] : []),
+  });
+  type Mixed = boolean | { readonly saved: boolean } | undefined;
+  type A = Spec.StateOf<typeof Mounted>;
+  type B = Spec.StateOf<typeof Field>;
+  expectTypeOf<A[string]>().toEqualTypeOf<Mixed>();
+  expectTypeOf<B[string]>().toEqualTypeOf<Mixed>();
+  expectTypeOf<A['ready']>().toEqualTypeOf<boolean>();
+  expectTypeOf<B['store']>().toEqualTypeOf<{ readonly saved: boolean }>();
+  await Spec.build(Mounted('store'));
+  await Spec.build(Field());
+});
+
 it('requires narrowing for branch-selected and numeric mounts', async () => {
   const Model = Spec.define('Model', {
     input: Schema.boolean(),

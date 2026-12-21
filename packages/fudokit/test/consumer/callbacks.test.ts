@@ -56,6 +56,29 @@ function optionalAction<G extends Spec.Read<boolean>>(when: G | undefined, updat
   return Spec.action('Optional', when ? { when, updates } : { updates });
 }
 
+it.each([true, false])('narrows a conditional expose result (enabled: %s)', async enabled => {
+  const gate = Spec.fragment({
+    ...base,
+    expose: ({ ready }) => (enabled ? { ready: Spec.read(ready) } : {}),
+  });
+  const Model = Spec.define('ConditionalView', {
+    state: {},
+    parts: () => ({ gate }),
+    rules: (_, __, { gate: view }) => {
+      expectTypeOf(view.ready).toEqualTypeOf<Spec.Read<boolean> | undefined>();
+      expect(Object.hasOwn(view, 'ready')).toBe(enabled);
+      return view.ready ? [Spec.invariant('Closed', Expr.not(view.ready))] : [];
+    },
+  });
+  await Spec.build(Model());
+});
+
+it('rejects an explicitly undefined view rather than treating it as omitted', async () => {
+  const gate = Spec.fragment({ ...base, expose: () => ({ ready: undefined }) });
+  const Model = Spec.define('InvalidView', { state: {}, parts: () => ({ gate }), rules: () => [] });
+  await expect(Spec.build(Model())).rejects.toMatchObject({ _tag: 'InvalidModel', path: 'gate.ready' });
+});
+
 function forward(options: Spec.ActionOptions) {
   return Spec.action('Forwarded', options);
 }
