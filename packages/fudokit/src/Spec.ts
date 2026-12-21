@@ -11,7 +11,7 @@ export { InputError } from './Schema.ts';
 export { build, define, each, fragment } from './model/builder.ts';
 export type { ActionOf, Built, Definition, Instance, Part, StateOf } from './model/builder.ts';
 export { InvalidModel } from './model/domain.ts';
-export type { State, Update } from './model/nodes.ts';
+export type { Fairness, State, Update } from './model/nodes.ts';
 export {
   action,
   eventually,
@@ -24,7 +24,7 @@ export {
   stabilizes,
   terminal,
 } from './model/rules.ts';
-export type { ActionOptions, ActionRule, Read, Rule } from './model/rules.ts';
+export type { ActionGuard, ActionOptions, ActionRule, Read, Rule } from './model/rules.ts';
 
 export { CheckerError, VerificationError };
 export type { RunOptions };
