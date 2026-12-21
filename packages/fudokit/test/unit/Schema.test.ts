@@ -81,7 +81,9 @@ it('requires exact own fields and treats prototype names as data', async () => {
   expect(() => struct({ __proto__: boolean() })).toThrow(/plain schema record/u);
   const input = struct({ ['__proto__']: boolean() });
   const data = { ['__proto__']: false };
-  await expect(decode(input, data)).resolves.toStrictEqual({ value: data });
+  const { value } = await decode(input, data);
+  expect(Object.getPrototypeOf(value)).toBeNull();
+  expect({ ...value }).toStrictEqual(data);
   await expect(decode(input, {})).rejects.toThrow('input.__proto__: Missing field');
   await expect(decode(input, { ...data, extra: 0 })).rejects.toThrow('input.extra: Unexpected field');
   await expect(decode(input, [])).rejects.toThrow('Expected an object');

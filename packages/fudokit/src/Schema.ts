@@ -154,9 +154,12 @@ export async function decode<O>(schema: Validator<unknown, O>, value: unknown): 
   return result;
 }
 
+// A computed key is not guaranteed to exist, even without noUncheckedIndexedAccess.
+export type MissingKey<K extends PropertyKey> = Record<never, never> extends Record<K, 1> ? undefined : never;
+
 export function struct<const F extends Record<PropertyKey, Validator>>(
   fields: F,
-): Validator<{ [K in keyof F]: In<F[K]> }, { [K in keyof F]: Out<F[K]> }>;
+): Validator<{ [K in keyof F]: In<F[K]> }, { [K in keyof F]: Out<F[K]> | MissingKey<K> }>;
 export function struct(fields: Record<PropertyKey, Validator>): Validator {
   const prototype: unknown = Object.getPrototypeOf(fields);
   if (prototype !== Object.prototype && prototype !== null) {
@@ -178,6 +181,7 @@ export function struct(fields: Record<PropertyKey, Validator>): Validator {
           return { issues: [{ message: 'Expected an object' }] };
         }
         const out = {};
+        Object.setPrototypeOf(out, null);
         for (const [key, schema] of entries) {
           const field = Object.getOwnPropertyDescriptor(value, key);
           if (!field) {
