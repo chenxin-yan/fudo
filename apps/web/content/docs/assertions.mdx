@@ -73,3 +73,5 @@ The test now passes only for the intended failure. A missing JAR, timeout or dif
 ## Test the right thing
 
 This test runs a checker against a model. It never calls your checkout endpoint. Use [the handler test cases](/docs/checkout#test-your-own-api) to check the actual write.
+
+To assert a real implementation against the same model, use `Cases.assert` from `fudokit/testing` ([Test an implementation](/docs/testing)). A multi-query suite starts the checker several times in sequence, so raise the per-test timeout (for example `{ timeout: 30_000 }`) and pass the test's `signal`.

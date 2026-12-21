@@ -9,7 +9,7 @@ const tools = [
     wire: 'M0 120H38Q63 120 63 95V45Q63 20 88 20H130',
     choices: [
       ['Official TLC', 'Runs on Java'],
-      ['TLA-ts', 'Runs without Java'],
+      ['TLA-ts', 'No Java · planned'],
     ],
   },
   {
@@ -18,7 +18,7 @@ const tools = [
     wire: 'M0 120H38Q63 120 63 145V195Q63 220 88 220H130',
     choices: [
       ['TypeScript', 'Async functions'],
-      ['Effect', 'Effect programs'],
+      ['Rust', 'Cargo tests'],
     ],
   },
 ];

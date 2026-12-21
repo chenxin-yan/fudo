@@ -19,6 +19,8 @@ If the checker finds a double discount, you get a _counterexample_: the steps th
 
 The checker doesn't read your application. If the model saves two changes together, a passing check won't tell you whether the database does.
 
-[Try a crash between writes](/docs/retries) to test that assumption in a real handler. That test tells you about the execution you observed.
+Once the model passes, FudoKit can derive bounded test cases from a projected boundary, drive a TypeScript or Rust implementation and validate each observed history against the same model. A passing suite covers only the executions it ran, not every possible interleaving or liveness property.
+
+Start with [Test an implementation](/docs/testing), [try a crash between writes](/docs/retries), or connect a Rust service with the [Rust adapter](/docs/rust).
 
 Already have a result? [Read a report](/docs/reports) or [look up a result or error](/docs/results).

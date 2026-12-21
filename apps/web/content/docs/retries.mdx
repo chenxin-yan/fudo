@@ -27,7 +27,7 @@ If the debit and the receipt live in the same database, commit both in one trans
 
 ## Exercise the handler
 
-Use a disposable database and a fresh request ID for each case. Keep the same ID across retries within a case. With your test harness, interrupt the first attempt at the specified point, reopen the database and record the durable state **before** retrying.
+Use a disposable database and a fresh request ID for each case. Keep the same ID across retries within a case. Interrupt the first attempt at the specified point, reopen the database, and record the durable state **before** retrying.
 
 | Interruption                | After restart           | After retry                    |
 | --------------------------- | ----------------------- | ------------------------------ |
@@ -36,4 +36,16 @@ Use a disposable database and a fresh request ID for each case. Keep the same ID
 
 Fail the test if a debit survives without its receipt, even if the retry repairs it. Checking only the final state misses that failure.
 
-These are tests of particular executions. To decide which requests a test can send and which values it can inspect, see [Commands and observations](/docs/commands).
+## Automate this check with `fudokit/testing`
+
+FudoKit turns this retry table into an executable suite driven by one model:
+
+1. **Model and project the boundary**: the `Payment` specification tracks `commits`, `receipt`, and `reply` with `AtMostOnce` (`commits <= 1`). Its conformance projection (`Client`) exposes `Pay` with outcomes `Respond`, `LostReply`, and `Interrupted`, while marking internal commits (`Commit_r1`, `Commit_r2`, `Reuse`) as `hidden`.
+2. **Declare fault controls**: the driver exposes `afterMutation` (interrupt right after the ledger debit) and `dropReply` (commit, then suppress the reply) on attempt `1`, and reads `commits` and `receipt` separately after reopening the database.
+3. **Localize the split write and replay against the fix**: `Cases.check` runs the bounded cases against the split-write handler (`pay`) and reports a `Mismatch` at observation `1` (`commits: 1`, `receipt: 'none'`) — catching the durable debit before the retry creates a second debit (`[1, 2]`). Saving `Cases.canonical(failure.scenario)` and passing `cases: [saved]` to `Cases.assert` replays that exact `scenario/1` against the transactional handler (`transactional`), which records `[0, 1]` and passes with `generation: 0`.
+
+These are tests of particular executions against the checked model.
+
+- [Run the full SQLite payment walkthrough](/docs/testing)
+- [Define commands, outcomes, and observations](/docs/commands)
+- [Run the same payment spec against a Rust service](/docs/rust)

@@ -1,9 +1,20 @@
 ---
 title: TypeScript API
-description: Look up the builders, rule declarations and operations for a model.
+description: Look up the entry points, model builders, projections and testing operations.
 ---
 
-Import `Spec`, `Schema` and `Expr` from `fudokit`. Named imports are also available from `fudokit/spec`, `fudokit/schema` and `fudokit/expr`. Import the Node.js provider separately from `fudokit/checker/tlc`.
+Authoring entry points are runtime-agnostic. Checking with TLC and running implementation suites require Node.js.
+
+| Entry point              | Runtime | Contents                                                                                 |
+| ------------------------ | ------- | ---------------------------------------------------------------------------------------- |
+| `fudokit`                | Any JS  | `Spec`, `Schema`, `Expr` and checker result types                                        |
+| `fudokit/spec`           | Any JS  | Named `Spec` exports                                                                     |
+| `fudokit/schema`         | Any JS  | Named `Schema` exports                                                                   |
+| `fudokit/expr`           | Any JS  | Named `Expr` exports                                                                     |
+| `fudokit/checker`        | Any JS  | Custom provider contract (`Checker`, `CheckerError`, `CheckOptions`, `QueryResult`)      |
+| `fudokit/checker/tlc`    | Node.js | Official TLC provider (`Tlc.make`)                                                       |
+| `fudokit/testing`        | Node.js | Conformance suites, history validation, external suites and portable v1 artifact helpers |
+| `fudokit/testing/bridge` | Node.js | NDJSON stdin/stdout bridge (`run`) for out-of-process adapters                           |
 
 ## Model lifecycle
 
@@ -69,6 +80,42 @@ An action needs at least one update. The only option keys are `updates`, `when` 
 
 `Spec.project(Definition, { commands, observations })` selects [a caller's interface](/docs/commands). Select a command by name (`'Redeem'`) or require a payload with `{ name: 'Redeem', payload: schema }`. Requests are objects in both cases. Await `projection.bind(instance)` to get `decodeCommand` and `decodeObservation`. Both decoders return Promises.
 
+To use a projection with `fudokit/testing`, supply the conformance fields as well:
+
+- `outcomes`: map each projected command to its root completion action names, or `'atomic'` when the command completes in one step.
+- `hidden`: internal actions permitted without a driver command.
+- `excluded`: actions forbidden on this boundary.
+- `observeAt`: `'outcome'` to read immediately after completion, or `'after'` to permit `hidden` actions before the observation.
+
+Every action in the concrete model instance must belong to exactly one role. Conformance `Spec.project` returns `Spec.Conformance`, whose `bind(instance)` resolves to `Spec.Boundary`.
+
 - For a definition `D`: `Spec.StateOf<typeof D>`, `Spec.ActionOf<typeof D>`, `Spec.Report<typeof D>` and `Spec.Trace<typeof D>`.
-- For a projection `P`, `Spec.Command<typeof P>` is the union of decoded commands. For precise `Spec.Observation<typeof P>` fields, use an inline literal list or a fixed tuple. Variable observation lists yield `unknown`.
+- For a projection `P`: `Spec.Command<typeof P>` is the union of decoded commands. For precise `Spec.Observation<typeof P>` fields, use an inline literal list or a fixed tuple. Variable observation lists yield `unknown`.
+- For a conformance projection `P`: `Spec.Conformance`, `Spec.Boundary`, `Spec.Encoded<typeof P>` (wire request before payload decoding) and `Spec.Outcomes<typeof P>`.
 - For a validator `V`: `Schema.Input<typeof V>` and `Schema.Output<typeof V>`.
+
+## Implementation testing
+
+Import `* as Cases from 'fudokit/testing'` to generate cases, drive TypeScript implementations, validate histories and work with portable v1 artifacts. See [Test an implementation](/docs/testing), [Portable artifacts](/docs/artifacts) and [Implementation suite verdicts](/docs/results#implementation-suite-verdicts).
+
+| Call or class                             | Meaning                                                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `await Cases.check(instance, options)`    | Check the model, generate or replay cases through a `Driver`, validate histories and return a `Report`  |
+| `await Cases.assert(instance, options)`   | Call `check` and throw `Cases.CaseError` if `report._tag !== 'Passed'`                                  |
+| `await Cases.generate(instance, options)` | Check the model and derive bounded `scenario/1` cases from static capabilities without running a driver |
+| `await Cases.validate(instance, options)` | Check the model and validate an external `scenario` and `history` (`history/1`) without replaying       |
+| `Cases.external(instance, options)`       | Return an `ExternalSuite` callback for running generated or replayed cases over a custom transport      |
+| `Cases.CaseError`                         | Error thrown by `assert`, exposing `report` and `cause`                                                 |
+| `Cases.canonical(value)`                  | Serialize portable JSON (safe integers only) in RFC 8785 canonical order                                |
+| `Cases.parse(data)`                       | Parse strict UTF-8 JSON (`string` or `Uint8Array`) without BOM, duplicate keys or trailing data         |
+| `Cases.scenarioId(scenario)`              | Compute the SHA-256 digest of a canonical `scenario/1` document                                         |
+| `Cases.modelEvidence(built, source)`      | Build an opt-in `model-evidence/1` document with private model trace data                               |
+| `Cases.readModelEvidence(data, built)`    | Validate the shape and identity of a `model-evidence/1` document                                        |
+
+Key exported types from `fudokit/testing` include `Driver`, `CapabilitiesOf`, `Context`, `Bounds`, `Scenario`, `History`, `ModelEvidence`, `Generation`, `Validation`, `Result`, `Report`, `Exchange` and `ExternalSuite`.
+
+For out-of-process adapters such as Rust ([Rust adapter](/docs/rust)), `fudokit/testing/bridge` exports:
+
+| Call              | Meaning                                                                                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `await run(path)` | Read `run/1` from stdin, load the default `ExternalSuite` from `path`, exchange `scenario/1` and `history/1` NDJSON lines and write `report/1` to stdout |

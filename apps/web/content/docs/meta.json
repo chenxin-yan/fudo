@@ -16,9 +16,12 @@
     "reports",
     "assertions",
     "---Test an implementation---",
+    "testing",
     "retries",
+    "rust",
     "---Reference---",
     "api",
-    "results"
+    "results",
+    "artifacts"
   ]
 }

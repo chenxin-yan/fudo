@@ -9,7 +9,7 @@ We'll let the checker find that ordering. Then we'll change the write, not the r
 
 ## Prepare the checker
 
-[Set up FudoKit and TLC](/docs/tlc) first. Use the exact tool versions listed there. Save both files below beside `tla2tools.jar` and run the commands from that directory.
+[Set up FudoKit and TLC](/docs/tlc) first. Save both files below beside `tla2tools.jar` and run the commands from that directory.
 
 ## Specify the rule
 
@@ -135,5 +135,7 @@ Use your existing test runner. Start each case with a fresh $50 order and an unu
 3. Pause two requests after both reads. Let A write, then let B write. Starting both requests together does not guarantee this order.
 
 In each case, assert **one discount and a $40 total**. In the third case, the first update changes one row and the second changes none. Check that the handler treats zero updated rows as no new discount. The flag alone can't distinguish one discount from two.
+
+To drive an implementation from a checked model instead of writing scenarios by hand, declare a conformance boundary with `Spec.project` ([Commands and observations](/docs/commands)) and run `Cases.assert` from `fudokit/testing` ([Test an implementation](/docs/testing), or [Rust adapter](/docs/rust) for Rust services). `fudokit/testing` executes one request at a time per case, so exercising the third case above still requires synchronizing the two concurrent requests inside your test or driver.
 
 [Keep the model check in your tests](/docs/assertions) or [compare the two writes on the homepage](/#tests).

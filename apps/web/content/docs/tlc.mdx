@@ -1,26 +1,22 @@
 ---
 title: Set up TLC
-description: Install the TypeScript build and supply the official model checker.
+description: Install fudokit and supply the official model checker.
 ---
 
-Use **Node.js 26.14.0** and **pnpm 12.9.0** to build FudoKit. The repository checks the exact Node version during installation. Use **Java 21** to run TLC.
+Use **Node.js 22.18 or later** (or **Node.js 24+** to run `.mts` files directly with type stripping) and **Java 21** to run TLC.
 
 ## Install FudoKit
 
-Build the package from [revision `69bea92` on main](https://github.com/chenxin-yan/fudo/tree/69bea926f6582d39c9ba6261c0949196f650fbbf). Install the local tarball below. The registry's `fudokit@0.0.0` has the same version number but doesn't contain the library.
-
-From the root of a fresh checkout of that revision, run:
+Create a directory for the examples and install `fudokit`:
 
 ```sh
-pnpm install --frozen-lockfile
-mkdir ../coupon-check
-pnpm --filter fudokit pack --pack-destination "$PWD/../coupon-check"
-cd ../coupon-check
+mkdir coupon-check
+cd coupon-check
 npm init -y
-npm install -D ./fudokit-0.0.0.tgz
+npm install -D fudokit
 ```
 
-Keep the example files in `coupon-check`. If your version manager switches tools when you leave the repository, check `node --version` there too. The examples run directly in Node without a test framework.
+Keep the example files in `coupon-check`. The examples run directly in Node without a test framework.
 
 ## Get the checker
 
@@ -31,11 +27,11 @@ curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.j
 java -version
 ```
 
-The provider verifies the JAR against the pinned SHA-256 digest before running it in an isolated directory. Use the original release file, not a rebuilt or renamed copy of another version.
+The provider verifies the JAR against the pinned SHA-256 digest (`b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7`) before running it in an isolated directory. Use the original release file, not a rebuilt or renamed copy of another version.
 
 ## Connect the provider
 
-The [Quickstart](/docs/checkout#specify-the-rule) includes these lines in `check.mts`:
+The [Quickstart](/docs/checkout#find-the-race) includes these lines in `check.mts`:
 
 ```ts
 import { Tlc } from 'fudokit/checker/tlc';
@@ -45,4 +41,4 @@ const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
 
 The JAR path is relative to the working directory of your Node process. If Java isn't on your path, supply its absolute executable path. In CI, provision both before running the check and pass the paths in your entry point.
 
-A missing executable or wrong JAR is a [checker error](/docs/results#rejected-calls), not a failed property. If `Schema` is missing from the root import, check which package build your example installed.
+A missing executable or wrong JAR is a [checker error](/docs/results#rejected-calls), not a failed property.

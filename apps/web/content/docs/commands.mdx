@@ -1,6 +1,6 @@
 ---
 title: Commands and observations
-description: Choose what a caller can request and what a test can see.
+description: Choose what a caller can request, what a test can see, and how model actions map to implementation tests.
 ---
 
 The checker sees every step in the model. A checkout client can ask for a discount, but it cannot tell the database to perform an internal `Apply` step. A _projection_ selects the commands and observations for one caller without changing the model.
@@ -51,8 +51,66 @@ The payload identifies the order for the caller. It doesn't become a parameter o
 
 An invalid selection raises `Spec.InvalidModel` when you create or bind the projection. If a decoder rejects with `Spec.InputError`, inspect `error.issues` for the field path. For example, a negative ID fails at `payload.id`.
 
+## Classify actions for implementation testing
+
+A decode-only projection validates requests and observations, but it does not say which model actions complete a request, which run internally, or which are off-limits during a test. To drive and validate a real implementation with `fudokit/testing`, add a _conformance projection_:
+
+```ts title="projection.mts"
+import { Schema, Spec } from 'fudokit';
+import { Payment } from './payment.mts';
+
+const RequestId: Schema.Validator<string, number> = {
+  '~standard': {
+    version: 1,
+    vendor: 'payment',
+    validate: raw => (raw === '42' ? { value: Number(raw) } : { issues: [{ message: 'Expected request ID "42"' }] }),
+  },
+};
+
+export const Client = Spec.project(Payment, {
+  commands: [{ name: 'Pay', payload: RequestId }],
+  observations: ['commits', 'receipt', 'reply'],
+  outcomes: { Pay: ['Respond', 'LostReply', 'Interrupted'] },
+  hidden: ['Commit_r1', 'Commit_r2', 'Reuse'],
+  excluded: [],
+  observeAt: 'outcome',
+});
+```
+
+Every action in the concrete model instance must belong to **exactly one** role:
+
+| Role       | Meaning                                                                                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commands` | Root actions the caller can request.                                                                                                                       |
+| `outcomes` | Completion actions for each command, or `'atomic'` when the command completes in a single model action (its outcome name is the command name).             |
+| `hidden`   | Internal model actions allowed to run without a driver command, such as commits or background expiry. Unselected actions are never treated as hidden work. |
+| `excluded` | Model actions forbidden during tests from this boundary, such as an admin action tested from a guest boundary.                                             |
+
+`observeAt` controls when an observation snapshot is matched against the model:
+
+- `'outcome'` matches the state immediately after the completion action.
+- `'after'` allows intervening `hidden` actions between completion and the observation read.
+
+### Validation at bind time
+
+`projection.bind(instance)` checks the concrete model instance and raises `Spec.InvalidModel` if any rule is violated:
+
+- **Exact partition**: every action in the bound instance must appear in exactly one of `commands`, an `outcomes` list, `hidden`, or `excluded`. Unknown, duplicate, missing, or unclassified actions fail.
+- **Root-only commands and outcomes**: both `commands` and non-`'atomic'` entries in `outcomes` must be root actions of the model. Fragment actions belong in `hidden` or `excluded`.
+- **No extra keys on command objects**: in a conformance projection, a command object accepts only `name` and `payload`. Extra keys are rejected because payloads identify wire requests and cannot parameterize model actions. Likewise, `decodeCommand` rejects unexpected request fields with `Spec.InputError`.
+
+### Type helpers
+
+FudoKit exports type helpers on `Spec` to connect a projection to drivers and adapters without repeating types:
+
+- `Spec.Encoded<typeof Client>`: the wire request before a command's payload validator runs (for `Client`, `{ readonly name: 'Pay'; readonly payload: string }`).
+- `Spec.Command<typeof Client>`: the decoded request after payload validation (for `Client`, `{ readonly name: 'Pay'; readonly payload: number }`).
+- `Spec.Outcomes<typeof Client>`: the mapped outcomes table for each command (`'atomic'` or the list of completion action names).
+- `Spec.Observation<typeof Client>`: the decoded observation object shape.
+
 ## Measure the right thing
 
 Read the actual number of discounts, not just a “used” flag. A second projection can expose a different view of the same model. Neither projection removes internal steps from verification traces.
 
-[See how an observation can miss a duplicate payment](/docs/retries).
+- [Test an implementation against a projection](/docs/testing)
+- [See how an observation can miss a duplicate payment](/docs/retries)

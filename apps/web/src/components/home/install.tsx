@@ -3,7 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 
 import { appName } from '@/lib/shared';
 
-const managers = { npm: 'npm install', pnpm: 'pnpm add', yarn: 'yarn add', bun: 'bun add' };
+const managers = {
+  npm: 'npm install -D',
+  pnpm: 'pnpm add -D',
+  yarn: 'yarn add -D',
+  bun: 'bun add -d',
+  cargo: 'cargo add --dev',
+};
 
 export function Install() {
   const [command, setCommand] = useState(managers.npm);

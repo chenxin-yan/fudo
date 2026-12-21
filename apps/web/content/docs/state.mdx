@@ -14,7 +14,7 @@ In the [conditional discount model](/docs/model), `requests` is the number of at
 | Calculated from state   | An expression    | `Expr.gt(left, 0)` |
 | Limits the check itself | Run options      | `timeoutMs`        |
 
-An input can use a [Standard Schema v1](https://standardschema.dev/schema) validator. Pass the encoded value to the definition. The rules receive the decoded value. Validation can be asynchronous. Keep transformations free of side effects.
+An input can use a [Standard Schema v1](https://standardschema.dev/schema) validator. Pass the encoded value to the definition. The rules receive the decoded value. Validation can be asynchronous. Keep transformations free of side effects. If you use the instance with `fudokit/testing` or portable scenarios, encoded inputs must be portable JSON (safe integers, no explicit `undefined`).
 
 State needs a domain the checker understands. Use `Schema.boolean()`, `Schema.natural()`, `Schema.integer({ min: 0, max: 2 })` or `Schema.literals('ready', 'done')`. Use `Schema.struct` for a concrete input, not a state variable. It requires exactly the declared fields.
 

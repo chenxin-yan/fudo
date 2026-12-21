@@ -1,0 +1,205 @@
+---
+title: Portable artifacts
+description: Reference for FudoKit v1 JSON artifact schemas, canonical digests, strict parsing, and replay compatibility.
+---
+
+`fudokit/testing` defines three disjoint v1 UTF-8 JSON formats so scenarios, observed histories, and model traces can be stored, hashed, and exchanged across processes and languages without mixing private model state into application tests.
+
+## Formats
+
+### `scenario/1`
+
+A `scenario/1` document records ordered wire requests and planned fault controls — nothing else.
+
+| Field          | Type     | Rules                                                                            |
+| -------------- | -------- | -------------------------------------------------------------------------------- |
+| `format`       | `string` | Must be `"scenario/1"`.                                                          |
+| `instanceId`   | `string` | 64-character lowercase hex SHA-256 of the concrete model instance.               |
+| `projectionId` | `string` | 64-character lowercase hex SHA-256 of the conformance projection and `revision`. |
+| `revision`     | `string` | Non-empty driver mapping version matching `driver.revision`.                     |
+| `steps`        | `array`  | Non-empty array of `{ command, control }` entries. No extra fields are allowed.  |
+
+Each entry in `steps` has:
+
+- `command`: `{ name: string }` for a payload-free command, or `{ name: string, payload: Json }` for a payload command. No other keys are permitted.
+- `control`: a non-empty trimmed control name string, or `null` for no intervention.
+
+```json title="scenario.json"
+{
+  "format": "scenario/1",
+  "instanceId": "0808b7bc60a50d52e72c77cdf9b6877d601bbd813d93c22fe3d63c1bf8c511ef",
+  "projectionId": "0e4ba733bc85917977e849dccc8533ca0f65793e8cb2cae7794a8a2eecb405ed",
+  "revision": "payment-42/1",
+  "steps": [
+    {
+      "command": {
+        "name": "Pay",
+        "payload": "42"
+      },
+      "control": "dropReply"
+    },
+    {
+      "command": {
+        "name": "Pay",
+        "payload": "42"
+      },
+      "control": null
+    }
+  ]
+}
+```
+
+### `history/1`
+
+A `history/1` document records the initial observation and the result of running every step in a `scenario/1`.
+
+| Field          | Type     | Rules                                                                                               |
+| -------------- | -------- | --------------------------------------------------------------------------------------------------- |
+| `format`       | `string` | Must be `"history/1"`.                                                                              |
+| `instanceId`   | `string` | Must match the scenario's `instanceId`.                                                             |
+| `projectionId` | `string` | Must match the scenario's `projectionId`.                                                           |
+| `revision`     | `string` | Must match the scenario's `revision`.                                                               |
+| `scenarioId`   | `string` | 64-character lowercase hex SHA-256 of the canonical `scenario/1` document.                          |
+| `initial`      | `object` | Flat record of scalar values (`string`, `boolean`, or safe integer) for all projected observations. |
+| `attempts`     | `array`  | One entry per step in `scenario.steps`, in order.                                                   |
+
+Each entry in `attempts` has exact fields:
+
+- `attempt`: 1-based safe integer matching `index + 1`.
+- `command`: the original encoded wire command, canonically equal to `scenario.steps[index].command`.
+- `outcome`: projected completion action name (or the command name for an `'atomic'` command).
+- `fired`: control name or `null`, equal to `scenario.steps[index].control`.
+- `observed`: flat scalar observation record matching all projected observation fields.
+
+```json title="history.json"
+{
+  "format": "history/1",
+  "instanceId": "0808b7bc60a50d52e72c77cdf9b6877d601bbd813d93c22fe3d63c1bf8c511ef",
+  "projectionId": "0e4ba733bc85917977e849dccc8533ca0f65793e8cb2cae7794a8a2eecb405ed",
+  "revision": "payment-42/1",
+  "scenarioId": "185ffcdf53a11887ddf259f1515422e23756b0da4846c652b0ac1794812791fd",
+  "initial": {
+    "commits": 0,
+    "receipt": "none",
+    "reply": "none"
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "command": {
+        "name": "Pay",
+        "payload": "42"
+      },
+      "outcome": "LostReply",
+      "fired": "dropReply",
+      "observed": {
+        "commits": 1,
+        "receipt": "r1",
+        "reply": "none"
+      }
+    },
+    {
+      "attempt": 2,
+      "command": {
+        "name": "Pay",
+        "payload": "42"
+      },
+      "outcome": "Respond",
+      "fired": null,
+      "observed": {
+        "commits": 1,
+        "receipt": "r1",
+        "reply": "r1"
+      }
+    }
+  ]
+}
+```
+
+### `model-evidence/1`
+
+A `model-evidence/1` document serializes a model-only witness or counterexample via `Cases.modelEvidence(built, source)` and validates its shape against a built model via `Cases.readModelEvidence(data, built)`.
+
+This format is opt-in and contains **private model state**. Never mix it into `scenario/1` or `history/1` artifacts. `readModelEvidence` checks structural compatibility and state domains against `built`; it does not re-verify the trace with a checker.
+
+| Field        | Type           | Rules                                                                                                                                         |
+| ------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`     | `string`       | Must be `"model-evidence/1"`.                                                                                                                 |
+| `instanceId` | `string`       | 64-character lowercase hex SHA-256 of the built model instance.                                                                               |
+| `reason`     | `string`       | One of `"witness"`, `"schema"`, `"deadlock"`, `"temporal"`, `"invariant"`, or `"terminal-overlap"`.                                           |
+| `paths`      | `array`        | Ordered array of model state paths (`Array<string \| number>`). Numeric segments are array indices, never field names.                        |
+| `trace`      | `array`        | Non-empty array. `trace[0]` has `{ state }`; each later entry has `{ state, action }`. `state` values align with `paths`.                     |
+| `loop`       | `object\|null` | `null` unless `reason` is `"temporal"`, where it is `{ "_tag": "Stuttering" }` or `{ "_tag": "Cycle", "action": string, "toIndex": number }`. |
+
+```json title="model-evidence.json"
+{
+  "format": "model-evidence/1",
+  "instanceId": "0808b7bc60a50d52e72c77cdf9b6877d601bbd813d93c22fe3d63c1bf8c511ef",
+  "reason": "witness",
+  "paths": [["commits"], ["phase"], ["receipt"], ["reply"]],
+  "trace": [
+    { "state": [0, "idle", "none", "none"] },
+    { "action": "Pay", "state": [0, "busy", "none", "none"] },
+    { "action": "Commit_r1", "state": [1, "durable", "r1", "none"] },
+    { "action": "Respond", "state": [1, "idle", "r1", "r1"] }
+  ],
+  "loop": null
+}
+```
+
+## Canonical JSON and strict parsing
+
+### `Cases.canonical(value)`
+
+`Cases.canonical` emits compact RFC 8785 canonical JSON:
+
+- Object keys are sorted by UTF-16 code unit order.
+- Only acyclic plain JSON objects, dense plain arrays, `null`, booleans, valid Unicode strings, and safe integers (`Number.isSafeInteger`) are accepted.
+- Maximum nesting depth is 128 levels.
+- Getters and custom `toJSON` methods are never invoked.
+- Unpaired UTF-16 surrogates and Unicode noncharacters are rejected with `Spec.InputError`.
+
+### `Cases.parse(data)`
+
+`Cases.parse` accepts a `string` or `Uint8Array` and enforces strict JSON before any object conversion:
+
+- **UTF-8 without BOM**: invalid UTF-8 byte sequences and leading byte-order marks are rejected.
+- **No duplicate keys**: repeated object keys (including escaped duplicates such as `"\u0069d"` alongside `"id"`) fail immediately.
+- **Safe integers only**: fractional numbers, exponent notation, and integers outside `±(2^53 - 1)` are rejected.
+- **Valid Unicode**: unpaired surrogates and Unicode noncharacters (`U+FDD0`–`U+FDEF`, `U+xxFFFE`, `U+xxFFFF`) are rejected.
+- **No trailing data** and **128-level maximum depth**.
+- **Explicit absence**: missing required observation keys are invalid; represent absence with an explicit value such as `"none"`.
+
+## Identity digests and `driver.revision`
+
+All compatibility digests are lowercase hex SHA-256 hashes of canonical JSON:
+
+- **`instanceId`**: hashes `{ format: 'instance/1', name, arguments, states, init, actions, terminal, invariants, targets, temporal }`. Expressions are hashed structurally by DAG node, independent of JavaScript object identity.
+- **`projectionId`**: hashes `{ format: 'projection/1', revision, fields, observeAt, outcomes, payloads, hidden, excluded }`.
+- **`Cases.scenarioId(scenario)`**: hashes the complete canonical `scenario/1` document, including `"format": "scenario/1"`.
+
+### When to bump `driver.revision`
+
+Hashing cannot inspect opaque JavaScript or Rust payload validators, observation normalizers, or fault-injection hooks. Bump `driver.revision` (and `Driver::REVISION` in Rust) whenever any codec, normalization rule, or control meaning changes.
+
+| Change                                                                                         | Strict replay of saved `scenario/1`                |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Application code changes (such as fixing a bug in the handler)                                 | Valid                                              |
+| Changing model rules, actions, state domains, invariants, reachability, or temporal properties | Invalidated (`instanceId` changes)                 |
+| Changing concrete model arguments                                                              | Invalidated (`instanceId` changes)                 |
+| Changing projection observations, `outcomes`, `hidden`, `excluded`, or `observeAt`             | Invalidated (`projectionId` changes)               |
+| Bumping `driver.revision`                                                                      | Invalidated (`revision` and `projectionId` change) |
+
+## Security and trust boundary
+
+- **No secrets in artifacts**: use synthetic replay inputs (such as `"42"`), never credentials, tokens, API keys, or sensitive user data.
+- **Wire data only**: `scenario/1` and `history/1` hold encoded wire data only — never decoded JavaScript objects, private model state, executables, or checker/provider configuration.
+- **Trusted test code supplies execution**: the test runner always supplies the spec module, checker, and driver. An artifact digest checks structural compatibility; it never authorizes loading or executing code.
+
+## Related pages
+
+- [Test an implementation](/docs/testing)
+- [Rust and external implementations](/docs/rust)
+- [Results and errors](/docs/results#implementation-suite-verdicts)
+- [Read a report](/docs/reports)
+- [API reference](/docs/api)

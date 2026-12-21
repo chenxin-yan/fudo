@@ -1,0 +1,272 @@
+---
+title: Rust and external implementations
+description: Drive Rust services from cargo test against a TypeScript FudoKit specification, or integrate any other language with portable artifacts.
+---
+
+You write the specification once in TypeScript and drive a real Rust implementation directly from `cargo test`. The `fudokit` crate executes your Rust `Driver` in-process, exchanges portable v1 JSON with the TypeScript model over a local Node bridge, and validates every observed history with TLC.
+
+## Prerequisites
+
+- **Rust** (edition 2024)
+- **Node.js** and a built TypeScript spec project with `fudokit` installed
+- **Java 21** and the official `tla2tools.jar` (see [Set up TLC](/docs/tlc))
+
+Add `fudokit` as a Rust dev-dependency (alongside `serde` and `tokio` for `#[tokio::test]`):
+
+```sh
+cargo add --dev fudokit
+```
+
+## 1. Export the external suite in TypeScript
+
+Wrap your specification, conformance projection, static capabilities, bounds, and TLC checker with `external` from `fudokit/testing`, and make it the module's default export:
+
+```ts title="payment.external.ts"
+import { Tlc } from 'fudokit/checker/tlc';
+import { external } from 'fudokit/testing';
+
+import { bounds, capabilities, Client, Payment } from './payment.ts';
+
+export default external(Payment(), {
+  projection: Client,
+  driver: capabilities,
+  generate: bounds,
+  checker: Tlc.make({
+    java: process.env.TLC_JAVA ?? 'java',
+    jar: process.env.TLA2TOOLS_JAR ?? '',
+  }),
+  timeoutMs: 30_000,
+});
+```
+
+`driver` here is a static `CapabilitiesOf<typeof Client>` object (`revision`, `inputs`, `controls`, `supportedControls`). No TypeScript application `setup` function is needed.
+
+## 2. Implement `fudokit::Driver` and run `cargo test`
+
+Implement `fudokit::Driver` for your Rust service. Drivers run sequentially on the caller's executor, so your application type does not need to be `Send`.
+
+```rust title="tests/payments.rs"
+use fudokit::{Context, Driver, Request, Result, Runner, Verdict};
+use rusqlite::{Connection, OptionalExtension};
+use serde::Serialize;
+use tempfile::TempDir;
+
+const SPEC: &str = "../../packages/fudokit/test/consumer/payment.external.ts";
+
+struct SqlitePayments<const TRANSACTION: bool> {
+    directory: TempDir,
+    receipt: Option<String>,
+    reply: Option<String>,
+}
+
+type Payments = SqlitePayments<true>;
+type BrokenPayments = SqlitePayments<false>;
+
+#[derive(Serialize)]
+enum Outcome {
+    Interrupted,
+    LostReply,
+    Respond,
+}
+
+#[derive(Serialize)]
+struct Observation {
+    commits: i64,
+    receipt: &'static str,
+    reply: &'static str,
+}
+
+impl<const TRANSACTION: bool> SqlitePayments<TRANSACTION> {
+    fn open(&self) -> Result<Connection> {
+        Ok(Connection::open(
+            self.directory.path().join("payments.sqlite"),
+        )?)
+    }
+
+    fn token(&mut self, id: Option<&str>) -> &'static str {
+        match id {
+            None => "none",
+            Some(id) if self.receipt.get_or_insert_with(|| id.to_owned()) == id => "r1",
+            Some(_) => "r2",
+        }
+    }
+}
+
+impl<const TRANSACTION: bool> Driver for SqlitePayments<TRANSACTION> {
+    const REVISION: &'static str = "payment-42/1";
+    type Command = i64;
+    type Outcome = Outcome;
+    type Observation = Observation;
+
+    fn decode(request: Request<'_>) -> Result<i64> {
+        if request.name != "Pay"
+            || request.attempt > 2
+            || !matches!(
+                (request.control, request.attempt),
+                (None, _) | (Some("afterMutation" | "dropReply"), 1)
+            )
+        {
+            return Err("unrecognized payment request or intervention".into());
+        }
+        let id = request
+            .payload
+            .and_then(|v| v.as_str())
+            .filter(|v| *v == "42")
+            .ok_or("unsupported payment ID")?;
+        Ok(id.parse()?)
+    }
+
+    async fn setup() -> Result<Self> {
+        let session = Self {
+            directory: tempfile::tempdir()?,
+            receipt: None,
+            reply: None,
+        };
+        session.open()?.execute_batch(
+            "CREATE TABLE ledger (id INTEGER NOT NULL);
+             CREATE TABLE receipts (id INTEGER PRIMARY KEY, receipt TEXT NOT NULL);",
+        )?;
+        Ok(session)
+    }
+
+    async fn execute(&mut self, id: i64, ctx: &mut Context<'_>) -> Result<Outcome> {
+        let mut db = self.open()?;
+        self.reply = None;
+        if ctx.control() == Some("afterMutation") {
+            db.execute_batch(
+                "CREATE TEMP TRIGGER interrupt BEFORE INSERT ON receipts
+                 WHEN EXISTS(SELECT 1 FROM ledger WHERE id=NEW.id)
+                 BEGIN SELECT RAISE(ABORT, 'test interruption'); END;",
+            )?;
+        }
+        let result = if TRANSACTION {
+            billing::transactional(&mut db, id)
+        } else {
+            billing::pay(&db, id)
+        };
+        match result {
+            Err(rusqlite::Error::SqliteFailure(_, Some(message)))
+                if ctx.control() == Some("afterMutation") && message == "test interruption" =>
+            {
+                ctx.fired();
+                Ok(Outcome::Interrupted)
+            }
+            Err(error) => Err(error.into()),
+            Ok(_) if ctx.control() == Some("dropReply") => {
+                ctx.fired();
+                Ok(Outcome::LostReply)
+            }
+            Ok(receipt) => {
+                self.reply = Some(receipt);
+                Ok(Outcome::Respond)
+            }
+        }
+    }
+
+    async fn observe(&mut self) -> Result<Observation> {
+        let db = self.open()?;
+        let commits = db.query_row("SELECT COUNT(*) FROM ledger", [], |row| row.get(0))?;
+        let saved: Option<String> = db
+            .query_row("SELECT receipt FROM receipts WHERE id=42", [], |row| row.get(0))
+            .optional()?;
+        let reply = self.reply.take();
+        Ok(Observation {
+            commits,
+            receipt: self.token(saved.as_deref()),
+            reply: self.token(reply.as_deref()),
+        })
+    }
+
+    async fn close(self) -> Result<()> {
+        Ok(self.directory.close()?)
+    }
+}
+```
+
+Every `Driver` method has a strict role:
+
+- **`REVISION`**: must match the TypeScript driver's `revision`. Incompatible revisions fail before `setup()` runs.
+- **`decode(request)`**: validates and converts every step before `setup()` opens any resource. `Request` provides `name`, `payload: Option<&Value>`, 1-based `attempt`, and `control: Option<&str>`.
+- **`setup()`**: creates an isolated session per case.
+- **`execute(command, ctx)`**: runs one request and returns a `Serialize` outcome string (such as a unit enum). Inspect `ctx.control()` and `ctx.attempt()`, and call `ctx.fired()` at the injection point — once when `ctx.control().is_some()` and zero times when `None`.
+- **`observe()`**: returns a flat `Serialize` object of JSON scalar values (`string`, `bool`, or safe integer).
+- **`close(self)`**: optional (defaults to `Ok(())`). Runs after every case, even when `execute` or `observe` returns an error.
+
+Run the suite with `fudokit::assert` for a pass/fail test, or use `Runner` to inspect a failure and replay the saved scenario against a fix:
+
+```rust title="tests/payments.rs"
+#[tokio::test]
+async fn payment_retries() -> Result<()> {
+    fudokit::assert::<Payments>(SPEC).await
+}
+
+#[tokio::test]
+async fn reproduce_split_write_and_verify_fix() -> Result<()> {
+    let runner = Runner::new(SPEC);
+    let report = runner.check::<BrokenPayments>().await?;
+    assert_eq!(report.verdict, Verdict::Mismatch);
+    assert_eq!(report.cases[1].index, Some(1));
+
+    let saved = &report.executions[1].scenario;
+    let fixed = runner.replay::<Payments>(saved).await?;
+    assert_eq!(fixed.queries.generation, 0);
+    fixed.ensure_passed()
+}
+```
+
+Run `TLA2TOOLS_JAR=/path/to/tla2tools.jar cargo test`. `Report::ensure_passed()` checks report integrity and returns `Err` for any verdict other than `Verdict::Passed` (matching the verdicts in [Implementation suite verdicts](/docs/results#implementation-suite-verdicts)).
+
+## Configure `Runner` and handle cleanup errors
+
+`Runner::new(spec_path)` defaults to `"node"` on `PATH` and a 120-second per-frame I/O timeout. Override either with builder methods:
+
+```rust
+use std::time::Duration;
+
+let runner = Runner::new(SPEC)
+    .node("/usr/local/bin/node")
+    .io_timeout(Duration::from_secs(60));
+```
+
+If `execute` or `observe` fails and `Driver::close(self)` also returns an error, `fudokit` returns `fudokit::CleanupError` with both `.failure` and `.cleanup` preserved so cleanup errors never mask the root cause.
+
+`Execution`'s `Debug` implementation prints only `scenario_id` (not wire payloads or observations), so panicking tests do not dump replay data into logs.
+
+## Standalone replay and other languages
+
+### Replay a saved scenario in Rust without Node
+
+When you already have a `scenario/1` file (for example, committed as a regression fixture), `fudokit::run` drives a `Driver` directly with no Node process or TLC launch:
+
+```rust
+use fudokit::{Identity, Result, run};
+
+const SCENARIO: &[u8] = include_bytes!("fixtures/scenario.json");
+
+let expected = Identity::from_scenario(SCENARIO)?;
+let history = run::<Payments>(SCENARIO, &expected).await?;
+let json = history.to_json()?;
+```
+
+`run` verifies `format: "scenario/1"`, `instanceId`, `projectionId`, `Driver::REVISION`, strict JSON rules (no duplicate keys, safe integers only, valid Unicode), and step decoding before calling `setup()`.
+
+### Integrate any other language without the Node bridge
+
+For Go, Python, Java, or any other runtime, split generation and validation in TypeScript using `Cases.generate` and `Cases.validate` from `fudokit/testing`:
+
+1. Call `Cases.generate(instance, { checker, projection, driver: capabilities, generate: bounds })` to derive `scenario/1` artifacts without opening any application session.
+2. Serialize each scenario with `Cases.canonical(scenario)` and pass it to a trusted test runner in your target language.
+3. Have that runner execute the steps and emit a `history/1` JSON document.
+4. Call `Cases.validate(instance, { checker, projection, driver: capabilities, scenario, history })` in TypeScript to check the observed history against the model.
+
+See [Portable artifacts](/docs/artifacts) for the exact `scenario/1` and `history/1` wire schemas.
+
+## Bridge protocol and security boundary
+
+`Runner` spawns Node with `fudokit/testing/bridge` in the spec file's parent directory and exchanges newline-delimited JSON (NDJSON) over stdin/stdout (16 MiB maximum frame size):
+
+1. Rust sends `{"format":"run/1","cases":null}` for bounded generation, or `{"format":"run/1","cases":[saved]}` for replay.
+2. For each case, the bridge writes a canonical `scenario/1` line and waits for the Rust driver's `history/1` line.
+3. After validation finishes, the bridge writes a final `report/1` line (`verdict`, `message`, `queries`, `cases`) and exits.
+
+**Security rule**: only point `Runner` at trusted local spec modules. The bridge imports the single module path passed on its command line; neither stdin nor saved wire artifacts ever choose which code to load or execute.

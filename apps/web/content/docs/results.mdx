@@ -1,9 +1,11 @@
 ---
 title: Results and errors
-description: Tell a finding about the model from a failure to run the checker.
+description: Look up model check verdicts, implementation suite verdicts and errors.
 ---
 
-`Spec.check` resolves with a report for all five verdicts below. `Spec.assert` accepts only `Passed`. It throws `Spec.VerificationError` with the report for the other four.
+The first four sections cover model checks (`Spec.check` and `Spec.assert`). For `fudokit/testing` suites, see [Implementation suite verdicts](#implementation-suite-verdicts).
+
+`Spec.check` resolves with a report for all five model verdicts below. `Spec.assert` accepts only `Passed`. It throws `Spec.VerificationError` with the report for the other four.
 
 ## Verdicts
 
@@ -34,7 +36,7 @@ Read `safety`, `reachability` and `progress` for each query. An inconclusive rea
 
 ## Rejected calls
 
-Both operations reject rather than return a verdict in these cases:
+Both `Spec.check` and `Spec.assert` reject rather than return a verdict in these cases:
 
 | Failure             | What to check                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------ |
@@ -44,3 +46,38 @@ Both operations reject rather than return a verdict in these cases:
 | Cancellation        | The caller's abort reason. This is distinct from a query timeout.                    |
 
 Narrow a caught value with `instanceof`. For example, `error instanceof Spec.VerificationError` gives access to `error.report`. Propagate unexpected failures instead of treating them as counterexamples.
+
+## Implementation suite verdicts
+
+Unlike `Spec.check`, `Cases.check`, `Cases.generate`, `Cases.validate` and suites created with `Cases.external` from `fudokit/testing` resolve with a `Report` instead of rejecting on input, driver, checker or cancellation failures. Inspect `report._tag` for the eight suite verdicts:
+
+| `_tag`         | What to inspect                                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `Passed`       | The model passed, all cases were authorized without gaps and every executed history matched the model.                            |
+| `Mismatch`     | A case broke the model. Inspect its `validation.index`, `validation.reason`, `validation.observed` and `validation.previous`.     |
+| `Incomplete`   | Generation was empty or truncated, a control was unsupported or a case hit an unavailable request. Inspect `report.gaps`.         |
+| `Inconclusive` | Model checking, generation or history validation stopped without a verdict, such as a per-query timeout.                          |
+| `ModelFailed`  | The initial model check returned `Violation`, `Deadlock` or `Unreachable`. Inspect `report.model`.                                |
+| `InvalidInput` | Invalid arguments, model, projection, capabilities, scenario or history (`InputError` or `InvalidModel`). Inspect `report.cause`. |
+| `Error`        | A checker, driver, observation, cleanup or unexpected runtime failure occurred. Inspect `report.cause`.                           |
+| `Cancelled`    | The caller's `AbortSignal` fired during the run. Inspect `report.cause`.                                                          |
+
+Each entry in `report.cases` pairs a `scenario` with its `status` and, when available, `history` and `validation`:
+
+| `status`       | Meaning                                                                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `Unattempted`  | Preflighted and queued, not executed (for example during `Cases.generate` or after an earlier stop).                 |
+| `Matched`      | Observed history matches a valid model path (`validation.witness`).                                                  |
+| `Mismatch`     | Initial state (`reason: 'initial'`, `index: 0`) or later attempt (`reason: 'outcome-or-observation'`) did not match. |
+| `Inconclusive` | History validation stopped before confirming a match or mismatch (`validation.stop`).                                |
+| `Unavailable`  | The prefix matched (`validation.previous`), but request `validation.index` was not enabled (`reason: 'request'`).    |
+| `Error`        | Driver execution, observation decoding, cleanup or validation failed for this case.                                  |
+| `Cancelled`    | The suite's `AbortSignal` aborted while this case was active.                                                        |
+
+Every report also includes:
+
+- `report.queries`: checker call counts broken down into `{ model, generation, history, localization }`.
+- `report.gaps`: coverage gaps such as unsupported controls, truncated generation or unavailable requests.
+- `report.cause`: the underlying error or abort reason for `InvalidInput`, `Error` and `Cancelled` reports.
+
+`Cases.assert` accepts only `Passed`. For any other verdict, it throws `Cases.CaseError`, which exposes `error.report` and sets `error.cause` to `report.cause` without rerunning the checker. See [Test an implementation](/docs/testing).

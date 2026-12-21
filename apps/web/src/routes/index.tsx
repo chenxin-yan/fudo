@@ -6,18 +6,26 @@ import { Checkout } from '@/components/home/checkout';
 import { Inlay } from '@/components/home/inlay';
 import { Install } from '@/components/home/install';
 import { Wordmark } from '@/components/wordmark';
-import { appName, gitConfig } from '@/lib/shared';
+import { appName, gitConfig, siteOrigin } from '@/lib/shared';
 
 import homeCss from '@/styles/home.css?url';
 
 const github = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
+const title = `${appName} – Correctness as code.`;
 const description =
-  'Formal verification and model-based testing in TypeScript. Write one spec to verify a design and test its implementation.';
+  'Formal verification and model-based testing in TypeScript. Write one spec to verify a design and test TypeScript or Rust implementations.';
 
 export const Route = createFileRoute('/')({
   component: Home,
   head: () => ({
-    meta: [{ title: `${appName} — Correctness as code.` }, { name: 'description', content: description }],
+    meta: [
+      { title },
+      { name: 'description', content: description },
+      { property: 'og:title', content: title },
+      { property: 'og:description', content: description },
+      { property: 'og:type', content: 'website' },
+      { property: 'og:url', content: siteOrigin },
+    ],
     links: [{ rel: 'stylesheet', href: homeCss }],
   }),
 });
@@ -144,6 +152,7 @@ function Home() {
             <nav aria-label="Resources">
               <Resources />
               <ExternalLink href="https://www.npmjs.com/package/fudokit">npm</ExternalLink>
+              <ExternalLink href="https://crates.io/crates/fudokit">crates.io</ExternalLink>
             </nav>
           </div>
           <div className="base-row">

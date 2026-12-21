@@ -43,10 +43,10 @@ The homepage and documentation share one theme preference. Follow the system unt
 
 A reader should be able to start with a failed check, not just chapter one. Use a flat Fumadocs sidebar. Set the order in `apps/web/content/docs/meta.json` so the first link from Overview and the Next button agree. Keep existing URLs and heading links when changing a title.
 
-- **Get started** has exactly two pages. **Overview** gives the mental model and points to **Quickstart**. Quickstart is one complete checkout example: set up the checker, model SAVE10, find the double discount, change the write and check the same rule again. Explain how to test the handler. Add a runnable driver step only when it works.
+- **Get started** has exactly two pages. **Overview** gives the mental model and points to **Quickstart**. Quickstart is one complete checkout example: set up the checker, model SAVE10, find the double discount, change the write and check the same rule again. Explain how to test the handler and point to the runnable driver guides under **Test an implementation**.
 - **Specify** explains how to describe behavior and choose what a test can request or observe. Declaring that interface does not run a test.
 - **Verify** helps readers run checks, interpret evidence and fail a test for the right reason.
-- **Test an implementation** covers real requests and observations. Use retries here to teach the difference between a correct final state and a correct history. Do not turn retries into another quickstart.
+- **Test an implementation** covers real requests and observations across TypeScript drivers (`fudokit/testing`), portable test artifacts, and the Rust adapter (`crates/fudokit`). Use retries here to teach the difference between a correct final state and a correct history. Do not turn retries into another quickstart.
 - **Reference** gives direct answers about calls, results and errors. Link to the guide for the reasoning instead of repeating it.
 
 Name guides for the reader's task. Put prerequisites before the first command and show the expected result beside the change that causes it. Keep setup in one place and link to it. Check runnable snippets against a packed build of the target version, including the failure path. Omit empty sections and pages for future features.

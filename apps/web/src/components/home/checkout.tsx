@@ -84,7 +84,7 @@ export function Checkout() {
             <h2>
               One spec. Many tests<i>.</i>
             </h2>
-            <p>Watch the same API tests run before and after a one-line fix.</p>
+            <p>Simulate the same three API cases before and after a one-line fix.</p>
           </div>
           <div
             className={visible ? 'workbench ran' : 'workbench'}
@@ -151,7 +151,7 @@ export function Checkout() {
               </ol>
               <div className="runner-bottom">
                 <output>
-                  {passed} of {cases.length} passed
+                  Simulated · {passed} of {cases.length} passed
                 </output>
                 <button type="button" className="run-toggle" onClick={() => choose(!fixed)}>
                   {fixed ? 'Run original ↺' : 'Run with fix →'}
