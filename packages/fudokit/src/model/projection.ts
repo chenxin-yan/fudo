@@ -167,7 +167,7 @@ type Captured<T> = T extends ReadonlyArray<string> ? Readonly<T> : T;
 // A computed index signature does not guarantee any particular command exists.
 type Known<T> = { readonly [K in keyof T as Record<never, never> extends Record<K, 1> ? never : K]: Captured<T[K]> };
 type Classified<C, R extends Roles> =
-  | C
+  | (C & keyof R['outcomes'])
   | R['hidden'][number]
   | R['excluded'][number]
   | Named<R['outcomes'][keyof R['outcomes']]>;
@@ -184,7 +184,7 @@ type CheckRoles<
   R extends Roles,
   Possible extends string = Request<C[number]>['name'],
   Fixed extends string = FixedRequests<C>,
-  Reply = Completion<Exclude<Root<M>, Fixed>>,
+  Reply = Completion<Exclude<Root<M>, Fixed | keyof Known<R['outcomes']>>>,
 > = {
   readonly outcomes: Record<Exclude<keyof Known<R['outcomes']>, Possible>, never> &
     Readonly<Record<string, Reply>> &
