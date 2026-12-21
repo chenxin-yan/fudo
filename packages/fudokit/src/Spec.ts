@@ -31,9 +31,11 @@ export type { Artifacts } from './tla/compile.ts';
 
 /** Build one snapshot for all queries. Non-passing verdicts are still reports. */
 export async function check(instance: Instance, options: RunOptions): Promise<Report> {
-  if (typeof options?.checker?.run !== 'function') {
+  const { checker, timeoutMs, signal } = options ?? {};
+  if (typeof checker?.run !== 'function') {
     throw new CheckerError({ message: 'Supply an explicit checker' });
   }
-  const model = modelOf(await build(instance, options));
-  return checkModel(model, options);
+  const run = Object.freeze({ checker, timeoutMs, signal });
+  const model = modelOf(await build(instance, run));
+  return checkModel(model, run);
 }

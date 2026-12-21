@@ -158,6 +158,10 @@ export function struct<const F extends Record<PropertyKey, Validator>>(
   fields: F,
 ): Validator<{ [K in keyof F]: In<F[K]> }, { [K in keyof F]: Out<F[K]> }>;
 export function struct(fields: Record<PropertyKey, Validator>): Validator {
+  const prototype: unknown = Object.getPrototypeOf(fields);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new TypeError('Expected a plain schema record. Use a computed key for __proto__.');
+  }
   const entries = Reflect.ownKeys(fields).map(key => {
     const schema = fields[key];
     if (!schema) {

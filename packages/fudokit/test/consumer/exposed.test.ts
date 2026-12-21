@@ -161,6 +161,19 @@ describe.skipIf(!jar)('exposed fragment operations', () => {
     expect(reads).toBe(1);
   });
 
+  it('captures a copied predicate before it is reused', async () => {
+    const Model = Spec.define('Model', {
+      state: { ready: Schema.boolean() },
+      rules: ({ ready }) => {
+        const p = { ...Expr.eq(ready, true) };
+        const invariant = Spec.invariant('Ready', p);
+        Object.assign(p, Expr.eq(ready, false));
+        return [Spec.init(p), Spec.action('Stay', { updates: [Spec.set(ready, ready)] }), invariant];
+      },
+    });
+    await expect(Spec.check(Model(), { checker })).resolves.toMatchObject({ _tag: 'Violation', property: 'Ready' });
+  });
+
   it('owns the assignment even when a frozen update inherits it', async () => {
     let template: Spec.Update;
     let replacement: Spec.Update;
