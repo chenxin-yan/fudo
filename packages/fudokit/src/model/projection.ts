@@ -30,11 +30,13 @@ type Decoded<B> =
 type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never;
 type Varies<K extends string> = Record<never, never> extends Record<K, true> ? true : IsUnion<K>;
 
-// An empty ordinary object still inherits Object.prototype. Do not promise
-// that e.g. constructor is undefined when narrowing a union of projections.
-type EmptyObservation<Fields> = Readonly<
-  Partial<Record<Exclude<keyof Fields, keyof typeof Object.prototype | '__proto__'>, never>>
->;
+// Describe inherited values explicitly. Otherwise TypeScript can collapse
+// a choice of projections to just Object's constructor or just the scalar.
+type Prototype = typeof Object.prototype;
+type LegacyKey = '__proto__' | '__defineGetter__' | '__defineSetter__' | '__lookupGetter__' | '__lookupSetter__';
+type EmptyObservation<Fields> = {
+  readonly [K in keyof Fields]?: K extends keyof Prototype ? Prototype[K] : K extends LegacyKey ? unknown : never;
+};
 
 // A variable list or even one computed key cannot guarantee a fixed object shape.
 type Observed<Fields, Keys extends ReadonlyArray<keyof Fields & string>> =

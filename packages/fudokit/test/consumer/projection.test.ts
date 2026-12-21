@@ -151,8 +151,26 @@ it('distinguishes a selected constructor field from the inherited Object constru
   expectTypeOf(obs.constructor).not.toExtend<string | undefined>();
   expect(Object.hasOwn(obs, 'constructor')).toBe(false);
   expect(typeof obs.constructor).toBe('function');
+  const present = await (await choose(true).bind(Model())).decodeObservation({ constructor: 'open' });
+  expectTypeOf<'open' | 'closed'>().toExtend<typeof present.constructor>();
+  expect(typeof present.constructor).toBe('string');
   const value = await (await selected.bind(Model())).decodeObservation({ constructor: 'open' });
   expect(value.constructor.toUpperCase()).toBe('OPEN');
+});
+
+it('keeps inherited legacy methods distinct from selected scalar values', async () => {
+  const Model = Spec.define('Legacy', {
+    state: { __lookupGetter__: Schema.literals('open', 'closed') },
+    rules: ({ __lookupGetter__: phase }) => [Spec.init(Expr.eq(phase, 'open'))],
+  });
+  const selected = Spec.project(Model, { commands: [], observations: ['__lookupGetter__'] });
+  const empty = Spec.project(Model, { commands: [], observations: [] });
+  const choose = (enabled: boolean) => (enabled ? selected : empty);
+  const absent = await (await choose(false).bind(Model())).decodeObservation({});
+  expectTypeOf(absent.__lookupGetter__).not.toExtend<string | undefined>();
+  expect(Object.hasOwn(absent, '__lookupGetter__')).toBe(false);
+  const value = await (await selected.bind(Model())).decodeObservation({ __lookupGetter__: 'open' });
+  expect(value.__lookupGetter__.toUpperCase()).toBe('OPEN');
 });
 
 it('rejects selecting the same underlying field via two different read aliases', async () => {
