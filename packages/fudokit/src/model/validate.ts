@@ -31,7 +31,9 @@ export function bindCallback<Args extends Array<unknown>, Result>(
   if (typeof fn !== 'function' || Object.hasOwn(fn, 'bind') || fn.bind !== Function.prototype.bind) {
     invalid(path, 'Expected a callback with the standard bind method');
   }
-  return fn.bind(receiver);
+  // Do not read a potentially stateful getter twice.
+  const standard: { bind(this: typeof fn, target: unknown): typeof fn } = Function.prototype;
+  return standard.bind.call(fn, receiver);
 }
 
 export function segment(name: string, path: string) {
