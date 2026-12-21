@@ -1,22 +1,27 @@
 ---
-title: One discount per order
-description: Find a race between two checkout requests and test a conditional database update.
+title: Quickstart
+description: Find out how SAVE10 takes $20 off one order, then fix the model.
 ---
 
-Two servers receive requests to apply `SAVE10` to the same $50 order. Each request checks that the code is unused, then subtracts $10. What if both checks finish before either server writes?
+Two requests arrive for the same $50 order. Both check that the coupon is unused before either request updates the order. The customer pays **$30 instead of $40**.
+
+We'll let the checker find that ordering. Then we'll change the write, not the rule.
+
+## Prepare the checker
+
+With Node.js 26 and Java 21, [set up FudoKit and TLC](/docs/tlc#install-fudokit) once. Save both files below beside `tla2tools.jar` and run the commands from that directory.
 
 ## Specify the rule
 
-Count how many requests have permission to write (`pending`) and how many discounts the order has received (`uses`). Model at most two pending requests. Keep the read (`Redeem`) and write (`Apply`) separate so that another request can arrive between them.
+We only need two counts: `pending` requests that saw an unused coupon and `uses` discounts already applied. Both start at zero.
 
-```ts title="coupon.ts"
+A request reads (`Redeem`) and writes (`Apply`) in separate steps. Another request can run between them. Limit the model to two pending requests. A retry after success leaves the order unchanged.
+
+```ts title="coupon.mts"
 import { Expr, Schema, Spec } from 'fudokit';
 
-const Coupon = Spec.define('Coupon', {
-  state: {
-    pending: Schema.natural(),
-    uses: Schema.natural(),
-  },
+export const Coupon = Spec.define('Coupon', {
+  state: { pending: Schema.natural(), uses: Schema.natural() },
   rules: ({ pending, uses }) => {
     const unused = Expr.eq(uses, 0);
     const ready = Expr.gt(pending, 0);
@@ -25,17 +30,14 @@ const Coupon = Spec.define('Coupon', {
     return [
       Spec.init(Expr.eq(pending, 0)),
       Spec.init(Expr.eq(uses, 0)),
-
       Spec.action('Redeem', {
         when: Expr.and(unused, Expr.lt(pending, 2)),
         updates: [Spec.set(pending, Expr.add(pending, 1))],
       }),
-
       Spec.action('Apply', {
         when: ready,
         updates: [Spec.set(uses, Expr.add(uses, 1)), Spec.set(pending, Expr.sub(pending, 1))],
       }),
-
       Spec.action('Retry', {
         when: applied,
         updates: [Spec.set(uses, uses)],
@@ -46,33 +48,60 @@ const Coupon = Spec.define('Coupon', {
 });
 ```
 
+The last line of the rule list is the _invariant_: every reachable state must have at most one discount. We allow `uses` to reach two so the checker can show us the bug.
+
 ## Find the race
 
-This example uses the [TypeScript API](https://github.com/chenxin-yan/fudo/pull/55). To use the official checker, install Java 21 and put [TLC v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) in your working directory as `tla2tools.jar`.
+Save this second file beside `coupon.mts`. The definition describes the model. Only `Spec.check` starts the checker.
 
-```ts title="coupon.ts"
+```ts title="check.mts"
+import { Spec } from 'fudokit';
 import { Tlc } from 'fudokit/checker/tlc';
+import { Coupon } from './coupon.mts';
 
 const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
 const report = await Spec.check(Coupon(), { checker });
 console.log(report._tag);
+if (report._tag === 'Violation') {
+  console.log(report.property);
+  console.log(
+    report.trace
+      .slice(1)
+      .map(step => step.action)
+      .join(' → '),
+  );
+}
 ```
 
-TLC reports a violation of `UseOnce`. Both requests have permission to write before the first discount is applied.
+```sh
+node check.mts
+```
 
-| Step     | Pending | Uses | Order total |
-| -------- | ------- | ---- | ----------- |
-| Start    | 0       | 0    | $50         |
-| A reads  | 1       | 0    | $50         |
-| B reads  | 2       | 0    | $50         |
-| A writes | 1       | 1    | $40         |
-| B writes | 0       | 2    | $30         |
+Expect a failure on the first run:
+
+```text
+Violation
+UseOnce
+Redeem → Redeem → Apply → Apply
+```
+
+Here is one way to read the trace. A and B label the two requests. The total is $50 minus $10 per use.
+
+| Step     | Pending | Uses | Total |
+| -------- | ------: | ---: | ----: |
+| Start    |       0 |    0 |   $50 |
+| A reads  |       1 |    0 |   $50 |
+| B reads  |       2 |    0 |   $50 |
+| A writes |       1 |    1 |   $40 |
+| B writes |       0 |    2 |   $30 |
+
+B writes because its request is pending. Nothing checks whether A has used the coupon since B read it.
 
 ## Check again at write time
 
-Keep the invariant. Replace the `Apply` action with these two actions. If the code is already used, discard the pending request without changing the order.
+In `coupon.mts`, replace **only** the `Apply` entry with these two entries. A pending request now either applies an unused coupon or leaves without a discount.
 
-```ts title="coupon.ts"
+```ts title="coupon.mts"
 Spec.action('Apply', {
   when: Expr.and(ready, unused),
   updates: [
@@ -80,33 +109,17 @@ Spec.action('Apply', {
     Spec.set(pending, Expr.sub(pending, 1)),
   ],
 }),
-
 Spec.action('Reject', {
   when: Expr.and(ready, applied),
   updates: [Spec.set(pending, Expr.sub(pending, 1))],
 }),
 ```
 
-Run the same check again. This model passes. That tells you the rule holds in this model, not that your database enforces it.
+Run `node check.mts` again. Expect `Passed`. The same rule holds in the corrected model, even when both requests read first. This does not check your database.
 
 ## Test your own API
 
-Use a fresh $50 order for each test. Send one request, then try a retry after success, then try two overlapping requests. In all three cases, expect **one discount and a $40 balance**.
-
-To reproduce the race reliably, have your test pause both requests after they read the unused code. Let A write, then let B write. Starting two requests together does not guarantee that both reads happen first.
-
-The [projection API](https://github.com/chenxin-yan/fudo/pull/57) describes what the test can request and observe:
-
-```ts title="coupon.ts"
-const Checkout = Spec.project(Coupon, {
-  commands: [Spec.command('Redeem'), Spec.command('Retry')],
-  observations: ['uses'],
-});
-```
-
-Map the commands to your checkout endpoint. Measure `uses` from the recorded discounts or the change in total, not just a Boolean flag. A flag can be true even when two discounts were applied. The test must not call the internal `Apply` or `Reject` actions directly.
-
-In the handler, put the check in the same statement as the write:
+In your handler, make the condition part of the write. For example, if the total is stored in dollars:
 
 ```sql title="checkout.sql"
 UPDATE orders
@@ -115,6 +128,12 @@ SET total = total - 10,
 WHERE id = 42 AND promo_used = FALSE;
 ```
 
-The first write updates one row. The second updates none. Check that the handler treats zero updated rows as no new discount. Run all three tests again. Passing these tests covers the executions you ran, not every possible order of requests.
+Use your existing test runner. Start each case with a fresh $50 order and an unused coupon.
 
-[Compare the two writes in the interactive example](/#tests).
+1. Apply the coupon once.
+2. Apply it, wait for success, then retry.
+3. Pause two requests after both reads. Let A write, then let B write. Starting both requests together does not guarantee this order.
+
+In each case, assert **one discount and a $40 total**. In the third case, the first update changes one row and the second changes none. Check that the handler treats zero updated rows as no new discount. The flag alone can't distinguish one discount from two.
+
+[Keep the model check in your tests](/docs/assertions) or [compare the two writes on the homepage](/#tests).

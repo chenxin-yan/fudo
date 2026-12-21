@@ -1,0 +1,46 @@
+---
+title: Results and errors
+description: Tell a finding about the model from a failure to run the checker.
+---
+
+`Spec.check` resolves with a report for all five verdicts below. `Spec.assert` accepts only `Passed`. It throws `Spec.VerificationError` with the report for the other four.
+
+## Verdicts
+
+| `_tag`         | What to inspect                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| `Passed`       | The finite instance passed safety, reached each requested target and satisfied each progress property. |
+| `Violation`    | `reason`, `property` and `trace` identify the broken rule.                                             |
+| `Deadlock`     | The last state of `trace` has no enabled action and isn't an intentional stop.                         |
+| `Unreachable`  | `targets` lists the confirmed misses. Look for an overrestrictive guard or initial condition.          |
+| `Inconclusive` | `timeout` means the safety budget expired. For `incomplete-obligation`, inspect `kind` and `name`.     |
+
+## Violation reasons
+
+| `reason`           | Meaning                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| `invariant`        | A named invariant is false.                                                         |
+| `schema`           | A computed value left its declared domain. The trace preserves the offending value. |
+| `terminal-overlap` | An ordinary action is enabled at a declared stop.                                   |
+| `temporal`         | A progress property failed. Inspect the [loop](/docs/reports#inspect-a-loop).       |
+
+Narrow by `reason`, not just `property`. A user invariant named `TypeOK` is different from a generated schema check.
+
+## Multiple findings
+
+A safety violation or deadlock takes priority, then a progress violation or deadlock. If safety passed, a confirmed unreachable target takes priority over another incomplete search. Otherwise an incomplete check prevents a pass.
+
+Read `safety`, `reachability` and `progress` for each query. An inconclusive reachability entry includes its underlying `stop`. Counts such as `distinctStates` can be absent. See [Read a report](/docs/reports).
+
+## Rejected calls
+
+Both operations reject rather than return a verdict in these cases:
+
+| Failure             | What to check                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `Spec.InputError`   | Encoded input and validator issues                                                   |
+| `Spec.InvalidModel` | Declarations, state domains and initial conditions. Zero initial states are invalid. |
+| `Spec.CheckerError` | Java executable, TLC JAR, execution and checker output                               |
+| Cancellation        | The caller's abort reason. This is distinct from a query timeout.                    |
+
+Narrow a caught value with `instanceof`. For example, `error instanceof Spec.VerificationError` gives access to `error.report`. Propagate unexpected failures instead of treating them as counterexamples.

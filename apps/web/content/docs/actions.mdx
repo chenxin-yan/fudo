@@ -1,0 +1,31 @@
+---
+title: Actions and updates
+description: Decide which changes happen together and which can be interrupted.
+---
+
+An action is one indivisible step. The checker can choose among enabled actions, but it cannot insert another action halfway through a list of updates.
+
+## Read the guard
+
+The `when` expression says when a step is possible. In the corrected [checkout model](/docs/checkout#check-again-at-write-time), `ready` means a request is pending and `unused` means the order has no discount.
+
+```ts
+Spec.action('Apply', {
+  when: Expr.and(ready, unused),
+  updates: [Spec.set(uses, Expr.add(uses, 1)), Spec.set(pending, Expr.sub(pending, 1))],
+}),
+```
+
+Omit `when` only if the action is always available. An explicit `when: undefined` is invalid.
+
+## Read updates together
+
+Each right-hand side reads the **previous** state. From two pending requests and zero uses, the action leaves one pending request and one use. Reversing those two updates has no effect.
+
+Assign each field at most once in a step. Fields you don't assign keep their values. To model an explicit no-op, assign a field to itself, as the Quickstart does for `Retry`.
+
+## Account for the other request
+
+After the first write, `unused` is false. The second request still needs an outcome. `Reject` consumes that pending request without increasing `uses`.
+
+When no action is enabled, the checker reports a deadlock unless you declared that state terminal. Conversely, an always-enabled retry can mask a stall. If every request must eventually finish, [check progress explicitly](/docs/properties#must-it-happen).

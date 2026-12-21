@@ -61,6 +61,20 @@
   color: var(--accent);
 }
 
+:is(#nd-sidebar, #nd-sidebar-mobile) p:has(> .fd-page-tree-item-name) {
+  font-weight: 500;
+}
+
+#nd-sidebar p:not(:first-child):has(> .fd-page-tree-item-name) {
+  margin-top: 1rem;
+}
+
+@media (pointer: fine) {
+  #nd-sidebar a[data-active] {
+    padding-block: 0.3125rem;
+  }
+}
+
 :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active='true'] {
   font-weight: 500;
   color: var(--color-fd-primary);

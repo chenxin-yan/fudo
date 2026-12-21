@@ -1,0 +1,40 @@
+---
+title: Run a check
+description: Choose a finite instance, supply a checker and inspect the result.
+---
+
+[Set up TLC](/docs/tlc) and save [the conditional discount model](/docs/model#pick-a-boundary) as `discount.mts`. Put this file beside it:
+
+```ts title="run.mts"
+import { Spec } from 'fudokit';
+import { Tlc } from 'fudokit/checker/tlc';
+import { Discount } from './discount.mts';
+
+const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const instance = Discount({ requests: 2 });
+const report = await Spec.check(instance, { checker, timeoutMs: 30_000 });
+console.log(report._tag, report.distinctStates);
+```
+
+Run `node run.mts`. Expect `Passed 3`: the starting state, one applied discount and one rejected request. Try `requests: 1` instead. Only two states remain.
+
+## Set a budget
+
+`requests` changes the model. `timeoutMs` changes how long you wait for each checker process, including JVM startup. It doesn't restrict the set of allowed behaviors.
+
+A check with a safety query and two reachability targets can start three processes. Each gets its own budget. For one deadline across the whole operation, pass an `AbortSignal` as `signal`. Cancellation rejects with the signal's reason. A checker timeout yields an incomplete query instead.
+
+## Reuse a model
+
+Each check of a lazy instance builds its own snapshot. If an input validator is expensive or two consumers must use the same snapshot, replace the last two lines of `run.mts` with:
+
+```ts
+const model = await Spec.build(instance);
+const first = await Spec.check(model, { checker });
+const second = await Spec.check(model, { checker, timeoutMs: 30_000 });
+console.log(first._tag, second._tag);
+```
+
+Expect `Passed Passed`. Each check runs TLC. Sharing a snapshot doesn't cache a verdict.
+
+Use [Read a report](/docs/reports) to diagnose a finding or [Assert in a test](/docs/assertions) if any non-pass should fail the test.

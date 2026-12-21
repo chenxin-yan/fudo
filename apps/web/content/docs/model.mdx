@@ -1,0 +1,55 @@
+---
+title: Define a model
+description: Decide what to remember and where another request can intervene.
+---
+
+Start with a question. For checkout, it's “can two requests apply the same coupon?” You don't need customer names, a cart or a database connection. You need to remember how many requests saw the coupon and how many discounts they applied.
+
+## Pick a boundary
+
+If you combine the read and the write into a single step, the checker can never put another request between them. Split them if the real system can pause there.
+
+Try this smaller model when you want to check the opposite assumption: the store offers **one conditional write**. Each request either applies the discount or leaves the total alone.
+
+```ts title="discount.mts"
+import { Expr, Schema, Spec } from 'fudokit';
+
+export const Discount = Spec.define('Discount', {
+  input: Schema.struct({ requests: Schema.natural() }),
+  state: { left: Schema.natural(), uses: Schema.natural() },
+  rules: ({ left, uses }, { requests }) => {
+    const next = Spec.set(left, Expr.sub(left, 1));
+    const waiting = Expr.gt(left, 0);
+    return [
+      Spec.init(Expr.eq(left, requests)),
+      Spec.init(Expr.eq(uses, 0)),
+      Spec.action('Apply', {
+        when: Expr.and(waiting, Expr.eq(uses, 0)),
+        updates: [next, Spec.set(uses, Expr.add(uses, 1))],
+      }),
+      Spec.action('Reject', {
+        when: Expr.and(waiting, Expr.gt(uses, 0)),
+        updates: [next],
+      }),
+      Spec.terminal(Expr.eq(left, 0)),
+      Spec.invariant('UseOnce', Expr.lte(uses, 1)),
+    ];
+  },
+});
+```
+
+## Choose an instance
+
+`Discount({ requests: 2 })` describes two attempts. Neither defining the model nor calling it starts Java. [Run a check](/docs/checking) to explore the instance.
+
+| Step   | Left | Uses |
+| ------ | ---: | ---: |
+| Start  |    2 |    0 |
+| Apply  |    1 |    1 |
+| Reject |    0 |    1 |
+
+The rule list doesn't schedule the steps. With one request left and one use, only `Reject` is enabled. At zero, `terminal` marks completion.
+
+## Check your assumption
+
+This model cannot reveal a gap between a read and a write. Use the [split checkout model](/docs/checkout#specify-the-rule) if you need to check that gap. Neither model tells you what your database actually guarantees.

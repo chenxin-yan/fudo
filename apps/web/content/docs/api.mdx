@@ -1,0 +1,74 @@
+---
+title: TypeScript API
+description: Look up the builders, rule declarations and operations for a model.
+---
+
+Import `Spec`, `Schema` and `Expr` from `fudokit`. Named imports are also available from `fudokit/spec`, `fudokit/schema` and `fudokit/expr`. Import the Node.js provider separately from `fudokit/checker/tlc`.
+
+## Model lifecycle
+
+| Call                                   | Result                                                      |
+| -------------------------------------- | ----------------------------------------------------------- |
+| `Spec.define(name, options)`           | Callable definition with `name` and `inputSchema`           |
+| `Definition(input)`                    | Lazy instance. Omit the argument for a model without input. |
+| `await Spec.build(instance)`           | Reusable model snapshot                                     |
+| `await Spec.check(instance, options)`  | [Report](/docs/results), including negative findings        |
+| `await Spec.assert(instance, options)` | Returns nothing on success. Throws for any non-pass.        |
+
+Both check operations also accept a built snapshot. Run options require `checker` and optionally accept `timeoutMs` and `signal`. For official TLC, use `Tlc.make({ java, jar })`. [Set up the provider](/docs/tlc).
+
+## Definition options
+
+- `input`: optional Standard Schema validator for concrete input.
+- `state`: a record of names and symbolic domains.
+- `parts`: optional function of decoded input returning named fragments.
+- `rules(state, input, parts)`: return the list of declarations. Array order doesn't prescribe execution order.
+
+`Spec.fragment` groups state and rules. Use `expose` to offer a view such as `Spec.read(saved)` or a function that returns an update. `Spec.each(count, fragment)` mounts independent copies. State references belong to one build.
+
+## Schema
+
+| Constructor                    | Values                                           |
+| ------------------------------ | ------------------------------------------------ |
+| `Schema.boolean()`             | True or false                                    |
+| `Schema.natural()`             | Nonnegative integers                             |
+| `Schema.integer({ min, max })` | Integers with optional inclusive bounds          |
+| `Schema.literals(...values)`   | One or more literals of the same scalar kind     |
+| `Schema.struct(fields)`        | Concrete record validator, not a symbolic domain |
+
+Symbolic integer literals and bounds must fit signed 32-bit integers. An invalid literal assignment can fail during construction. A computed value outside its domain can produce a schema violation. Arithmetic overflow is an evaluation error.
+
+## Expressions
+
+| Operation          | Functions on `Expr`                                                        |
+| ------------------ | -------------------------------------------------------------------------- |
+| Compare            | `eq`, `lt`, `lte`, `gt`, `gte`                                             |
+| Calculate          | `add`, `sub`, `mul`                                                        |
+| Combine conditions | `and`, `or`, `not`, `implies`                                              |
+| Check membership   | `inSet(value, choices)` with a literal list or inclusive `range(from, to)` |
+
+Use [symbolic expressions](/docs/expressions) rather than JavaScript logical operators on state references.
+
+## Rules
+
+| Call on `Spec`                        | Meaning                                                        |
+| ------------------------------------- | -------------------------------------------------------------- |
+| `init(predicate)`                     | Require this condition at the start                            |
+| `action(name, { when, updates })`     | Allow an atomic step. `when` and `fairness` are optional.      |
+| `set(field, value)`                   | Construct one update for an action                             |
+| `terminal(predicate)`                 | Allow intentional completion where no ordinary work is enabled |
+| `invariant(name, predicate)`          | Require a condition in every reachable state                   |
+| `reachable(name, predicate)`          | Require a witness for at least one matching state              |
+| `eventually(name, predicate)`         | Require a match on every execution                             |
+| `leadsTo(name, { when, eventually })` | Require a response whenever the trigger holds                  |
+| `stabilizes(name, predicate)`         | Require the condition to hold permanently from some point on   |
+
+An action needs at least one update. The only option keys are `updates`, `when` and `fairness`. Optional `fairness` is `'weak'` or `'strong'`. See [Choose a property](/docs/properties).
+
+## Projections and types
+
+`Spec.project(Definition, { commands, observations })` selects [a caller's interface](/docs/commands). Use `Spec.command(name)` or `Spec.command(name, payloadSchema)`. Await `projection.bind(instance)` to get `decodeCommand` and `decodeObservation`. Both decoders return Promises.
+
+- For a definition `D`: `Spec.StateOf<typeof D>`, `Spec.ActionOf<typeof D>`, `Spec.Report<typeof D>` and `Spec.Trace<typeof D>`.
+- For a projection `P`: `Spec.Command<typeof P>` and `Spec.Observation<typeof P>`. Use fixed literal tuples for precise keys. A variable or conditional selection can require narrowing an `unknown` result.
+- For a validator `V`: `Schema.Input<typeof V>` and `Schema.Output<typeof V>`.

@@ -1,0 +1,39 @@
+---
+title: Commands and observations
+description: Choose what a caller can request and what a test can see.
+---
+
+The checker sees every step in the model. A checkout client can ask for a discount, but it cannot tell the database to perform an internal `Apply` step. A _projection_ selects the commands and observations for one caller without changing the model.
+
+## Select the public interface
+
+Save this file next to the corrected [Quickstart model](/docs/checkout). This client can request `Redeem` or `Retry` and observe the discount count. It can't inspect the internal queue.
+
+```ts title="client.mts"
+import { Spec } from 'fudokit';
+import { Coupon } from './coupon.mts';
+
+const Checkout = Spec.project(Coupon, {
+  commands: [Spec.command('Redeem'), Spec.command('Retry')],
+  observations: ['uses'],
+});
+
+const client = await Checkout.bind(Coupon());
+const request = await client.decodeCommand({ name: 'Redeem' });
+const result = await client.decodeObservation({ uses: 1 });
+console.log(request.name, result.uses);
+```
+
+Run `node client.mts`. Expect `Redeem 1`. This decodes the two values you supplied. It doesn't send a request or infer a response.
+
+## Know what was checked
+
+Binding verifies that the selected names exist in that instance. Decoding validates the data. A command may be well formed but disabled in the current state. Likewise, `{ uses: 2 }` is a valid count even though it breaks the rule. You need that value to describe a failure.
+
+A command without a payload schema rejects a payload. To require an order ID, import `Schema` from `fudokit` and replace the `Redeem` declaration with `Spec.command('Redeem', Schema.struct({ id: Schema.natural() }))`. Pass `{ name: 'Redeem', payload: { id: 42 } }` to the decoder. The payload doesn't become a parameter of the model action.
+
+## Measure the right thing
+
+Read the actual number of discounts, not just a “used” flag. A second projection can expose a different view of the same model. Neither projection removes internal steps from verification traces.
+
+[See how an observation can miss a duplicate payment](/docs/retries).

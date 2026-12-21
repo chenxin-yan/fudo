@@ -37,6 +37,18 @@ Use **Outfit** for headings, prose and controls. Use **DM Mono** for code, comma
 - Keep the explanation visible. Let wide code and tables scroll inside the article, not the whole page. On phones, keep search and navigation reachable without shrinking the body text.
 - Use underlined prose links with a clear destination. Mark the current page with position and weight as well as color. Keep both themes legible and respect the reader’s choice.
 
+## Organize the docs as a developer handbook
+
+A reader should be able to start with a failed check, not just chapter one. Use a flat Fumadocs sidebar. Set the order in `apps/web/content/docs/meta.json` so the first link from Overview and the Next button agree. Keep existing URLs and heading links when changing a title.
+
+- **Get started** has exactly two pages. **Overview** gives the mental model and points to **Quickstart**. Quickstart is one complete checkout example: set up the checker, model SAVE10, find the double discount, change the write and check the same rule again. Explain how to test the handler. Add a runnable driver step only when it works.
+- **Specify** explains how to describe behavior and choose what a test can request or observe. Declaring that interface does not run a test.
+- **Verify** helps readers run checks, interpret evidence and fail a test for the right reason.
+- **Test an implementation** covers real requests and observations. Use retries here to teach the difference between a correct final state and a correct history. Do not turn retries into another quickstart.
+- **Reference** gives direct answers about calls, results and errors. Link to the guide for the reasoning instead of repeating it.
+
+Name guides for the reader's task. Put prerequisites before the first command and show the expected result beside the change that causes it. Keep setup in one place and link to it. Check runnable snippets against a packed build of the target version, including the failure path. Omit empty sections and pages for future features.
+
 ## Make motion explain a change
 
 Animate a sequence or reveal a relationship. The hero opens once, holds briefly and settles into a close stack. The demo can run once on entry; an explicit selection takes priority. Tool names may alternate while visible. Focus or hover holds one tool without stopping the other. Keep docs still.

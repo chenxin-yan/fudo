@@ -1,0 +1,40 @@
+---
+title: Assert in a test
+description: Fail a regression test on a broken rule, a deadlock or an incomplete check.
+---
+
+Use `Spec.assert` when the test requires a pass. Save this beside the corrected [Quickstart](/docs/checkout) model and run `node --test coupon.test.mts`.
+
+```ts title="coupon.test.mts"
+import { test } from 'node:test';
+import { Spec } from 'fudokit';
+import { Tlc } from 'fudokit/checker/tlc';
+import { Coupon } from './coupon.mts';
+
+const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+
+test('one discount per order', async () => {
+  await Spec.assert(Coupon(), { checker, timeoutMs: 30_000 });
+});
+```
+
+The corrected model passes. Restore the original `Apply` and remove `Reject` to see the test fail with `Violation (invariant): UseOnce`. The error is a `Spec.VerificationError`. Its `report` contains the finding, so you don't have to rerun the checker.
+
+## Expect a specific failure
+
+If you keep the original model as a regression case, **replace** the test above with this one:
+
+```ts
+test('the split write breaks UseOnce', async () => {
+  const result = await Spec.check(Coupon(), { checker });
+  if (result._tag !== 'Violation' || result.reason !== 'invariant' || result.property !== 'UseOnce') {
+    throw new Error('Expected an invariant violation of UseOnce');
+  }
+});
+```
+
+The test now passes only for the intended failure. A missing JAR, timeout or different violation won't satisfy it. Checking that “something threw” would miss that distinction.
+
+## Test the right thing
+
+This test runs a checker against a model. It never calls your checkout endpoint. Use [the handler test cases](/docs/checkout#test-your-own-api) to check the actual write.

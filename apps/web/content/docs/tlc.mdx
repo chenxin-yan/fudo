@@ -1,0 +1,48 @@
+---
+title: Set up TLC
+description: Install the TypeScript build and supply the official model checker.
+---
+
+Use Node.js 26, pnpm 12.9.0 and Java 21. The TypeScript model runs in Node. TLC runs in Java. FudoKit never downloads a checker for you.
+
+## Install FudoKit
+
+These examples target [the TypeScript API in #57](https://github.com/chenxin-yan/fudo/pull/57). Use the package built from that revision for the examples. The version number alone doesn't identify that build.
+
+From a fresh checkout of [the repository at `5a87020`](https://github.com/chenxin-yan/fudo/tree/5a8702075b76e2d67bff24bed35861c0f0980b19), run:
+
+```sh
+pnpm install --frozen-lockfile
+mkdir ../coupon-check
+pnpm --filter fudokit pack --pack-destination "$PWD/../coupon-check"
+cd ../coupon-check
+npm init -y
+npm install -D ./fudokit-0.0.0.tgz
+```
+
+Keep the example files in `coupon-check`. A model uses ordinary TypeScript. You don't need an application server or a test framework.
+
+## Get the checker
+
+Download `tla2tools.jar` from [the official v1.8.0 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into the same directory:
+
+```sh
+curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
+java -version
+```
+
+The provider verifies the JAR against the pinned SHA-256 digest before running it in an isolated directory. Use the original release file, not a rebuilt or renamed copy of another version.
+
+## Connect the provider
+
+The [Quickstart](/docs/checkout#specify-the-rule) includes these lines in `check.mts`:
+
+```ts
+import { Tlc } from 'fudokit/checker/tlc';
+
+const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+```
+
+The JAR path is relative to the working directory of your Node process. If Java isn't on your path, supply its absolute executable path. In CI, provision both before running the check and pass the paths in your entry point.
+
+A missing executable or wrong JAR is a [checker error](/docs/results#rejected-calls), not a failed property. If `Schema` is missing from the root import, check which package build your example installed.

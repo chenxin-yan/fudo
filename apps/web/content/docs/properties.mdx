@@ -1,0 +1,44 @@
+---
+title: Choose a property
+description: Distinguish “always”, “at least once” and “eventually”.
+---
+
+A checkout system that rejects every request never applies two discounts. It also never applies one. Ask both questions.
+
+## Can it go wrong?
+
+Use an invariant for a condition that must hold in every reachable state. In the [checkout rule list](/docs/checkout#specify-the-rule), keep:
+
+```ts
+Spec.invariant('UseOnce', Expr.lte(uses, 1)),
+```
+
+One state with two uses is enough to disprove it.
+
+## Can it happen?
+
+Add a reachability target to the same list to check that a discount is possible:
+
+```ts
+Spec.reachable('DiscountApplied', Expr.eq(uses, 1)),
+```
+
+One path to a matching state is a _witness_. It can start and end at the initial state. A witness doesn't mean every request succeeds. Finding one doesn't stop the safety check.
+
+## Must it happen?
+
+In the [model with a fixed number of attempts](/docs/model), let `done` mean `Expr.eq(left, 0)` and `waiting` mean `Expr.gt(left, 0)`. Choose the claim you need:
+
+| Claim                                                     | Rule                                                         |
+| --------------------------------------------------------- | ------------------------------------------------------------ |
+| Every execution reaches completion at least once          | `Spec.eventually('Finish', done)`                            |
+| Whenever work is waiting, completion follows now or later | `Spec.leadsTo('Drain', { when: waiting, eventually: done })` |
+| Eventually the system stays finished                      | `Spec.stabilizes('StayDone', done)`                          |
+
+None of these sets a deadline. If `waiting` is never true, the second rule passes without requiring anything. Check that the trigger is reachable too.
+
+## State scheduling assumptions
+
+By default the model doesn't promise to schedule an enabled action. An execution can stay in a state forever. If the real scheduler guarantees it, add `fairness: 'weak'` to an action to rule out ignoring continuously enabled state-changing work forever. Use `'strong'` if the guarantee also covers work enabled infinitely often but intermittently.
+
+Do not add fairness just to make a check pass. [Read the loop in a failing report](/docs/reports#inspect-a-loop) and decide whether that execution is possible in your system.
