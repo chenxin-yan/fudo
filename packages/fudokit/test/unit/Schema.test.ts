@@ -78,6 +78,7 @@ it('keeps the field path when reading an input property fails', async () => {
 });
 
 it('requires exact own fields and treats prototype names as data', async () => {
+  expect(() => struct({ __proto__: boolean() })).toThrow(/plain schema record/u);
   const input = struct({ ['__proto__']: boolean() });
   const data = { ['__proto__']: false };
   await expect(decode(input, data)).resolves.toStrictEqual({ value: data });

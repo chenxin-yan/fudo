@@ -122,6 +122,29 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
     }
   });
 
+  it('captures options before a concurrent check can replace them', async () => {
+    const first = new AbortController();
+    const second = new AbortController();
+    const options = { checker: tlc, signal: first.signal };
+    const running = Spec.check(Retry(true), options);
+    options.signal = second.signal;
+    const interrupted = Spec.check(Retry(true), options);
+    second.abort();
+    await expect(interrupted).rejects.toBe(second.signal.reason);
+    await expect(running).resolves.toMatchObject({ _tag: 'Passed' });
+
+    class Budget {
+      readonly checker = tlc;
+      get timeoutMs() {
+        return 1;
+      }
+    }
+    await expect(Spec.check(Retry(true), new Budget())).resolves.toMatchObject({
+      _tag: 'Inconclusive',
+      reason: 'timeout',
+    });
+  });
+
   it('keeps budget exhaustion and JVM failures separate', async () => {
     expect(await check(Retry(true), { timeoutMs: 1 })).toMatchObject({ _tag: 'Inconclusive', reason: 'timeout' });
     for (const java of ['missing-java', 'false', 'java\0']) {

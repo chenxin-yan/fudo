@@ -7,9 +7,9 @@ export type Evidence = TlcEvidence;
 
 export interface CheckOptions {
   /** Wall-clock budget per query, including checker startup. */
-  readonly timeoutMs?: number;
+  readonly timeoutMs?: number | undefined;
   /** Aborts the call, not just one query. */
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
 }
 
 export class CheckerError extends Error {
