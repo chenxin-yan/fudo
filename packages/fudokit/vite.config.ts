@@ -22,7 +22,7 @@ export default defineConfig({
     sourcemap: true,
   },
   // Each integration worker starts its own JVMs. Bound contention without changing test budgets.
-  test: { testTimeout: 20_000, ...(process.env.TLA2TOOLS_JAR && { maxWorkers: 3 }) },
+  test: { testTimeout: 20_000, ...(process.env.TLA2TOOLS_JAR && { maxWorkers: process.env.CI ? 1 : 3 }) },
   run: {
     tasks: {
       ...typecheck,
