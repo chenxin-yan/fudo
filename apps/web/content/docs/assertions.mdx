@@ -3,7 +3,13 @@ title: Assert in a test
 description: Fail a regression test on a broken rule, a deadlock or an incomplete check.
 ---
 
-Use `Spec.assert` when the test requires a pass. Save this beside the corrected [Quickstart](/docs/checkout) model and run `node --test coupon.test.mts`.
+Use `Spec.assert` when the model must pass. It returns a Promise, so you can use it with any async test runner. If you expect a particular violation, [inspect the report instead](#expect-a-specific-failure).
+
+Choose one of the following examples. Both use the corrected [Quickstart model](/docs/checkout) and run from the directory containing `coupon.mts` and `tla2tools.jar`.
+
+## Assert a model directly
+
+For a single check, pass the checker to `Spec.assert`. This example uses Node's built-in test runner.
 
 ```ts title="coupon.test.mts"
 import { test } from 'node:test';
@@ -18,11 +24,40 @@ test('one discount per order', async () => {
 });
 ```
 
-The corrected model passes. Restore the original `Apply` and remove `Reject` to see the test fail with `Violation (invariant): UseOnce`. The error is a `Spec.VerificationError`. Its `report` contains the finding, so you don't have to rerun the checker.
+Run `node --test coupon.test.mts`. The corrected model passes. Restore the original `Apply` and remove `Reject` to see the test fail with `Violation (invariant): UseOnce`. The error is a `Spec.VerificationError`. Its `report` contains the finding, so you don't have to rerun the checker.
+
+## Inject verify with Vitest
+
+When several tests share a checker, define a [Vitest fixture](https://vitest.dev/guide/test-context.html#builder-pattern) once. Each test asks for `verify` and returns its Promise:
+
+```ts title="coupon.test.ts"
+import { test } from './test';
+import { Coupon } from './coupon.mts';
+
+test('one discount per order', ({ verify }) => verify(Coupon()));
+```
+
+Import `test` from your local `test.ts`, not directly from `vitest`. This file adds `verify` to the test context using the fixture builder in Vitest 4.1 or later:
+
+```ts title="test.ts"
+import { test as base } from 'vitest';
+import { Spec } from 'fudokit';
+import { Tlc } from 'fudokit/checker/tlc';
+
+const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+
+export const test = base.extend('verify', ({ signal }) => {
+  return (model: Spec.Instance) => Spec.assert(model, { checker, signal });
+});
+```
+
+The checker configuration is shared, but each test gets its own cancellation signal. Importing the fixture doesn't start TLC. Calling `verify` starts the check and lets Vitest cancel it if the test times out.
+
+Run `npx vitest run coupon.test.ts` with Vitest installed. The original model fails with `Violation (invariant): UseOnce` and the counterexample. The corrected model passes.
 
 ## Expect a specific failure
 
-If you keep the original model as a regression case, **replace** the test above with this one:
+To keep the original model as a regression case, use `Spec.check` instead of `verify` or `Spec.assert`. In the [direct example](#assert-a-model-directly), keep the imports and checker and replace the test with this one:
 
 ```ts
 test('the split write breaks UseOnce', async () => {
