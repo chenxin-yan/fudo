@@ -108,23 +108,33 @@ export interface ActionRule<Name extends string> {
   readonly updates: ReadonlyArray<Update>;
 }
 
-// Validate each branch independently. An optional guard can be forwarded,
-// but an explicitly present key must carry a predicate, even under plain strict.
-type CheckedOptions<O extends ActionOptions> = O extends unknown
-  ? O &
-      Record<Exclude<keyof O, keyof ActionOptions>, never> &
-      (O extends { readonly when: unknown } ? { readonly when: Predicate } : unknown)
+// Check each branch, then reject the entire argument if even one branch
+// explicitly supplies an absent guard. Forwarded optional properties remain valid.
+type InvalidOptions<O> = O extends unknown
+  ? | Exclude<keyof O, keyof ActionOptions>
+    | (O extends { readonly when: infer W } ? (undefined extends W ? 'when' : never) : never)
   : never;
 
-export function action<Name extends string, const Options extends ActionOptions>(
-  name: Name,
-  options: Options & CheckedOptions<Options>,
-): ActionRule<Name> {
+export function validateActionKeys(
+  name: string,
+  options: ActionOptions | ActionRule<string>,
+  source: 'options' | 'rule',
+) {
   for (const key of Object.keys(options)) {
+    if (source === 'rule' && (key === 'kind' || key === 'name')) {
+      continue;
+    }
     if (key !== 'updates' && key !== 'when' && key !== 'fairness') {
       invalid(`actions.${name}.${key}`, 'Unknown action option');
     }
   }
+}
+
+export function action<Name extends string, const Options extends ActionOptions>(
+  name: Name,
+  options: Options & Record<InvalidOptions<Options>, never>,
+): ActionRule<Name> {
+  validateActionKeys(name, options, 'options');
   const { updates, when, fairness } = options;
   if ('when' in options && when === undefined) {
     invalid(`actions.${name}.when`, 'Omit the guard for an unconditional action');

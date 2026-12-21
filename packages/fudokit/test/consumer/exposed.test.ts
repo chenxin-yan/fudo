@@ -2,6 +2,8 @@ import { Expr, Schema, Spec } from 'fudokit';
 import { Tlc } from 'fudokit/checker/tlc';
 import { describe, expect, expectTypeOf, it } from 'vite-plus/test';
 
+import { Gate } from './authoring.ts';
+
 function inheritsUpdate(value: unknown, template: Spec.Update): value is Spec.Update {
   return typeof value === 'object' && value !== null && Reflect.getPrototypeOf(value) === template;
 }
@@ -172,6 +174,18 @@ describe.skipIf(!jar)('exposed fragment operations', () => {
       },
     });
     await expect(Spec.check(Model(), { checker })).resolves.toMatchObject({ _tag: 'Violation', property: 'Ready' });
+  });
+
+  it('checks a guarded update from an exported fragment', async () => {
+    const M = Spec.define('Gate', {
+      state: {},
+      parts: () => ({ gate: Gate }),
+      rules: (_, __, { gate }) => {
+        const update = gate.close();
+        return [Spec.action('Close', { when: update.when, updates: [update] })];
+      },
+    });
+    await expect(Spec.check(M(), { checker })).resolves.toMatchObject({ _tag: 'Deadlock' });
   });
 
   it('owns the assignment even when a frozen update inherits it', async () => {
