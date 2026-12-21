@@ -139,6 +139,22 @@ it('requires narrowing when choosing between a fixed and an empty projection', a
   expect(obs.phase).toBeUndefined();
 });
 
+it('distinguishes a selected constructor field from the inherited Object constructor', async () => {
+  const Model = Spec.define('Property', {
+    state: { constructor: Schema.literals('open', 'closed') },
+    rules: ({ constructor: phase }) => [Spec.init(Expr.eq(phase, 'open'))],
+  });
+  const selected = Spec.project(Model, { commands: [], observations: ['constructor'] });
+  const empty = Spec.project(Model, { commands: [], observations: [] });
+  const choose = (enabled: boolean) => (enabled ? selected : empty);
+  const obs = await (await choose(false).bind(Model())).decodeObservation({});
+  expectTypeOf(obs.constructor).not.toExtend<string | undefined>();
+  expect(Object.hasOwn(obs, 'constructor')).toBe(false);
+  expect(typeof obs.constructor).toBe('function');
+  const value = await (await selected.bind(Model())).decodeObservation({ constructor: 'open' });
+  expect(value.constructor.toUpperCase()).toBe('OPEN');
+});
+
 it('rejects selecting the same underlying field via two different read aliases', async () => {
   const Part = Spec.fragment({
     state: { n: Schema.natural() },

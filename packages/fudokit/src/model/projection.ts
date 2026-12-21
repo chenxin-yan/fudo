@@ -30,6 +30,12 @@ type Decoded<B> =
 type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never;
 type Varies<K extends string> = Record<never, never> extends Record<K, true> ? true : IsUnion<K>;
 
+// An empty ordinary object still inherits Object.prototype. Do not promise
+// that e.g. constructor is undefined when narrowing a union of projections.
+type EmptyObservation<Fields> = Readonly<
+  Partial<Record<Exclude<keyof Fields, keyof typeof Object.prototype | '__proto__'>, never>>
+>;
+
 // A variable list or even one computed key cannot guarantee a fixed object shape.
 type Observed<Fields, Keys extends ReadonlyArray<keyof Fields & string>> =
   true extends IsUnion<Keys>
@@ -39,7 +45,7 @@ type Observed<Fields, Keys extends ReadonlyArray<keyof Fields & string>> =
       : true extends { [I in keyof Keys]: Varies<Keys[I]> }[number]
         ? unknown
         : Keys extends readonly []
-          ? Readonly<Partial<Record<keyof Fields, never>>>
+          ? EmptyObservation<Fields>
           : Readonly<Pick<Fields, Keys[number]>>;
 
 interface Decoders<C, O> {
