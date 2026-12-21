@@ -195,6 +195,17 @@ it('does not dispatch inherited Object methods as commands', async () => {
   );
 });
 
+it.each([undefined, { finally: () => 'close' }])(
+  'rejects invalid synchronous results from untyped handlers: %j',
+  async result => {
+    const opened = session();
+    const commands = { ...opened.commands, close: () => result };
+    // @ts-expect-error An untyped caller can supply a missing return or a non-Promise object.
+    await expect(run(() => ({ ...opened, commands }))).rejects.toThrow(/close.*invalid outcome/);
+    expect(opened.close).toHaveBeenCalledOnce();
+  },
+);
+
 it('checks the actual returned outcome against this command, even from untyped handlers', async () => {
   const opened = session();
   await expect(run(() => ({ ...opened, commands: { ...opened.commands, close: () => 'Saved' } }))).rejects.toThrow(

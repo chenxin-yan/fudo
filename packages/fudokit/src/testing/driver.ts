@@ -130,7 +130,7 @@ async function invoke(
       complete();
       return result;
     }
-    return result.finally(complete);
+    return Promise.resolve(result).finally(complete);
   });
   const allowed = boundary.outcomes[name];
   if (typeof outcome !== 'string' || !(allowed === 'atomic' ? outcome === name : allowed?.includes(outcome))) {
