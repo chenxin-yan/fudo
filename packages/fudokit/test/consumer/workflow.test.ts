@@ -78,6 +78,16 @@ describe.skipIf(!jar)('implementation testing', () => {
     expect(new CaseError(report).message).toContain('Pay mismatch at observation 1');
     // Counting receipts alone would miss this durable debit and its duplicate on retry.
     expect(failure.history?.attempts.map(a => a.observed.commits)).toEqual([1, 2]);
+    // The suite deliberately stops at the first mismatch. Exercise the other inputs separately.
+    const remaining = report.cases.filter(c => c.status === 'Unattempted').map(c => c.scenario);
+    expect(remaining.map(c => c.steps.map(step => step.control))).toEqual([
+      ['dropReply', null],
+      [null, null],
+    ]);
+    const rest = await check(Payment(), { ...broken, cases: remaining });
+    expect(rest._tag).toBe('Passed');
+    expect(rest.cases.map(c => c.status)).toEqual(['Matched', 'Matched']);
+    expect(rest.queries).toMatchObject({ generation: 0, history: 2 });
     const cases = [canonical(failure.scenario)];
     const replay = await check(Payment(), { ...broken, cases });
     expect(replay.queries.generation).toBe(0);

@@ -110,6 +110,7 @@ describe.skipIf(!jar)('payment interchange', () => {
 
   it.skipIf(!fixture)('Stage B: checks all four generated inputs in Rust', { timeout: 60_000 }, async ({ signal }) => {
     const generated = await generate(Payment(), { ...options, generate: bounds, signal });
+    expect(generated._tag).toBe('Passed');
     const controls = generated.scenarios.map(input => input.steps.map(step => step.control));
     expect(controls).toHaveLength(4);
     expect(controls).toEqual(

@@ -83,7 +83,10 @@ jobs:
           for exact in true false; do
             ./node_modules/.bin/tsc --noEmit --strict --allowImportingTsExtensions --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" consumer/*.ts
           done
-          TLC_JAVA=/bin/false npm test -- list
+          # Vitest 5 defaults to static parsing. Log JVM startup even if an error report is ignored.
+          JAVA_TOOL_OPTIONS="-Xlog:arguments=trace:file=$PWD/discovery-jvm.log" npm test -- list --no-static-parse --json=collected.json
+          grep -Fq 'payment retries' collected.json
+          test ! -e discovery-jvm.log
           npm test -- run
 
   passed:
