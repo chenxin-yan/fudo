@@ -83,6 +83,8 @@ const Job = Spec.define('Job', {
 
 `Spec.read` gives the parent a read-only expression. An operation such as `store.save()` returns an update. The parent can combine it with another update in one atomic action without a direct write handle. All updates read the same previous state. An action without `when` is unconditional.
 
+Prefer returning `Spec.set(...)` directly from an exposed operation. Fudo copies mutable updates so later writes cannot change an action. A copy does not carry JavaScript class-private fields. If an update has getters that use those fields, return a frozen instance with its own assignment, e.g. `Object.freeze(Object.assign(new Guarded(ready), Spec.set(ready, false)))`. This keeps the original receiver for those getters.
+
 Mount repeated fragments with `parts: ({ replicas }) => ({ nodes: Spec.each(replicas, Replica) })`. Each copy has its own state, actions and fairness. A concrete loop constructs a finite model; it is not symbolic quantification. Never reuse state handles across builds.
 
 ## Assert a result or inspect a trace

@@ -68,6 +68,30 @@ describe.skipIf(!jar)('exposed fragment operations', () => {
     }
   });
 
+  it('invokes the declared function even when it owns a call or apply property', async () => {
+    const Child = Spec.fragment({
+      state: { ready: Schema.boolean() },
+      rules: ({ ready }) => [Spec.init(Expr.eq(ready, false)), Spec.invariant('Ready', ready)],
+      expose: ({ ready }) => ({
+        reset: Object.assign(() => Spec.set(ready, false), {
+          apply: () => {
+            throw new Error('not the operation');
+          },
+        }),
+      }),
+    });
+    const Model = Spec.define('Workflow', {
+      state: { active: Schema.boolean() },
+      parts: Object.assign(() => ({ job: Child }), { call: () => ({}) }),
+      rules: ({ active }, _, parts) => [
+        Spec.init(Expr.eq(active, true)),
+        Spec.action('Stay', { updates: [Spec.set(active, true)] }),
+        ...(parts.job ? [Spec.action('Reset', { updates: [parts.job.reset()] })] : []),
+      ],
+    });
+    await expect(Spec.check(Model(), { checker })).resolves.toMatchObject({ _tag: 'Violation', property: 'job.Ready' });
+  });
+
   it('keeps prototype methods and their receiver when capturing a definition', async () => {
     const Part = Spec.fragment({
       state: { ready: Schema.boolean() },
