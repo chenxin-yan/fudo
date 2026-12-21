@@ -13,6 +13,7 @@ export default defineConfig({
       'src/Spec.ts',
       'src/schema-public.ts',
       'src/Tlc.ts',
+      'src/testing.ts',
       'src/model/builder.ts',
       'src/verification/check.ts',
     ],
@@ -20,7 +21,8 @@ export default defineConfig({
     format: ['esm'],
     sourcemap: true,
   },
-  test: { testTimeout: 20_000 },
+  // Each integration worker starts its own JVMs. Bound contention without changing test budgets.
+  test: { testTimeout: 20_000, ...(process.env.TLA2TOOLS_JAR && { maxWorkers: 3 }) },
   run: {
     tasks: {
       ...typecheck,

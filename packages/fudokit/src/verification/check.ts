@@ -14,7 +14,11 @@ function positiveCount(value: number | undefined) {
   return value !== undefined && Number.isSafeInteger(value) && value > 0;
 }
 
-async function checkQuery(artifacts: Artifacts, checker: Checker, options: CheckOptions): Promise<Finding | Witness> {
+export async function checkQuery(
+  artifacts: Artifacts,
+  checker: Checker,
+  options: CheckOptions,
+): Promise<Finding | Witness> {
   options.signal?.throwIfAborted();
   const result = await checker.run(artifacts, options);
   options.signal?.throwIfAborted();

@@ -1,5 +1,5 @@
 import { shape } from '../Schema.ts';
-import type { Domain, MissingKey, Out } from '../Schema.ts';
+import type { Domain, InputError, MissingKey, Out } from '../Schema.ts';
 import { checkWrite } from './domain.ts';
 import { checkInitialLiterals, validateInit } from './init.ts';
 import { assignment, declarations, node } from './nodes.ts';
@@ -33,6 +33,7 @@ function qualify(scope: Scope, key: string) {
 }
 
 export interface Snapshot {
+  readonly input: string | InputError;
   readonly model: Model;
   readonly hasRootAction: (name: string) => boolean;
   readonly selectableField: (name: string) => StateNode | undefined;
@@ -215,7 +216,7 @@ export class Assembly {
     }
   }
 
-  finish(name: string): Snapshot {
+  finish(name: string, input: string | InputError): Snapshot {
     const states = Object.freeze([...this.states.values()]);
     if (!states.length) {
       invalid('states', 'Declare at least one state variable');
@@ -235,6 +236,7 @@ export class Assembly {
     });
     const { commands, fields } = this;
     return Object.freeze({
+      input,
       model: Object.freeze({ name, [declarations]: data }),
       hasRootAction: (key: string) => commands.has(key),
       selectableField: (key: string) => fields.get(key),

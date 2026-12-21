@@ -1,4 +1,5 @@
-import { decode } from '../Schema.ts';
+import { canonical } from '../canonical.ts';
+import { decode, InputError } from '../Schema.ts';
 import type { Domain, FieldOutput, In, MissingKey, Out, Validator } from '../Schema.ts';
 import { Assembly } from './assembly.ts';
 import type { Fields, Handles, Scope, Snapshot } from './assembly.ts';
@@ -249,7 +250,7 @@ export function define(
   const fields = Object.freeze(Object.fromEntries(entriesOf(state, 'state')));
   // Capture callbacks now, not when a caller may have reused the options object.
   const captured = input === undefined ? { fixed: callbacks(body) } : { input, parameterized: callbacks(body) };
-  function collect<I>(source: ReturnType<typeof callbacks<I>>, decoded: I) {
+  function collect<I>(source: ReturnType<typeof callbacks<I>>, decoded: I, encoded: string | InputError) {
     const assembly = new Assembly();
     const refs = assembly.allocate([], fields);
     const views = entriesOf(source.parts?.(decoded) ?? {}, 'parts').map(([key, part]) => {
@@ -265,7 +266,7 @@ export function define(
     const mounted = Object.fromEntries(views);
     Object.setPrototypeOf(mounted, null);
     assembly.add([], source.rules(refs, decoded, Object.freeze(mounted)));
-    return assembly.finish(name);
+    return assembly.finish(name, encoded);
   }
   const describe = (...args: Array<unknown>) =>
     Object.freeze({
@@ -276,11 +277,22 @@ export function define(
           invalid('input', input === undefined ? 'This specification takes no arguments' : 'Expected one argument');
         }
         if (captured.fixed) {
-          return collect(captured.fixed, undefined);
+          return collect(captured.fixed, undefined, '[]');
+        }
+        // A validator can mutate its argument or return an opaque value. Snapshot first,
+        // but only require portability if a caller later requests a replay identity.
+        let encoded: string | InputError;
+        try {
+          encoded = canonical(args);
+        } catch (error) {
+          if (!(error instanceof InputError)) {
+            throw error;
+          }
+          encoded = error;
         }
         const decoded = await decodeInput(captured.input, args[0], signal);
         signal?.throwIfAborted();
-        return collect(captured.parameterized, decoded.value);
+        return collect(captured.parameterized, decoded.value, encoded);
       },
     });
   Object.defineProperty(describe, 'name', { value: name });
@@ -311,6 +323,14 @@ export async function build(
   const snapshot = await instance[assemble](signal);
   signal?.throwIfAborted();
   return Object.freeze({ ...instance, [prepared]: snapshot, [assemble]: () => Promise.resolve(snapshot) });
+}
+
+export function inputOf(built: Built) {
+  const input = built[prepared].input;
+  if (input instanceof InputError) {
+    throw input;
+  }
+  return input;
 }
 
 export function modelOf(built: Built) {
