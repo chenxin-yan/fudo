@@ -31,21 +31,18 @@ export function fragment<const S extends Fields, const R extends Rules, const E 
   readonly rules: (state: Handles<S>) => R;
   readonly expose?: (state: Handles<S>) => E;
 }): Part<E, Values<S>, Actions<R>>;
-export function fragment({
-  state,
-  rules,
-  expose,
-}: {
+export function fragment(options: {
   readonly state: Fields;
   readonly rules: (state: Handles<Fields>) => Rules;
   readonly expose?: (state: Handles<Fields>) => Views;
 }): Part<Views, object, string> {
+  const { state, rules, expose } = options;
   const fields = Object.freeze(Object.fromEntries(entriesOf(state, 'state')));
   return Object.freeze({
     [mount](assembly: Assembly, scope: Scope) {
       const refs = assembly.allocate(scope, fields);
-      assembly.add(scope, rules(refs));
-      return assembly.expose(scope, expose?.(refs) ?? {});
+      assembly.add(scope, rules.call(options, refs));
+      return assembly.expose(scope, expose?.call(options, refs) ?? {});
     },
   });
 }
@@ -194,12 +191,16 @@ export function define(
     | (Body<Fields, undefined, Parts, Rules> & { readonly input?: never })
     | (Body<Fields, unknown, Parts, Rules> & { readonly input: Validator }),
 ): object {
-  const options = { ...body };
-  const fields = Object.freeze(Object.fromEntries(entriesOf(options.state, 'state')));
-  function collect<I>({ parts, rules }: Body<Fields, I, Parts, Rules>, decoded: I) {
+  const { input, state, parts, rules } = body;
+  const fields = Object.freeze(Object.fromEntries(entriesOf(state, 'state')));
+  function collect<I>(
+    decoded: I,
+    mountParts: Body<Fields, I, Parts, Rules>['parts'],
+    declare: Body<Fields, I, Parts, Rules>['rules'],
+  ) {
     const assembly = new Assembly();
     const refs = assembly.allocate([], fields);
-    const views = entriesOf(parts?.(decoded) ?? {}, 'parts').map(([key, part]) => {
+    const views = entriesOf(mountParts?.call(body, decoded) ?? {}, 'parts').map(([key, part]) => {
       segment(key, 'parts.' + key);
       if (!part || typeof part[mount] !== 'function') {
         invalid('parts.' + key, 'Expected a fragment; omit the key for an absent mount');
@@ -211,7 +212,7 @@ export function define(
     });
     const mounted = Object.fromEntries(views);
     Object.setPrototypeOf(mounted, null);
-    assembly.add([], rules(refs, decoded, Object.freeze(mounted)));
+    assembly.add([], declare.call(body, refs, decoded, Object.freeze(mounted)));
     return assembly.finish(name);
   }
   const describe = (...args: Array<unknown>) =>
@@ -219,22 +220,19 @@ export function define(
       name,
       [owner]: describe,
       async [assemble](signal?: AbortSignal) {
-        if (args.length !== (options.input === undefined ? 0 : 1)) {
-          invalid(
-            'input',
-            options.input === undefined ? 'This specification takes no arguments' : 'Expected one argument',
-          );
+        if (args.length !== (input === undefined ? 0 : 1)) {
+          invalid('input', input === undefined ? 'This specification takes no arguments' : 'Expected one argument');
         }
-        if (options.input === undefined) {
-          return collect(options, undefined);
+        if (input === undefined) {
+          return collect(undefined, parts, rules);
         }
-        const decoded = await decodeInput(options.input, args[0], signal);
+        const decoded = await decodeInput(input, args[0], signal);
         signal?.throwIfAborted();
-        return collect(options, decoded.value);
+        return collect(decoded.value, parts, rules);
       },
     });
   Object.defineProperty(describe, 'name', { value: name });
-  return Object.freeze(Object.assign(describe, { inputSchema: options.input }));
+  return Object.freeze(Object.assign(describe, { inputSchema: input }));
 }
 
 function isBuilt(instance: Instance): instance is Built {

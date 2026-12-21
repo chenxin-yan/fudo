@@ -60,6 +60,19 @@ export function captureOperation(path: string, write: Update): Update {
   // The parent may consume other properties (e.g. a guard) before declaring
   // the action. Preserve the operation's interface but always own the binding.
   const captured = captureUpdate(path, write);
+  // An immutable own data binding needs no copy. Keeping the original receiver
+  // matters for accessors backed by class-private fields.
+  const binding: unknown = Object.getOwnPropertyDescriptor(write, assignment)?.value;
+  if (
+    Object.isFrozen(write) &&
+    binding &&
+    typeof binding === 'object' &&
+    Object.isFrozen(binding) &&
+    Object.getOwnPropertyDescriptor(binding, 'target')?.value === captured[assignment].target &&
+    Object.getOwnPropertyDescriptor(binding, 'value')?.value === captured[assignment].value
+  ) {
+    return write;
+  }
   const copy = { ...captured };
   Object.setPrototypeOf(copy, Reflect.getPrototypeOf(write));
   Object.defineProperties(copy, {
