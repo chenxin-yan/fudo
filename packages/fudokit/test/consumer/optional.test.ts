@@ -40,7 +40,15 @@ it('includes both root and private values when indexing a mixed snapshot', async
     input: Schema.literals('store', 'cache'),
     state: { ready: Schema.boolean() },
     parts: name => ({ [name]: Store }),
-    rules: ({ ready }) => [Spec.init(Expr.eq(ready, true))],
+    rules: ({ ready }, name, parts) => {
+      // Check the declared type, independent of noUncheckedIndexedAccess.
+      expectTypeOf<undefined>().toExtend<(typeof parts)['store']>();
+      const selected = parts[name];
+      if (!selected) {
+        throw new Error('Missing store');
+      }
+      return [Spec.init(Expr.eq(ready, true)), Spec.action('Reset', { updates: [selected.reset()] })];
+    },
   });
   const Field = Spec.define('Field', {
     state: { [String('ready')]: Schema.boolean() },
@@ -55,7 +63,48 @@ it('includes both root and private values when indexing a mixed snapshot', async
   expectTypeOf<A['ready']>().toEqualTypeOf<boolean>();
   expectTypeOf<B['store']>().toEqualTypeOf<{ readonly saved: boolean }>();
   await Spec.build(Mounted('store'));
+  await Spec.build(Mounted('cache'));
   await Spec.build(Field());
+});
+
+it.each(['store', 'ready'])('allows the root field %s to occupy an absent mount', async name => {
+  const Model = Spec.define('SharedName', {
+    state: { [name]: Schema.boolean() },
+    parts: () => (name === 'store' ? {} : { store: Store }),
+    rules: state => {
+      expectTypeOf<undefined>().toExtend<(typeof state)['store']>();
+      const field = state[name];
+      if (!field) {
+        throw new Error('Missing field');
+      }
+      return [Spec.init(Expr.eq(field, true))];
+    },
+  });
+  type Snapshot = Spec.StateOf<typeof Model>;
+  expectTypeOf<{ store: true }>().toExtend<Snapshot>();
+  expectTypeOf<{ ready: true; store: { saved: false } }>().toExtend<Snapshot>();
+  expectTypeOf<Snapshot['store']>().toEqualTypeOf<boolean | { readonly saved: boolean } | undefined>();
+  await Spec.build(Model());
+});
+
+it('requires a presence check for a computed read alias', async () => {
+  const alias: string = 'current';
+  const Part = Spec.fragment({
+    state: { saved: Schema.boolean() },
+    rules: ({ saved }) => [Spec.init(Expr.eq(saved, true))],
+    expose: ({ saved }) => ({ [alias]: Spec.read(saved) }),
+  });
+  const Model = Spec.define('ComputedRead', {
+    state: {},
+    parts: () => ({ store: Part }),
+    rules: (_, __, { store }) => {
+      expectTypeOf<(typeof store)['missing']>().toEqualTypeOf<Spec.Read<boolean> | undefined>();
+      expect(store.missing).toBeUndefined();
+      const current = store[alias];
+      return current ? [Spec.invariant('Saved', current)] : [];
+    },
+  });
+  await Spec.build(Model());
 });
 
 it('requires narrowing for branch-selected and numeric mounts', async () => {
