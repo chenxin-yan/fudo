@@ -80,7 +80,7 @@ conformance('reachability', (check, checker) => {
       ],
     });
     const report = await check(Early());
-    expectTypeOf<'witness'>().not.toExtend<Spec.Report['reason']>();
+    expectTypeOf<'witness'>().not.toExtend<Spec.Report<typeof Early>['reason']>();
     expect(report).toMatchObject({
       _tag: 'Violation',
       reason: 'terminal-overlap',
@@ -141,5 +141,43 @@ conformance('reachability', (check, checker) => {
     expect(incomplete).toMatchObject({ _tag: 'Inconclusive', reason: 'incomplete-obligation', name: 'slow' });
     expect(incomplete.evidence).toBe(incomplete.reachability[0]?.evidence);
     expect(incomplete.reachability[0]).toMatchObject({ stop: { _tag: 'Inconclusive', reason: 'timeout' } });
+  });
+
+  it('keeps repeated scopes distinct in witnesses, including unexposed state and incoming actions', async () => {
+    const Replica = Spec.fragment({
+      state: { saved: Schema.boolean() },
+      rules: ({ saved }) => [
+        Spec.init(Expr.eq(saved, false)),
+        Spec.action('Save', { updates: [Spec.set(saved, true)] }),
+        Spec.reachable('Saved', saved),
+      ],
+    });
+    const Cluster = Spec.define('Cluster', {
+      input: Schema.natural(),
+      state: {},
+      parts: count => ({ nodes: Spec.each(count, Replica) }),
+      rules: () => [],
+    });
+    const report = await check(Cluster(2));
+    expect(report).toMatchObject({ _tag: 'Passed', distinctStates: 4 });
+    const initial = { state: { nodes: [{ saved: false }, { saved: false }] } };
+    expect(report.reachability).toMatchObject([
+      {
+        name: 'nodes[0].Saved',
+        _tag: 'Reached',
+        witness: [initial, { action: 'nodes[0].Save', state: { nodes: [{ saved: true }, { saved: false }] } }],
+      },
+      {
+        name: 'nodes[1].Saved',
+        _tag: 'Reached',
+        witness: [initial, { action: 'nodes[1].Save', state: { nodes: [{ saved: false }, { saved: true }] } }],
+      },
+    ]);
+    const second = report.reachability[1];
+    if (second?._tag !== 'Reached') {
+      throw new Error('Expected a witness for the second replica');
+    }
+    expectTypeOf(second.witness[0].state.nodes[1]?.saved).toEqualTypeOf<boolean | undefined>();
+    expectTypeOf(second.witness[1]?.action).toEqualTypeOf<`nodes[${number}].Save` | undefined>();
   });
 });

@@ -1,4 +1,4 @@
-import { expect, it } from 'vite-plus/test';
+import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 import { Expr, Schema, Spec } from '../../src/index.ts';
 import { conformance } from './providers.ts';
@@ -175,6 +175,7 @@ conformance('scalar semantics', check => {
     if (start._tag !== 'Violation' || start.reason !== 'schema') {
       throw new Error('Expected a schema violation');
     }
+    expectTypeOf(start.trace[0].state.n).toEqualTypeOf<number | boolean | string>();
     expect(start).toMatchObject({
       _tag: 'Violation',
       property: 'TypeOK',

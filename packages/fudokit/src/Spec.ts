@@ -1,9 +1,11 @@
 import { CheckerError } from './Checker.ts';
 import { build, modelOf } from './model/builder.ts';
-import type { Instance } from './model/builder.ts';
+import type { ActionOf, Instance, StateOf, Typed } from './model/builder.ts';
+import { VerificationError } from './verification/assert.ts';
 import { checkModel } from './verification/check.ts';
 import type { RunOptions } from './verification/check.ts';
-import type { Report } from './verification/report.ts';
+import { typed } from './verification/traces.ts';
+import type { Report as ModelReport, Trace as ModelTrace } from './verification/traces.ts';
 
 export { InputError } from './Schema.ts';
 export { build, define, each, fragment } from './model/builder.ts';
@@ -24,16 +26,26 @@ export {
 } from './model/rules.ts';
 export type { ActionOptions, Read, Rule } from './model/rules.ts';
 
-export { CheckerError };
-export type { RunOptions, Report };
+export { CheckerError, VerificationError };
+export type { RunOptions };
+export type Report<D extends Typed = Typed> = ModelReport<StateOf<D>, ActionOf<D>>;
+export type Trace<D extends Typed> = ModelTrace<StateOf<D>, ActionOf<D>>;
 export type { Evidence, Step, Loop, CheckOptions } from './Checker.ts';
 export type { Artifacts } from './tla/compile.ts';
 
 /** Build one snapshot for all queries. Non-passing verdicts are still reports. */
-export async function check(instance: Instance, options: RunOptions): Promise<Report> {
+export async function check<I extends Instance>(instance: I, options: RunOptions): Promise<Report<I>> {
   if (typeof options?.checker?.run !== 'function') {
     throw new CheckerError({ message: 'Supply an explicit checker' });
   }
   const model = modelOf(await build(instance, options));
-  return checkModel(model, options);
+  return typed<StateOf<I>, ActionOf<I>>(model, await checkModel(model, options));
+}
+
+/** Require a pass in a test. Construction, cancellation and checker failures propagate unchanged. */
+export async function assert(instance: Instance, options: RunOptions): Promise<void> {
+  const report = await check(instance, options);
+  if (report._tag !== 'Passed') {
+    throw new VerificationError(report);
+  }
 }

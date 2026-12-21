@@ -85,6 +85,20 @@ const Job = Spec.define('Job', {
 
 Mount repeated fragments with `parts: ({ replicas }) => ({ nodes: Spec.each(replicas, Replica) })`. Each copy has its own state, actions and fairness. A concrete loop constructs a finite model; it is not symbolic quantification. Never reuse state handles across builds.
 
+## Assert a result or inspect a trace
+
+Use `await Spec.assert(instance, { checker })` **instead of** `Spec.check` in a test that requires a pass. A non-pass throws `Spec.VerificationError` with the report. Input, model, cancellation and checker errors remain distinct. To test an expected violation, inspect the report directly:
+
+```ts
+const broken = await Spec.check(Counter({ limit: 10, stride: 3 }), { checker });
+if (broken._tag !== 'Violation' || broken.reason !== 'invariant' || broken.property !== 'WithinLimit') {
+  throw new Error('Expected WithinLimit to fail');
+}
+const counts = broken.trace.map(step => step.state.count); // 0, 3, 6, 9, 12
+```
+
+A witness or counterexample starts with a state and no incoming action. Subsequent steps carry the action that produced the state. The full model trace preserves private fields: `step.state.store.saved` uses the original field, not its exposed alias `count`. Repeated fragments form arrays with runtime lengths. Use `Spec.StateOf<typeof Job>`, `Spec.ActionOf<typeof Job>` and `Spec.Report<typeof Job>` for the model types. Narrow a finding by reason: a schema counterexample preserves the offending scalar rather than claiming a valid domain value.
+
 ## Check a model
 
 Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) before running a check:
