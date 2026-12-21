@@ -196,6 +196,16 @@ it('rejects selecting the same underlying field via two different read aliases',
   await expect(Both.bind(Model())).rejects.toThrow('store.b');
 });
 
+it('reads actual command and observation values when a getter shadows call', async () => {
+  const client = await Client.bind(Job());
+  const name = Object.assign(() => 'Finish', { call: () => 'Start' });
+  const phase = Object.assign(() => 'queued', { call: () => 'done' });
+  await expect(client.decodeCommand(Object.defineProperty({}, 'name', { get: name }))).rejects.toThrow('name');
+  await expect(client.decodeObservation(Object.defineProperty({}, 'phase', { get: phase }))).resolves.toEqual({
+    phase: 'queued',
+  });
+});
+
 it('reads a command name once and keeps paths when accessors throw', async () => {
   const client = await Client.bind(Job());
   let reads = 0;

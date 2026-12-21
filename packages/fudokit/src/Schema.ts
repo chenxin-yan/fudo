@@ -157,10 +157,30 @@ export async function decode<O>(schema: Validator<unknown, O>, value: unknown): 
 // A computed key is not guaranteed to exist, even without noUncheckedIndexedAccess.
 export type MissingKey<K extends PropertyKey> = Record<never, never> extends Record<K, 1> ? undefined : never;
 
-export function struct<const F extends Record<PropertyKey, Validator>>(
+// Read an own field exactly once, even if its getter shadows Function.prototype.call.
+export function readField(data: unknown, key: PropertyKey): { value: unknown } | undefined {
+  try {
+    const field: TypedPropertyDescriptor<unknown> | undefined = Object.getOwnPropertyDescriptor(data, key);
+    if (!field) {
+      return undefined;
+    }
+    const { get, value } = field;
+    return { value: get ? Function.prototype.call.call(get, data) : value };
+  } catch (error) {
+    throw new InputError([{ path: [key], message: 'Cannot read field' }], { cause: error });
+  }
+}
+
+// Plain --strict represents a missing branch of a conditional record with an
+// optional undefined property. Only present validators supply field types.
+type StructFields = Record<PropertyKey, Validator | undefined>;
+type FieldInput<T> = T extends Validator ? In<T> : never;
+export type FieldOutput<T> = T extends Validator ? Out<T> : never;
+
+export function struct<const F extends StructFields>(
   fields: F,
-): Validator<{ [K in keyof F]: In<F[K]> }, { [K in keyof F]: Out<F[K]> | MissingKey<K> }>;
-export function struct(fields: Record<PropertyKey, Validator>): Validator {
+): Validator<{ [K in keyof F]: FieldInput<F[K]> }, { [K in keyof F]: FieldOutput<F[K]> | MissingKey<K> }>;
+export function struct(fields: StructFields): Validator {
   const prototype: unknown = Object.getPrototypeOf(fields);
   if (prototype !== Object.prototype && prototype !== null) {
     throw new TypeError('Expected a plain schema record. Use a computed key for __proto__.');
@@ -183,17 +203,11 @@ export function struct(fields: Record<PropertyKey, Validator>): Validator {
         const out = {};
         Object.setPrototypeOf(out, null);
         for (const [key, schema] of entries) {
-          const field = Object.getOwnPropertyDescriptor(value, key);
+          const field = readField(value, key);
           if (!field) {
             return { issues: [{ path: [key], message: 'Missing field' }] };
           }
-          let input: unknown;
-          try {
-            input = field.get ? field.get.call(value) : field.value;
-          } catch (error) {
-            throw new InputError([{ path: [key], message: 'Cannot read field' }], { cause: error });
-          }
-          const result = await validate(schema, input, key);
+          const result = await validate(schema, field.value, key);
           if (result.issues) {
             return result;
           }

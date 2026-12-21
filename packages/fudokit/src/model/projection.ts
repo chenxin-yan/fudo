@@ -1,4 +1,4 @@
-import { decode, InputError } from '../Schema.ts';
+import { decode, InputError, readField } from '../Schema.ts';
 import type { Out, Validator } from '../Schema.ts';
 import { belongsTo, build, hasRootAction, selectableField } from './builder.ts';
 import type { Definition, Instance, Meta } from './builder.ts';
@@ -71,16 +71,6 @@ export type Observation<P extends Projected> = Awaited<ReturnType<Bound<P>['deco
 
 function issue(path: Array<PropertyKey>, message: string): never {
   throw new InputError([{ path, message }]);
-}
-
-// Distinguish an absent field from an explicitly supplied undefined value.
-function readField(data: unknown, key: string): { value: unknown } | undefined {
-  try {
-    const field = Object.getOwnPropertyDescriptor(data, key);
-    return field && { value: field.get ? field.get.call(data) : field.value };
-  } catch (error) {
-    throw new InputError([{ path: [key], message: 'Cannot read field' }], { cause: error });
-  }
 }
 
 async function decodeCommand(commands: ReadonlyMap<string, Binding>, data: unknown) {
