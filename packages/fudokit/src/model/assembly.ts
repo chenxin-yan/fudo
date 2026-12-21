@@ -1,3 +1,4 @@
+import type { Json } from '../canonical.ts';
 import { shape } from '../Schema.ts';
 import type { Domain, InputError, MissingKey, Out } from '../Schema.ts';
 import { checkWrite } from './domain.ts';
@@ -33,7 +34,7 @@ function qualify(scope: Scope, key: string) {
 }
 
 export interface Snapshot {
-  readonly input: string | InputError;
+  readonly input: Json | InputError;
   readonly model: Model;
   readonly hasRootAction: (name: string) => boolean;
   readonly selectableField: (name: string) => StateNode | undefined;
@@ -216,7 +217,7 @@ export class Assembly {
     }
   }
 
-  finish(name: string, input: string | InputError): Snapshot {
+  finish(name: string, input: Json | InputError): Snapshot {
     const states = Object.freeze([...this.states.values()]);
     if (!states.length) {
       invalid('states', 'Declare at least one state variable');

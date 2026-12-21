@@ -106,6 +106,18 @@ it('allows either participant to select one request from a union', async () => {
       excluded: [],
       observeAt: 'outcome',
     });
+  const invalid = (command: 'Ping' | 'Pong') => {
+    const roles = { observations: ['sent'], hidden: [], excluded: [], observeAt: 'outcome' } as const;
+    // @ts-expect-error Pong cannot be classified merely by appearing in the union.
+    const partial = Spec.project(Link, { ...roles, commands: [command], outcomes: { Ping: 'atomic' } });
+    const commands: Array<'Ping'> = ['Ping'];
+    // @ts-expect-error Ping is a request by virtue of its explicit outcome entry.
+    const overlap = Spec.project(Link, { ...roles, commands, outcomes: { Ping: ['Ping', 'Pong'] } });
+    return { partial, overlap };
+  };
+  const { partial, overlap } = invalid('Ping');
+  await expect(partial.bind(Link())).rejects.toThrow('Unclassified action');
+  await expect(overlap.bind(Link())).rejects.toThrow('Duplicate classification');
   expect((await participant('Ping').bind(Link())).outcomes).toEqual({ Ping: ['Pong'] });
   expect((await participant('Pong').bind(Link())).outcomes).toEqual({ Pong: ['Ping'] });
 });

@@ -186,6 +186,15 @@ it.each(['observe', 'close'])('rejects a late hook recorded during %s', async ph
   expect(opened.close).toHaveBeenCalledOnce();
 });
 
+it('calls the selected handler, not a function property named call', async () => {
+  const opened = session();
+  const replacement = vi.fn<() => 'close'>(() => 'close');
+  const close = Object.assign(opened.commands.close, { call: replacement });
+  await run(() => ({ ...opened, commands: { ...opened.commands, close } }));
+  expect(close).toHaveBeenCalledOnce();
+  expect(replacement).not.toHaveBeenCalled();
+});
+
 it('does not dispatch inherited Object methods as commands', async () => {
   const boundary = await Client.bind(Store());
   const command = { name: 'valueOf' };

@@ -20,19 +20,24 @@ export function checkDepth(path: Path) {
   }
 }
 
-/** RFC 8785 ordering and escaping, restricted to safe integer numbers. Never invoke getters or toJSON. */
-export function canonical(value: unknown): string {
+/** Snapshot data before validation can mutate it. Preserve shared subtrees until serialization. */
+export function captureJson(value: unknown): Json {
   const active = new Set<object>();
-  function encode(item: unknown, path: Path): string {
+  const copies = new Map<object, Json>();
+  function copy(item: unknown, path: Path): Json {
     checkDepth(path);
     if (typeof item === 'string') {
-      return JSON.stringify(checkString(item, path));
+      return checkString(item, path);
     }
-    if (item === null || typeof item === 'boolean' || Number.isSafeInteger(item)) {
-      return JSON.stringify(item);
+    if (item === null || typeof item === 'boolean' || (typeof item === 'number' && Number.isSafeInteger(item))) {
+      return item;
     }
     if (typeof item !== 'object' || active.has(item)) {
       invalid(path, 'Expected acyclic JSON with safe integers');
+    }
+    const previous = copies.get(item);
+    if (previous !== undefined) {
+      return previous;
     }
     active.add(item);
     const array = Array.isArray(item);
@@ -47,8 +52,8 @@ export function canonical(value: unknown): string {
     if (array && keys.length !== item.length + 1) {
       invalid(path, 'Expected a dense array without extra fields');
     }
-    const entries: Array<string> = [];
-    for (const key of array ? keys : keys.sort()) {
+    const entries: Array<[string, Json]> = [];
+    for (const key of keys) {
       if (array && key === 'length') {
         continue;
       }
@@ -57,18 +62,35 @@ export function canonical(value: unknown): string {
       if (!field?.enumerable || !('value' in field) || (array && key !== String(entries.length))) {
         invalid(at, 'Expected an enumerable JSON data field');
       }
-      const encoded = encode(field.value, at);
-      entries.push(array ? encoded : `${JSON.stringify(checkString(key, at))}:${encoded}`);
+      entries.push([checkString(key, at), copy(field.value, at)]);
     }
     active.delete(item);
-    return array ? `[${entries.join(',')}]` : `{${entries.join(',')}}`;
+    const result = Object.freeze(array ? entries.map(([, child]) => child) : Object.fromEntries(entries));
+    copies.set(item, result);
+    return result;
   }
   try {
-    return encode(value, []);
+    return copy(value, []);
   } catch (error) {
     if (error instanceof InputError) {
       throw error;
     }
     return invalid([], 'Cannot read JSON data');
   }
+}
+
+function encode(item: Json, path: Path): string {
+  checkDepth(path);
+  if (item === null || typeof item !== 'object') {
+    return JSON.stringify(item);
+  }
+  if (Array.isArray(item)) {
+    return '[' + item.map((child: Json, i) => encode(child, [...path, i])).join(',') + ']';
+  }
+  const fields = Object.entries<Json>(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return '{' + fields.map(([key, child]) => JSON.stringify(key) + ':' + encode(child, [...path, key])).join(',') + '}';
+}
+/** RFC 8785 ordering and escaping, restricted to safe integer numbers. Never invoke getters or toJSON. */
+export function canonical(value: unknown): string {
+  return encode(captureJson(value), []);
 }

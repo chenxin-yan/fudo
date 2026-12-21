@@ -1,4 +1,5 @@
-import { canonical } from '../canonical.ts';
+import { captureJson } from '../canonical.ts';
+import type { Json } from '../canonical.ts';
 import { decode, decodeWithSignal, InputError } from '../Schema.ts';
 import type { Domain, FieldOutput, In, MissingKey, Out, Validator } from '../Schema.ts';
 import { Assembly } from './assembly.ts';
@@ -234,7 +235,7 @@ export function define(
   const fields = Object.freeze(Object.fromEntries(entriesOf(state, 'state')));
   // Capture callbacks now, not when a caller may have reused the options object.
   const captured = input === undefined ? { fixed: callbacks(body) } : { input, parameterized: callbacks(body) };
-  function collect<I>(source: ReturnType<typeof callbacks<I>>, decoded: I, encoded: string | InputError) {
+  function collect<I>(source: ReturnType<typeof callbacks<I>>, decoded: I, encoded: Json | InputError) {
     const assembly = new Assembly();
     const refs = assembly.allocate([], fields);
     const views = entriesOf(source.parts?.(decoded) ?? {}, 'parts').map(([key, part]) => {
@@ -261,13 +262,13 @@ export function define(
           invalid('input', input === undefined ? 'This specification takes no arguments' : 'Expected one argument');
         }
         if (captured.fixed) {
-          return collect(captured.fixed, undefined, '[]');
+          return collect(captured.fixed, undefined, Object.freeze([]));
         }
         // A validator can mutate its argument or return an opaque value. Snapshot first,
         // but only require portability if a caller later requests a replay identity.
-        let encoded: string | InputError;
+        let encoded: Json | InputError;
         try {
-          encoded = canonical(args);
+          encoded = captureJson(args);
         } catch (error) {
           if (!(error instanceof InputError)) {
             throw error;
