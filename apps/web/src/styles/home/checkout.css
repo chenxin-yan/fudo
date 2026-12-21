@@ -29,6 +29,51 @@
     --tint: #e8f7ef;
     --stroke: #7ab99e;
   }
+  .dark & {
+    .race {
+      --signal: #ff986d;
+      --tint: #39251e;
+      --stroke: #b95a36;
+    }
+    .correct .race {
+      --signal: #7ae0b1;
+      --tint: #15352a;
+      --stroke: #398767;
+    }
+    .events:before,
+    .events:after {
+      background: repeating-linear-gradient(#54645e 0 4px, transparent 4px 9px);
+    }
+    .balance:before,
+    .balance:not(.final):after {
+      background: #54645e;
+    }
+    .balance:not(.final) > span {
+      background: var(--soft);
+      border-color: var(--rule);
+    }
+    .read {
+      color: var(--sub);
+    }
+    .pair {
+      background: var(--code-panel);
+    }
+    .pair button[aria-pressed='true'] {
+      background: var(--rule);
+    }
+    .ok {
+      color: #7ae0b1;
+    }
+    .miss {
+      color: var(--hot);
+    }
+    .sample {
+      box-shadow: 0 0 0 1px var(--rule);
+    }
+    .checklist {
+      background: var(--soft);
+    }
+  }
   .lanes {
     display: grid;
     grid-template-columns: var(--server-width) 1fr var(--server-width);
@@ -133,7 +178,7 @@
     top: 50%;
     transform: translate(-50%, -50%);
     z-index: 1;
-    background: white;
+    background: var(--canvas);
     padding-inline: 0.6em;
     text-align: center;
     font: 400 16px/1.2 var(--mono);
@@ -221,7 +266,7 @@
 
   #how {
     background: var(--soft);
-    border-block: 1px solid #eceee9;
+    border-block: 1px solid var(--divider);
   }
   .teach {
     display: grid;
@@ -250,7 +295,7 @@
   }
   .sample {
     color: #f3f4ef;
-    background: var(--graphite);
+    background: var(--code-panel);
     border-radius: 12px;
     overflow: hidden;
   }
@@ -596,7 +641,7 @@
     min-height: 41px;
     border-radius: 7px;
     background: var(--ink);
-    color: white;
+    color: var(--canvas);
     padding: 0 16px;
     min-width: 145px;
     font-size: 14px;
@@ -616,7 +661,7 @@
   }
   .workbench .query {
     container-type: inline-size;
-    background: var(--graphite);
+    background: var(--code-panel);
     color: #fff;
     display: flex;
     flex-direction: column;

@@ -27,6 +27,8 @@ Use Inlay orange (`#f4511b`) for a small mark, a punctuation point or a current-
 
 Use **Outfit** for headings, prose and controls. Use **DM Mono** for code, commands and technical values. Serve both locally. Set headings at medium weight with tight spacing; give prose normal spacing and a line height near 1.7. Keep code spacing literal.
 
+The homepage and documentation share one theme preference. Follow the system until the reader chooses a theme. Keep the orange core, lit glass edges and dark code surfaces in both themes. Adapt the surrounding light, diagram labels and status colors to the canvas.
+
 ## Give each surface one job
 
 **Homepage — demonstrate.** Keep the first screen compact enough to reveal the start of the example on a typical laptop. Limit header links to Documentation and GitHub. Move from the race to the spec, the implementation tests, interchangeable tools and installation. Keep the architecture independent of the example: “Your spec,” not “Coupon spec.”
@@ -60,5 +62,5 @@ Reserve space for the longest state. In the race, anchor both servers and the or
 1. Can someone describe the bug and the fix without reading an API reference?
 2. Check a phone, a laptop and a wide screen. Try a long heading, a long line of code and a table. Check the opening frame, transitions and final state for overlap and layout shifts.
 3. Use the keyboard to navigate, search, copy and retry. Keep focus visible. With reduced motion, show the information immediately and retain manual controls.
-4. Check light and dark docs, including search, code, active navigation and links. Aim for at least 4.5:1 contrast for body text and 3:1 for large text and essential controls.
+4. Check both themes across the homepage and docs, including the diagram, search, code, active navigation and links. Aim for at least 4.5:1 contrast for body text and 3:1 for large text and essential controls.
 5. Verify examples against the intended API. Distinguish an illustrative demo from a live checker, and confirm package and provider availability before publishing.

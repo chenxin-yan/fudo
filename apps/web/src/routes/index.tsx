@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
+import { ThemeSwitch } from 'fumadocs-ui/layouts/shared/slots/theme-switch';
 
 import { Architecture } from '@/components/home/architecture';
 import { Checkout } from '@/components/home/checkout';
@@ -70,6 +71,7 @@ function Home() {
           <Brand />
           <nav aria-label="Main">
             <Resources />
+            <ThemeSwitch className="theme-switch" />
           </nav>
         </header>
         <div className="mast wrap">

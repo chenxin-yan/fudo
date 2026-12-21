@@ -1,6 +1,6 @@
 /* Fumadocs mounts dialogs outside the page layout. Theme them at the root. */
 :root {
-  --color-fd-background: #fff;
+  --color-fd-background: var(--canvas);
   --color-fd-foreground: var(--ink);
   --color-fd-muted: var(--soft);
   --color-fd-muted-foreground: var(--sub);
@@ -20,18 +20,10 @@
 }
 
 .dark {
-  --color-fd-background: #171a19;
-  --color-fd-foreground: #f8f9f6;
-  --color-fd-muted: #202523;
-  --color-fd-muted-foreground: #b5bfb9;
-  --color-fd-card: #202523;
-  --color-fd-card-foreground: var(--color-fd-foreground);
-  --color-fd-border: #383f3b;
-  --color-fd-primary: #ff986d;
-  --color-fd-primary-foreground: var(--ink);
+  --color-fd-primary-foreground: var(--canvas);
   --color-fd-secondary: #292f2d;
   --color-fd-secondary-foreground: var(--color-fd-foreground);
-  --color-fd-popover: #202523;
+  --color-fd-popover: var(--soft);
   --color-fd-popover-foreground: var(--color-fd-foreground);
   --color-fd-accent: #303733;
   --color-fd-accent-foreground: var(--color-fd-foreground);

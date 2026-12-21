@@ -26,7 +26,7 @@
     box-shadow: inset 0 -2px var(--accent);
   }
   .cmd {
-    background: var(--ink);
+    background: var(--code-panel);
     color: white;
     padding: 14px 21px;
     flex-wrap: nowrap;
@@ -54,7 +54,7 @@
     right: 0;
     padding: 6px 13px;
     background: var(--ink);
-    color: white;
+    color: var(--canvas);
     border-radius: 6px;
     font-size: 13px;
   }
@@ -102,7 +102,7 @@
   }
   #architecture {
     background: var(--soft);
-    border-block: 1px solid #eceee9;
+    border-block: 1px solid var(--divider);
   }
   .wiring {
     display: grid;
@@ -151,7 +151,7 @@
     padding: 22px 5%;
     border-radius: 14px;
     border: 1px solid var(--rule);
-    background: white;
+    background: var(--canvas);
   }
 
   .wheel {
@@ -179,8 +179,20 @@
     font: 400 13px/1.4 Outfit;
     color: var(--sub);
   }
-  #start {
-    background: white;
+  .dark & {
+    .cmd {
+      box-shadow: inset 0 0 0 1px var(--rule);
+    }
+    .fork {
+      stroke: #72837c;
+    }
+    .slots:before,
+    .slot:before {
+      border-color: #72837c;
+    }
+    footer {
+      background: #101312;
+    }
   }
   footer {
     display: block;

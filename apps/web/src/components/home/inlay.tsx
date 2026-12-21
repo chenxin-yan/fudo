@@ -60,29 +60,29 @@ function GlassStack() {
       <defs>
         <path id="mark" d="M3 3H46L38 14H3ZM3 19H33L25 30H3ZM3 35H20L12 46H3Z" />
         <linearGradient id="glass" x1="0" y1="0" x2=".9" y2=".8">
-          <stop stopColor="#f9fffc" stopOpacity=".9" />
-          <stop offset=".25" stopColor="#c5d2d2" stopOpacity=".56" />
-          <stop offset=".48" stopColor="#fff" stopOpacity=".86" />
-          <stop offset=".65" stopColor="#e4eeee" stopOpacity=".6" />
-          <stop offset="1" stopColor="#a3b8b9" stopOpacity=".77" />
+          <stop stopColor="var(--glass-glint, #f9fffc)" stopOpacity=".9" />
+          <stop offset=".25" stopColor="var(--glass-shade, #c5d2d2)" stopOpacity=".56" />
+          <stop offset=".48" stopColor="var(--glass-reflection, #fff)" stopOpacity=".86" />
+          <stop offset=".65" stopColor="var(--glass-tint, #e4eeee)" stopOpacity=".6" />
+          <stop offset="1" stopColor="var(--glass-shade, #a3b8b9)" stopOpacity=".77" />
         </linearGradient>
         <linearGradient id="edge">
-          <stop stopColor="#657c7c" />
-          <stop offset=".008" stopColor="#e8ffff" />
-          <stop offset=".025" stopColor="#8fa5a5" />
-          <stop offset=".04" stopColor="#d2dfdf" />
-          <stop offset=".17" stopColor="#fafdfd" />
-          <stop offset=".38" stopColor="#afc0c1" />
-          <stop offset=".52" stopColor="#eef9f9" />
-          <stop offset=".562" stopColor="#93a7a8" />
-          <stop offset=".576" stopColor="#faffff" />
-          <stop offset=".59" stopColor="#72898a" />
-          <stop offset=".615" stopColor="#b6cbcd" />
-          <stop offset=".74" stopColor="#809497" />
-          <stop offset=".91" stopColor="#d1e1e1" />
-          <stop offset=".972" stopColor="#8a9c9e" />
-          <stop offset=".987" stopColor="#f1ffff" />
-          <stop offset="1" stopColor="#547174" />
+          <stop stopColor="var(--glass-deep, #657c7c)" />
+          <stop offset=".008" stopColor="var(--glass-rim, #e8ffff)" />
+          <stop offset=".025" stopColor="var(--glass-shade, #8fa5a5)" />
+          <stop offset=".04" stopColor="var(--glass-tint, #d2dfdf)" />
+          <stop offset=".17" stopColor="var(--glass-wall, #fafdfd)" />
+          <stop offset=".38" stopColor="var(--glass-shade, #afc0c1)" />
+          <stop offset=".52" stopColor="var(--glass-tint, #eef9f9)" />
+          <stop offset=".562" stopColor="var(--glass-deep, #93a7a8)" />
+          <stop offset=".576" stopColor="var(--glass-rim, #faffff)" />
+          <stop offset=".59" stopColor="var(--glass-deep, #72898a)" />
+          <stop offset=".615" stopColor="var(--glass-tint, #b6cbcd)" />
+          <stop offset=".74" stopColor="var(--glass-shade, #809497)" />
+          <stop offset=".91" stopColor="var(--glass-wall, #d1e1e1)" />
+          <stop offset=".972" stopColor="var(--glass-shade, #8a9c9e)" />
+          <stop offset=".987" stopColor="var(--glass-rim, #f1ffff)" />
+          <stop offset="1" stopColor="var(--glass-deep, #547174)" />
         </linearGradient>
         <linearGradient id="fire" x2=".85" y2=".8">
           <stop stopColor="#ffab5a" />
@@ -136,22 +136,47 @@ function GlassStack() {
         <clipPath id="cut">
           <use href="#face" />
         </clipPath>
-        <g id="slab">
-          <use href="#face" y="63" fill="#768c8e" fillOpacity=".38" stroke="#728b8b" strokeWidth="2" />
-          <use href="#face" y="56" fill="#e7f3f2" fillOpacity=".37" stroke="white" strokeWidth="3" />
-          <use href="#face" y="46" fill="none" stroke="#faffff" strokeWidth="1.5" />
+        <g id="slab" stroke="var(--glass-rim, white)">
+          <use
+            href="#face"
+            y="63"
+            fill="var(--glass-deep, #768c8e)"
+            fillOpacity=".38"
+            stroke="#728b8b"
+            strokeWidth="2"
+          />
+          <use
+            href="#face"
+            y="56"
+            fill="var(--glass-shade, #e7f3f2)"
+            fillOpacity=".37"
+
+            strokeWidth="3"
+          />
+          <use href="#face" y="46" fill="none" stroke="var(--glass-tint, #faffff)" strokeWidth="1.5" />
           <use href="#wall" fill="url(#edge)" fillOpacity=".88" stroke="#718687" strokeWidth=".8" />
           <path
             d="M83 237Q84 244 97 249L370 350Q390 357 403 348L609 222Q616 218 616 211"
             fill="none"
-            stroke="white"
+
             strokeWidth="2.5"
           />
-          <path d="M86 192L86 235M390 302V353M614 170V208" stroke="white" opacity=".85" strokeWidth="2.5" />
-          <use href="#face" fill="url(#glass)" stroke="white" strokeWidth="3" />
+          <path
+            d="M86 192L86 235M390 302V353M614 170V208"
+
+            opacity=".85"
+            strokeWidth="2.5"
+          />
+          <use href="#face" fill="url(#glass)" strokeWidth="3" />
           <use href="#face" transform="translate(8 4) scale(.977)" stroke="#718888" strokeOpacity=".5" fill="none" />
-          <use href="#face" transform="translate(12 6) scale(.966)" stroke="white" strokeOpacity=".9" fill="none" />
-          <g clipPath="url(#cut)" opacity=".43" fill="url(#shine)">
+          <use
+            href="#face"
+            transform="translate(12 6) scale(.966)"
+
+            strokeOpacity=".9"
+            fill="none"
+          />
+          <g clipPath="url(#cut)" opacity="var(--glass-shine, .43)" fill="url(#shine)" stroke="none">
             <path d="M-30 190L199 13H327L56 254ZM305 320L551 37H588L376 320Z" />
           </g>
         </g>
@@ -223,7 +248,7 @@ function GlassStack() {
           <use href="#mark" y="1" fill="#6d8385" opacity=".46" />
           <use href="#mark" fill="#fff" opacity=".93" stroke="white" strokeWidth=".4" />
         </g>
-        <path d="M97 166L291 50Q307 40 325 47L603 147" stroke="white" fill="none" strokeWidth="2" />
+        <path d="M97 166L291 50Q307 40 325 47L603 147" stroke="var(--glass-rim, white)" fill="none" strokeWidth="2" />
         <text className="verb" fill="#2f4141" transform="matrix(1 .366 0 1 120 240)">
           Specify
         </text>

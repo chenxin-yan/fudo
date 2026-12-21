@@ -1,11 +1,23 @@
 html:has(.landing) {
-  background: white;
-  color-scheme: light;
+  background: var(--canvas);
 }
+
 .landing {
   --mono: var(--font-mono);
+  --divider: #eceee9;
+  --hero: #f8f9f6;
+  --halo: #e6ece9;
+  --code-panel: var(--graphite);
+
+  .dark & {
+    --divider: var(--rule);
+    --hero: #141817;
+    --halo: #2a3431;
+    --code-panel: #101312;
+  }
+
   color: var(--ink);
-  background: #fff;
+  background: var(--canvas);
   font: 400 17px/1.52 var(--font-sans);
   letter-spacing: -0.008em;
   -webkit-font-smoothing: antialiased;
@@ -122,7 +134,7 @@ html:has(.landing) {
   .primary {
     display: inline-flex;
     justify-content: center;
-    color: #fff;
+    color: var(--canvas);
     background: var(--ink);
     gap: 20px;
     font-size: 16px;
@@ -133,16 +145,39 @@ html:has(.landing) {
     height: 52px;
   }
   .primary:hover {
-    color: white;
-    background: #303533;
+    color: var(--canvas);
+    background: color-mix(in srgb, var(--ink) 88%, var(--canvas));
   }
   #hero {
     overflow: clip;
-    background: radial-gradient(ellipse 46% 68% at 78% 54%, #e6ece9, transparent), #f8f9f6;
-    border-bottom: 1px solid #eaede9;
+    background: radial-gradient(ellipse 46% 68% at 78% 54%, var(--halo), transparent), var(--hero);
+    border-bottom: 1px solid var(--divider);
   }
   header {
     height: 78px;
+    gap: 8px;
+  }
+  button.theme-switch {
+    justify-content: center;
+    width: 38px;
+    margin-inline: -9px;
+    color: var(--sub);
+  }
+  .theme-switch:hover {
+    background: var(--color-fd-accent);
+    color: var(--ink);
+  }
+  .theme-switch svg {
+    color: inherit;
+    width: 19px;
+    height: 19px;
+    padding: 0;
+    fill: none;
+  }
+  /* Show the destination theme without waiting for hydration. */
+  :root:not(.dark) & .theme-switch .lucide-sun,
+  .dark & .theme-switch .lucide-moon {
+    display: none;
   }
   nav {
     gap: 32px;
@@ -270,6 +305,11 @@ html:has(.landing) {
       padding-top: 21px;
     }
   }
+  @media (max-width: 390px) {
+    header.wrap {
+      width: calc(100% - 24px);
+    }
+  }
   @media (max-width: 365px) {
     .pitch p {
       font-size: 15px;
@@ -359,6 +399,31 @@ html:has(.landing) {
     pointer-events: none;
     overflow: visible;
     display: block;
+  }
+  .dark & .art {
+    --glass-deep: #101715;
+    --glass-shade: #1c2725;
+    --glass-wall: #34423f;
+    --glass-tint: #475b57;
+    --glass-reflection: #546661;
+    --glass-glint: #869992;
+    --glass-rim: #aabdb6;
+    --glass-shine: 0.16;
+
+    .cast-shadow > * {
+      fill: black;
+      opacity: 0.55;
+    }
+    #lid .frost {
+      fill: var(--glass-deep);
+    }
+    #lid text,
+    #base text {
+      fill: var(--ink);
+    }
+    #slab use[href='#wall'] {
+      fill-opacity: 1;
+    }
   }
   .art #lid {
     transform: translateY(calc(161px - var(--separation)));

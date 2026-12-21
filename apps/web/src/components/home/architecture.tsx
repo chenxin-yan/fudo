@@ -68,9 +68,9 @@ export function Architecture() {
                 strokeLinejoin="round"
                 aria-hidden="true"
               >
-                <path d="M5 50l37-19 37 19-37 20Z" fill="#fff" />
+                <path d="M5 50l37-19 37 19-37 20Z" fill="var(--canvas)" />
                 <path d="M5 39l37-19 37 19-37 20Z" fill="#f4511b" stroke="#f4511b" />
-                <path d="M5 28 42 9l37 19-37 20Z" fill="#fff" />
+                <path d="M5 28 42 9l37 19-37 20Z" fill="var(--canvas)" />
                 <path d="M27 27l9-5 20 4-10 5z" fill="currentColor" stroke="none" />
               </svg>
             </div>

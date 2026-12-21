@@ -29,6 +29,7 @@
 }
 
 :root {
+  --canvas: #fff;
   --ink: #181a19;
   --sub: #535a57;
   --rule: #d9ddda;
@@ -36,6 +37,15 @@
   --hot: #b1340c;
   --soft: #f6f7f4;
   --graphite: #191d1c;
+}
+
+.dark {
+  --canvas: #171a19;
+  --ink: #f8f9f6;
+  --sub: #b5bfb9;
+  --rule: #383f3b;
+  --hot: #ff986d;
+  --soft: #202523;
 }
 
 .wordmark {
