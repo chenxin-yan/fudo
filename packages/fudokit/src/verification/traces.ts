@@ -144,14 +144,17 @@ export function typed(model: Model, report: Untyped): Report<unknown, string> {
 
   // makeReport shares the deciding run's path with the summary. Keep one
   // snapshot of that counterexample, including when it is very long.
-  const decisive = 'trace' in report ? trace(report.trace, report.reason === 'schema') : undefined;
+  const decisive =
+    report._tag === 'Violation' || report._tag === 'Deadlock'
+      ? { source: report.trace, reason: report.reason, path: trace(report.trace, report.reason === 'schema') }
+      : undefined;
   function failure(result: Exclude<Finding, { _tag: 'Passed' }>) {
     if (result._tag === 'Inconclusive') {
       return result;
     }
     const path =
-      decisive && 'trace' in report && report.trace === result.trace && report.reason === result.reason
-        ? decisive
+      decisive && decisive.source === result.trace && decisive.reason === result.reason
+        ? decisive.path
         : trace(result.trace, result.reason === 'schema');
     if (result.reason === 'temporal') {
       return { ...result, trace: path, loop: loop(result.loop, path.length) };

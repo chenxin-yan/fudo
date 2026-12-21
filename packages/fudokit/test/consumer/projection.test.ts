@@ -114,6 +114,23 @@ it('keeps async decoding at the command boundary and preserves a branded payload
   await expect(api.decodeObservation({})).resolves.toEqual({});
 });
 
+it('preserves non-enumerable issue messages and does not assimilate thenable payloads', async () => {
+  const id = Promise.resolve(5);
+  const payload: Schema.Validator<string, Promise<number>> = {
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate: value => (value === 'valid' ? { value: id } : { issues: [new Error('Bad ID')] }),
+    },
+  };
+  const Api = Spec.project(Job, { commands: [Spec.command('Start', payload)], observations: [] });
+  const client = await Api.bind(Job());
+  const command = await client.decodeCommand({ name: 'Start', payload: 'valid' });
+  expectTypeOf(command.payload).toEqualTypeOf<Promise<number>>();
+  expect(command.payload).toBe(id);
+  await expect(client.decodeCommand({ name: 'Start', payload: 'wrong' })).rejects.toThrow('payload: Bad ID');
+});
+
 it('does not promise a conditional action or observation', async () => {
   const Switch = Spec.define('Switch', {
     input: Schema.boolean(),
@@ -140,7 +157,10 @@ it('does not promise a conditional action or observation', async () => {
   expectTypeOf<{ name: 'Start' }>().toExtend<Possible>();
   expectTypeOf<{ name: 'Start'; payload: number }>().toExtend<Possible>();
   expectTypeOf<{ name: 'Start'; payload: string }>().not.toExtend<Possible>();
-  expectTypeOf<Spec.Observation<ReturnType<typeof maybe>>>().not.toExtend<{ phase: string }>();
+  expectTypeOf<Spec.Observation<ReturnType<typeof maybe>>>().toBeUnknown();
+  const empty = await (await maybe(false).bind(Job())).decodeObservation({});
+  // @ts-expect-error The empty branch has no phase. Narrow before reading it.
+  expect(empty.phase).toBeUndefined();
   await expect((await maybe(true).bind(Job())).decodeCommand({ name: 'Start' })).rejects.toThrow('payload');
   await expect((await maybe(false).bind(Job())).decodeCommand({ name: 'Start' })).resolves.toEqual({ name: 'Start' });
 });

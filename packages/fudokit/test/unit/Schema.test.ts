@@ -30,8 +30,7 @@ it('decodes a nested Standard Schema once and preserves encoded and decoded type
     readonly role: 'owner' | 'guest';
   }>();
   await expect(decode(input, { user: { name: 'Alice' }, role: 'owner' })).resolves.toEqual({
-    user: { name: 5 },
-    role: 'owner',
+    value: { user: { name: 5 }, role: 'owner' },
   });
   expect(calls).toBe(1);
 });
@@ -65,7 +64,7 @@ it('preserves vendor paths and distinguishes a rejected decoder from invalid dat
 it('requires exact own fields and treats prototype names as data', async () => {
   const input = struct({ ['__proto__']: boolean() });
   const data = { ['__proto__']: false };
-  await expect(decode(input, data)).resolves.toStrictEqual(data);
+  await expect(decode(input, data)).resolves.toStrictEqual({ value: data });
   await expect(decode(input, {})).rejects.toThrow('input.__proto__: Missing field');
   await expect(decode(input, { ...data, extra: 0 })).rejects.toThrow('input.extra: Unexpected field');
   await expect(decode(input, [])).rejects.toThrow('Expected an object');
@@ -91,7 +90,7 @@ it('rejects invalid bounds and nonintegral literals before constructing a domain
 it('validates concrete scalars without coercion and limits symbolic constants to signed 32-bit integers', async () => {
   const input = struct({ enabled: boolean(), count: natural(), level: literals(1, 3) });
   const data = { enabled: true, count: Number.MAX_SAFE_INTEGER, level: 3 };
-  await expect(decode(input, data)).resolves.toEqual(data);
+  await expect(decode(input, data)).resolves.toEqual({ value: data });
   for (const invalid of [{ enabled: 1 }, { count: -1 }, { count: 0.5 }, { count: 2 ** 53 }, { level: 2 }]) {
     await expect(decode(input, { ...data, ...invalid })).rejects.toThrow(InputError);
   }

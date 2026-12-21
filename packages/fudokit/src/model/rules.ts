@@ -6,11 +6,11 @@ const writable = Symbol('writable');
 const view = Symbol('view');
 
 export function handle(state: StateNode) {
-  return Object.freeze(Object.assign({ [node]: state, [writable]: true }, proto));
+  return Object.freeze(Object.assign({ [node]: state, [writable]: state }, proto));
 }
 
 function targetOf<A extends Scalar>(target: State<A>) {
-  if (typeof target !== 'object' || target === null || !(writable in target)) {
+  if (typeof target !== 'object' || target === null || !(writable in target) || target[writable] !== target[node]) {
     invalid('state', 'Expected a writable state handle');
   }
   return target[node];

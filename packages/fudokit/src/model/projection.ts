@@ -31,13 +31,16 @@ type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true
 type Varies<K extends string> = Record<never, never> extends Record<K, true> ? true : IsUnion<K>;
 
 // A variable list or even one computed key cannot guarantee a fixed object shape.
-type Observed<Fields, Keys extends ReadonlyArray<keyof Fields & string>> = number extends Keys['length']
-  ? unknown
-  : true extends { [I in keyof Keys]: Varies<Keys[I]> }[number]
+type Observed<Fields, Keys extends ReadonlyArray<keyof Fields & string>> =
+  true extends IsUnion<Keys>
     ? unknown
-    : Keys extends readonly []
-      ? Readonly<Record<string, never>>
-      : Readonly<Pick<Fields, Keys[number]>>;
+    : number extends Keys['length']
+      ? unknown
+      : true extends { [I in keyof Keys]: Varies<Keys[I]> }[number]
+        ? unknown
+        : Keys extends readonly []
+          ? Readonly<Record<string, never>>
+          : Readonly<Pick<Fields, Keys[number]>>;
 
 interface Decoders<C, O> {
   readonly decodeCommand: (data: unknown) => Promise<C>;
@@ -86,13 +89,14 @@ async function decodeCommand(commands: ReadonlyMap<string, Binding>, data: unkno
     return issue(['payload'], 'Missing field');
   }
   try {
-    return { name, payload: await decode(payload, data.payload) };
+    const decoded = await decode(payload, data.payload);
+    return { name, payload: decoded.value };
   } catch (error) {
     if (!(error instanceof InputError)) {
       throw error;
     }
     throw new InputError(
-      error.issues.map(i => ({ ...i, path: ['payload', ...(i.path ?? [])] })),
+      error.issues.map(i => ({ message: i.message, path: ['payload', ...(i.path ?? [])] })),
       { cause: error },
     );
   }
