@@ -65,7 +65,8 @@ export function each<E, S, A extends string>(
   });
 }
 
-type Parts = Readonly<Record<string, Part<unknown, unknown, string>>>;
+// Under plain --strict an absent branch of a conditional mount can infer { key?: undefined }.
+type Parts = Readonly<Record<string, Part<unknown, unknown, string> | undefined>>;
 // Distribute over the present part of an optional mount, preserving the optional key itself.
 type Exposure<T> = T extends Part<infer E, unknown, string> ? E : never;
 type LocalState<T> = T extends Part<unknown, infer S, string> ? S : never;
@@ -94,12 +95,14 @@ type Intersect<T> = (T extends unknown ? (value: T) => void : never) extends (va
   : never;
 type Aliases<P extends Parts> = Intersect<
   {
-    [K in keyof P & string]: {
+    [K in keyof P & (string | number)]: {
       readonly [
-        J in keyof Exposed<P>[K] & string as Exposed<P>[K][J] extends Read<Scalar> ? `${Fixed<K>}.${Fixed<J>}` : never
+        J in keyof Exposed<P>[K] & (string | number) as Exposed<P>[K][J] extends Read<Scalar>
+          ? `${Fixed<`${K}`>}.${Fixed<`${J}`>}`
+          : never
       ]: Exposed<P>[K][J] extends Read<infer A> ? A : never;
     };
-  }[keyof P & string]
+  }[keyof P & (string | number)]
 >;
 
 type Shape<S extends Fields, P extends Parts, R extends Rules> = {
@@ -107,7 +110,7 @@ type Shape<S extends Fields, P extends Parts, R extends Rules> = {
   actions: Actions<R> | PrivateActions<P>;
   commands: Commands<R>;
   observations: {
-    readonly [K in keyof S & string as S[K] extends Validator ? Fixed<K> : never]: Out<S[K]>;
+    readonly [K in keyof S & (string | number) as S[K] extends Validator ? Fixed<`${K}`> : never]: Out<S[K]>;
   } & Aliases<P>;
 };
 
@@ -198,12 +201,17 @@ export function define(
     const refs = assembly.allocate([], fields);
     const views = entriesOf(parts?.(decoded) ?? {}, 'parts').map(([key, part]) => {
       segment(key, 'parts.' + key);
+      if (!part || typeof part[mount] !== 'function') {
+        invalid('parts.' + key, 'Expected a fragment; omit the key for an absent mount');
+      }
       if (assembly.states.has(key)) {
         invalid('parts.' + key, 'Duplicate scope: a part cannot share a name with a state variable');
       }
       return [key, part[mount](assembly, [key])] as const;
     });
-    assembly.add([], rules(refs, decoded, Object.freeze(Object.fromEntries(views))));
+    const mounted = Object.fromEntries(views);
+    Object.setPrototypeOf(mounted, null);
+    assembly.add([], rules(refs, decoded, Object.freeze(mounted)));
     return assembly.finish(name);
   }
   const describe = (...args: Array<unknown>) =>

@@ -39,7 +39,7 @@ type Observed<Fields, Keys extends ReadonlyArray<keyof Fields & string>> =
       : true extends { [I in keyof Keys]: Varies<Keys[I]> }[number]
         ? unknown
         : Keys extends readonly []
-          ? Readonly<Record<string, never>>
+          ? Readonly<Partial<Record<keyof Fields, never>>>
           : Readonly<Pick<Fields, Keys[number]>>;
 
 interface Decoders<C, O> {
@@ -60,18 +60,25 @@ function issue(path: Array<PropertyKey>, message: string): never {
   throw new InputError([{ path, message }]);
 }
 
+// Distinguish an absent field from an explicitly supplied undefined value.
+function readField(data: unknown, key: string): { value: unknown } | undefined {
+  try {
+    const field = Object.getOwnPropertyDescriptor(data, key);
+    return field && { value: field.get ? field.get.call(data) : field.value };
+  } catch (error) {
+    throw new InputError([{ path: [key], message: 'Cannot read field' }], { cause: error });
+  }
+}
+
 async function decodeCommand(commands: ReadonlyMap<string, Binding>, data: unknown) {
-  if (
-    !data ||
-    typeof data !== 'object' ||
-    Array.isArray(data) ||
-    !('name' in data) ||
-    !Object.hasOwn(data, 'name') ||
-    typeof data.name !== 'string'
-  ) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return issue([], 'Expected a command');
+  }
+  const requested = readField(data, 'name')?.value;
+  if (typeof requested !== 'string') {
     return issue(['name'], 'Expected a command name');
   }
-  const selected = commands.get(data.name);
+  const selected = commands.get(requested);
   if (!selected) {
     return issue(['name'], 'Unknown command');
   }
@@ -85,11 +92,12 @@ async function decodeCommand(commands: ReadonlyMap<string, Binding>, data: unkno
   if (payload === undefined) {
     return { name };
   }
-  if (!('payload' in data) || !Object.hasOwn(data, 'payload')) {
+  const input = readField(data, 'payload');
+  if (!input) {
     return issue(['payload'], 'Missing field');
   }
   try {
-    const decoded = await decode(payload, data.payload);
+    const decoded = await decode(payload, input.value);
     return { name, payload: decoded.value };
   } catch (error) {
     if (!(error instanceof InputError)) {
@@ -108,11 +116,11 @@ function decodeObservation(fields: ReadonlyMap<string, StateNode>, data: unknown
   }
   const entries: Array<[string, Scalar]> = [];
   for (const [key, field] of fields) {
-    if (!Object.hasOwn(data, key)) {
+    const input = readField(data, key);
+    if (!input) {
       return issue([key], 'Missing observation');
     }
-    const fieldValue = Object.getOwnPropertyDescriptor(data, key);
-    const value: unknown = fieldValue?.get ? fieldValue.get.call(data) : fieldValue?.value;
+    const { value } = input;
     if (
       (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean') ||
       !accepts(field.domain, value)
@@ -168,11 +176,16 @@ export function project<N extends string, M extends Meta, Args extends Array<unk
         }
       }
       const fields = new Map<string, StateNode>();
+      const seen = new Set<StateNode>();
       for (const key of keys) {
         const field = selectableField(built, key);
         if (!field) {
           return invalid('observations.' + key, 'State is not exposed by this instance');
         }
+        if (seen.has(field)) {
+          invalid('observations.' + key, 'The same state variable was selected twice');
+        }
+        seen.add(field);
         fields.set(key, field);
       }
       return {

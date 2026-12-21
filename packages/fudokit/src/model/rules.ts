@@ -47,17 +47,21 @@ export interface ActionOptions {
   readonly updates: ReadonlyArray<Update>;
 }
 
+export function captureUpdate(path: string, write: Update) {
+  const binding = write?.[assignment];
+  if (!binding) {
+    invalid(path, 'Expected a state update');
+  }
+  return Object.isFrozen(write) && Object.isFrozen(binding) ? write : update(binding.target, binding.value);
+}
+
 export function captureUpdates(name: string, updates: ReadonlyArray<Update>) {
   if (!Array.isArray(updates) || updates.length === 0) {
     invalid(`actions.${name}.updates`, 'Expected at least one update');
   }
-  const writes = Array.from(updates, (write: Update, index) => {
-    const binding = write?.[assignment];
-    if (!binding) {
-      invalid(`actions.${name}.updates[${index}]`, 'Expected a state update');
-    }
-    return Object.isFrozen(write) && Object.isFrozen(binding) ? write : update(binding.target, binding.value);
-  });
+  const writes = Array.from(updates, (write: Update, index) =>
+    captureUpdate(`actions.${name}.updates[${index}]`, write),
+  );
   return Object.freeze(writes);
 }
 

@@ -131,6 +131,70 @@ it('preserves non-enumerable issue messages and does not assimilate thenable pay
   await expect(client.decodeCommand({ name: 'Start', payload: 'wrong' })).rejects.toThrow('payload: Bad ID');
 });
 
+it('requires narrowing when choosing between a fixed and an empty projection', async () => {
+  const empty = Spec.project(Job, { commands: [Spec.command('Start')], observations: [] });
+  const select = (show: boolean) => (show ? Client : empty);
+  const obs = await (await select(false).bind(Job())).decodeObservation({});
+  expectTypeOf(obs.phase).toEqualTypeOf<'queued' | 'running' | 'done' | undefined>();
+  expect(obs.phase).toBeUndefined();
+});
+
+it('rejects selecting the same underlying field via two different read aliases', async () => {
+  const Part = Spec.fragment({
+    state: { n: Schema.natural() },
+    rules: ({ n }) => [Spec.init(Expr.eq(n, 0))],
+    expose: ({ n }) => ({ a: Spec.read(n), b: Spec.read(n) }),
+  });
+  const Model = Spec.define('Alias', { state: {}, parts: () => ({ store: Part }), rules: () => [] });
+  const Both = Spec.project(Model, { commands: [], observations: ['store.a', 'store.b'] });
+  await expect(Both.bind(Model())).rejects.toThrow('store.b');
+});
+
+it('reads a command name once and keeps paths when accessors throw', async () => {
+  const client = await Client.bind(Job());
+  let reads = 0;
+  await expect(
+    client.decodeCommand({
+      get name() {
+        reads++;
+        return 'Start';
+      },
+    }),
+  ).resolves.toEqual({ name: 'Start' });
+  expect(reads).toBe(1);
+  await expect(
+    client.decodeCommand({
+      get name() {
+        throw new Error('bad');
+      },
+    }),
+  ).rejects.toMatchObject({ _tag: 'InputError', issues: [{ path: ['name'] }] });
+  await expect(
+    client.decodeObservation({
+      get phase() {
+        throw new Error('bad');
+      },
+    }),
+  ).rejects.toMatchObject({ _tag: 'InputError', issues: [{ path: ['phase'] }] });
+});
+
+it('uses string identities for numeric field and mount keys', async () => {
+  const Part = Spec.fragment({
+    state: { n: Schema.natural() },
+    rules: ({ n }) => [Spec.init(Expr.eq(n, 0))],
+    expose: ({ n }) => ({ 0: Spec.read(n) }),
+  });
+  const Model = Spec.define('Numbers', {
+    state: { 1: Schema.boolean() },
+    parts: () => ({ 2: Part }),
+    rules: state => [Spec.init(Expr.eq(state[1], false))],
+  });
+  const View = Spec.project(Model, { commands: [], observations: ['1', '2.0'] });
+  const obs = await (await View.bind(Model())).decodeObservation({ '1': false, '2.0': 5 });
+  expectTypeOf(obs['2.0']).toBeNumber();
+  expect(obs).toEqual({ '1': false, '2.0': 5 });
+});
+
 it('does not promise a conditional action or observation', async () => {
   const Switch = Spec.define('Switch', {
     input: Schema.boolean(),

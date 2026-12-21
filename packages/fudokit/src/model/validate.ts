@@ -8,6 +8,11 @@ export function invalid(path: string, message: string): never {
 
 // Object.entries alone would silently omit a fragment or constraint with a symbol key.
 export function entriesOf<T>(record: Readonly<Record<string, T>>, path: string) {
+  // A literal __proto__ key changes the prototype instead of defining a field.
+  const prototype: unknown = Object.getPrototypeOf(record);
+  if (prototype !== null && prototype !== Object.prototype) {
+    invalid(path, 'Expected a plain record of declarations');
+  }
   for (const key of Reflect.ownKeys(record)) {
     if (typeof key !== 'string' || !Object.prototype.propertyIsEnumerable.call(record, key)) {
       invalid(path, 'Expected enumerable string keys, not symbols or hidden properties');
@@ -23,7 +28,7 @@ export function segment(name: string, path: string) {
   return name;
 }
 
-export function validateTerm(states: ReadonlyMap<string, StateNode>, root: Term, rootPath: string) {
+export function validateTerm(states: ReadonlyMap<string, StateNode>, root: Term, rootPath: string, prefix: string) {
   const pending = [{ expr: root, path: rootPath }];
   const seen = new Set<Expression>();
   // Push right before left so a shared invalid reference reports its first use.
@@ -51,6 +56,9 @@ export function validateTerm(states: ReadonlyMap<string, StateNode>, root: Term,
       case 'State':
         if (states.get(expr.name) !== expr) {
           invalid(path, `State "${expr.name}" belongs to a different build`);
+        }
+        if (!expr.name.startsWith(prefix)) {
+          invalid(path, `State "${expr.name}" belongs to another fragment`);
         }
         break;
       case 'Not':
