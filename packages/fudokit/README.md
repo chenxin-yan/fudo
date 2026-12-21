@@ -99,7 +99,7 @@ if (broken._tag !== 'Violation' || broken.reason !== 'invariant' || broken.prope
 const counts = broken.trace.map(step => step.state.count); // 0, 3, 6, 9, 12
 ```
 
-A witness or counterexample starts with a state and no incoming action. Subsequent steps carry the action that produced the state. The full model trace preserves private fields: `step.state.store.saved` uses the original field, not its exposed alias `count`. Repeated fragments form arrays with runtime lengths. Use `Spec.StateOf<typeof Job>`, `Spec.ActionOf<typeof Job>` and `Spec.Report<typeof Job>` for the model types. Narrow a finding by reason: a schema counterexample preserves the offending scalar rather than claiming a valid domain value.
+A witness or counterexample starts with a state and no incoming action. Subsequent steps carry the action that produced the state. The full model trace preserves private fields: `step.state.store.saved` uses the original field, not its exposed alias `count`. State records are frozen dictionaries without inherited properties. Use `Object.hasOwn` to check for an optional field. Repeated fragments form arrays with runtime lengths. Use `Spec.StateOf<typeof Job>`, `Spec.ActionOf<typeof Job>` and `Spec.Report<typeof Job>` for the model types. Narrow a finding by reason: a schema counterexample preserves the offending scalar rather than claiming a valid domain value.
 
 ## Check a model
 

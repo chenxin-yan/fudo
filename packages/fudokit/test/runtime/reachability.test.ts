@@ -143,6 +143,29 @@ conformance('reachability', (check, checker) => {
     expect(incomplete.reachability[0]).toMatchObject({ stop: { _tag: 'Inconclusive', reason: 'timeout' } });
   });
 
+  it('does not invent an optional mount from the object prototype in a witness', async () => {
+    const Store = Spec.fragment({
+      state: { on: Schema.boolean() },
+      rules: ({ on }) => [Spec.init(Expr.eq(on, false))],
+    });
+    const Model = Spec.define('Optional', {
+      input: Schema.boolean(),
+      state: { ready: Schema.boolean() },
+      parts: enabled => ({ ...(enabled && { toString: Store }) }),
+      rules: ({ ready }) => [Spec.init(Expr.eq(ready, true)), Spec.terminal(ready), Spec.reachable('Ready', ready)],
+    });
+    for (const enabled of [false, true]) {
+      const [target] = (await check(Model(enabled))).reachability;
+      if (target?._tag !== 'Reached') {
+        throw new Error('Expected an initial witness');
+      }
+      const state = target.witness[0].state;
+      expect(Object.hasOwn(state, 'toString')).toBe(enabled);
+      expect(state.toString).toEqual(enabled ? { on: false } : undefined);
+      expect(Object.isFrozen(state)).toBe(true);
+    }
+  });
+
   it('keeps repeated scopes distinct in witnesses, including unexposed state and incoming actions', async () => {
     const Replica = Spec.fragment({
       state: { saved: Schema.boolean() },
