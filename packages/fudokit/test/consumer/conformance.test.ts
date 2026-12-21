@@ -1,0 +1,78 @@
+import { Expr, Schema, Spec } from 'fudokit';
+import { expect, expectTypeOf, it } from 'vite-plus/test';
+
+const Reservation = Spec.define('Reservation', {
+  state: { owner: Schema.literals('none', 'me', 'other') },
+  rules: ({ owner }) => [
+    Spec.init(Expr.eq(owner, 'none')),
+    Spec.action('Reserve', { updates: [Spec.set(owner, 'me')] }),
+    Spec.action('Held', { updates: [Spec.set(owner, 'me')] }),
+    Spec.action('Confirm', { updates: [Spec.set(owner, 'me')] }),
+    Spec.action('Expire', { updates: [Spec.set(owner, 'none')] }),
+    Spec.action('TakeOther', { updates: [Spec.set(owner, 'other')] }),
+    Spec.action('AdminCancel', { updates: [Spec.set(owner, 'none')] }),
+  ],
+});
+const room: Schema.Validator<string, number> = {
+  '~standard': {
+    version: 1,
+    vendor: 'test',
+    validate: value => (value === '42' ? { value: Number(value) } : { issues: [{ message: 'Expected room 42' }] }),
+  },
+};
+const mapping = {
+  commands: [{ name: 'Reserve', payload: room }, 'Confirm'],
+  observations: ['owner'],
+  outcomes: { Reserve: ['Held'], Confirm: 'atomic' },
+  hidden: ['Expire', 'TakeOther'],
+  excluded: ['AdminCancel'],
+  observeAt: 'after',
+} as const;
+
+export const Guest = Spec.project(Reservation, mapping);
+const Reader = Spec.project(Reservation, { commands: [], observations: ['owner'] });
+
+// Declaration emit must be able to name the results of both bind methods.
+export const guest = Guest.bind(Reservation());
+export const reader = Reader.bind(Reservation());
+
+it('keeps the wire input, handler argument and bare command distinct', async () => {
+  type Wire = Spec.Encoded<typeof Guest>;
+  type Command = Spec.Command<typeof Guest>;
+  expectTypeOf<Extract<Wire, { name: 'Reserve' }>['payload']>().toBeString();
+  expectTypeOf<Extract<Command, { name: 'Reserve' }>['payload']>().toBeNumber();
+  expectTypeOf<{ name: 'Confirm'; payload: string }>().not.toExtend<Wire>();
+  expectTypeOf<{ name: 'Reserve' }>().not.toExtend<Command>();
+  expectTypeOf<Spec.Outcomes<typeof Guest>>().toEqualTypeOf<typeof mapping.outcomes>();
+  expectTypeOf<Spec.Observation<typeof Guest>>().toEqualTypeOf<{ readonly owner: 'none' | 'me' | 'other' }>();
+  expectTypeOf(Reader).not.toExtend<Spec.Conformance>();
+
+  const client = await guest;
+  expect(client.payloads).toEqual(['Reserve']);
+  expect(client.observeAt).toBe('after');
+  await expect(client.decodeCommand({ name: 'Reserve', payload: '42' })).resolves.toEqual({
+    name: 'Reserve',
+    payload: 42,
+  });
+  await expect(client.decodeCommand({ name: 'Reserve', payload: '43' })).rejects.toThrow('room 42');
+  await expect(client.decodeCommand({ name: 'Confirm', payload: undefined })).rejects.toThrow('payload');
+  await expect(client.decodeCommand({ name: 'AdminCancel' })).rejects.toThrow('Unknown command');
+  expect(await reader).not.toHaveProperty('outcomes');
+});
+
+it('checks literal names and fixed coverage both statically and for untyped callers', async () => {
+  // @ts-expect-error A renamed completion makes the old mapping stale.
+  const stale = Spec.project(Reservation, { ...mapping, outcomes: { Reserve: ['Reserved'], Confirm: 'atomic' } });
+  await expect(stale.bind(Reservation())).rejects.toThrow('Reserved');
+  // @ts-expect-error Every selected command needs a completion or explicit atomic marker.
+  const missing = Spec.project(Reservation, { ...mapping, outcomes: { Reserve: ['Held'] } });
+  await expect(missing.bind(Reservation())).rejects.toThrow('Confirm');
+  // @ts-expect-error Only the selected commands can own outcomes.
+  const extra = Spec.project(Reservation, { ...mapping, outcomes: { ...mapping.outcomes, TakeOther: 'atomic' } });
+  await expect(extra.bind(Reservation())).rejects.toThrow('TakeOther');
+  // @ts-expect-error AdminCancel is always present, not implicitly hidden.
+  const incomplete = Spec.project(Reservation, { ...mapping, excluded: [] });
+  await expect(incomplete.bind(Reservation())).rejects.toThrow('AdminCancel');
+  // @ts-expect-error A partial mapping must not silently fall back to decoder-only mode.
+  expect(() => Spec.project(Reservation, { commands: ['Reserve'], observations: [], hidden: [] })).toThrow('observeAt');
+});

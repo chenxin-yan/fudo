@@ -1,19 +1,20 @@
 import { decode, InputError, readField } from '../Schema.ts';
-import type { Out, Validator } from '../Schema.ts';
-import { belongsTo, build, hasRootAction, selectableField } from './builder.ts';
-import type { Definition, Instance, Meta } from './builder.ts';
+import type { In, Out, Validator } from '../Schema.ts';
+import { belongsTo, build, hasRootAction, modelOf, selectableField } from './builder.ts';
+import type { Built, Definition, Instance, Meta } from './builder.ts';
 import { accepts } from './domain.ts';
+import { declarations, isObject } from './nodes.ts';
 import type { Scalar, StateNode } from './nodes.ts';
-import { invalid } from './validate.ts';
+import { entriesOf, invalid } from './validate.ts';
 
 /** A bare action name rejects payloads. An object requires a payload schema. */
 export type Binding<Name extends string = string> = Name | { readonly name: Name; readonly payload: Validator };
 
-type Decoded<B extends Binding> = B extends {
+type Request<B extends Binding, Wire extends boolean = false> = B extends {
   readonly name: infer Name;
   readonly payload: infer Payload extends Validator;
 }
-  ? { readonly name: Name; readonly payload: Out<Payload> }
+  ? { readonly name: Name; readonly payload: Wire extends true ? In<Payload> : Out<Payload> }
   : { readonly name: B; readonly payload?: never };
 
 type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never;
@@ -39,7 +40,7 @@ type Observed<Fields, Keys extends ReadonlyArray<keyof Fields & string>> =
         ? unknown
         : FixedObservation<Fields, Keys[number]>;
 
-interface Decoders<C, O> {
+export interface Decoders<C, O> {
   readonly decodeCommand: (data: unknown) => Promise<C>;
   readonly decodeObservation: (data: unknown) => Promise<O>;
 }
@@ -47,6 +48,42 @@ interface Decoders<C, O> {
 export interface Projection<N extends string, M extends Meta, C, O> {
   readonly bind: (instance: Instance<N, M>) => Promise<Decoders<C, O>>;
 }
+
+type Completion<A extends string> = ReadonlyArray<A> | 'atomic';
+
+interface Roles<A extends string = string> {
+  readonly outcomes: Readonly<Record<string, Completion<A>>>;
+  readonly hidden: ReadonlyArray<A>;
+  readonly excluded: ReadonlyArray<A>;
+  /** Read the completion's post-state, or permit hidden actions before the read. */
+  readonly observeAt: 'outcome' | 'after';
+}
+
+type Message = { readonly name: string; readonly payload?: unknown };
+
+export interface Boundary<C extends Message = Message, O = unknown, R extends Roles['outcomes'] = Roles['outcomes']>
+  extends Decoders<C, O>, Roles {
+  readonly outcomes: R;
+  readonly fields: ReadonlyMap<string, StateNode>;
+  readonly payloads: ReadonlyArray<string>;
+}
+
+declare const encoded: unique symbol;
+
+export interface Conformance<
+  I = never,
+  C extends Message = Message,
+  O = unknown,
+  E extends Message = Message,
+  R extends Roles['outcomes'] = Roles['outcomes'],
+> {
+  readonly [encoded]?: E;
+  readonly bind: (instance: I) => Promise<Boundary<C, O, R>>;
+}
+
+/** The original request on the wire, before the command's payload validator runs. */
+export type Encoded<P extends Conformance> = NonNullable<P[typeof encoded]>;
+export type Outcomes<P extends Conformance> = Bound<P>['outcomes'];
 
 type Projected = { bind: (instance: never) => Promise<Decoders<unknown, unknown>> };
 type Bound<P extends Projected> = Awaited<ReturnType<P['bind']>>;
@@ -122,22 +159,146 @@ function decodeObservation(fields: ReadonlyMap<string, StateNode>, data: unknown
   return Object.freeze(observation);
 }
 
+type Selection<C, O> = { readonly commands: C; readonly observations: O };
+type Legacy = { [K in keyof Roles]?: never };
+type Root<M extends Meta> = Exclude<M['actions'], `${string}.${string}`>;
+type Named<T> = T extends ReadonlyArray<infer A> ? A : never;
+// A computed index signature does not guarantee any particular command exists.
+type Known<T> = { readonly [K in keyof T as Record<never, never> extends Record<K, 1> ? never : K]: T[K] };
+type Classified<C, R extends Roles> =
+  | C
+  | R['hidden'][number]
+  | R['excluded'][number]
+  | Named<R['outcomes'][keyof R['outcomes']]>;
+
+// Only guaranteed root actions must be accounted for statically. Conditional
+// rules, computed lists and mounted scopes are checked against the snapshot.
+type CheckRoles<M extends Meta, C extends string, R extends Roles> = {
+  readonly outcomes: Record<Exclude<keyof Known<R['outcomes']>, C>, never> &
+    (string extends keyof R['outcomes'] ? unknown : Record<C, Completion<Exclude<Root<M>, C>>>);
+} & (Exclude<M['commands'], Classified<C, R>> extends never
+  ? unknown
+  : { readonly missingActions: Exclude<M['commands'], Classified<C, R>> });
+
+function names(values: unknown, path: string) {
+  if (!Array.isArray(values)) {
+    invalid(path, 'Expected a list of action names');
+  }
+  const result: Array<string> = [];
+  for (const name of values) {
+    if (typeof name !== 'string') {
+      invalid(path, 'Expected an action name');
+    }
+    result.push(name);
+  }
+  return Object.freeze(result);
+}
+
+function capture(options: Partial<Roles>): Roles | undefined {
+  if (!('outcomes' in options || 'hidden' in options || 'excluded' in options || 'observeAt' in options)) {
+    return undefined;
+  }
+  const { outcomes, hidden, excluded, observeAt } = options;
+  if (observeAt !== 'outcome' && observeAt !== 'after') {
+    invalid('observeAt', 'Expected "outcome" or "after"');
+  }
+  if (!isObject(outcomes)) {
+    invalid('outcomes', 'Declare the outcomes of each command');
+  }
+  const entries = entriesOf(outcomes, 'outcomes').map(([command, value]) => {
+    const list = value === 'atomic' ? value : names(value, 'outcomes.' + command);
+    if (list.length === 0) {
+      invalid('outcomes.' + command, 'Declare at least one outcome or use "atomic"');
+    }
+    return [command, list] as const;
+  });
+  const table = Object.fromEntries(entries);
+  Object.setPrototypeOf(table, null);
+  return {
+    outcomes: Object.freeze(table),
+    hidden: names(hidden, 'hidden'),
+    excluded: names(excluded, 'excluded'),
+    observeAt,
+  };
+}
+
+function classify(built: Built, commands: ReadonlyMap<string, Validator | undefined>, roles: Roles) {
+  const { actions } = modelOf(built)[declarations];
+  const assigned = new Map<string, string | undefined>(actions.map(({ name }) => [name, undefined]));
+  const claim = (name: string, role: string) => {
+    if (!assigned.has(name)) {
+      invalid(role + '.' + name, 'Unknown action');
+    }
+    const previous = assigned.get(name);
+    if (previous) {
+      invalid(role + '.' + name, 'Duplicate classification; already assigned to ' + previous);
+    }
+    assigned.set(name, role);
+  };
+  for (const command of commands.keys()) {
+    claim(command, 'commands');
+    if (!Object.hasOwn(roles.outcomes, command)) {
+      invalid('outcomes.' + command, 'Missing command outcomes');
+    }
+  }
+  for (const [command, outcomes] of Object.entries(roles.outcomes)) {
+    if (!commands.has(command)) {
+      invalid('outcomes.' + command, 'Unknown command');
+    }
+    if (outcomes !== 'atomic') {
+      for (const name of outcomes) {
+        if (!hasRootAction(built, name)) {
+          invalid('outcomes.' + command, 'Not a root action: ' + name);
+        }
+        claim(name, 'outcomes.' + command);
+      }
+    }
+  }
+  for (const role of ['hidden', 'excluded'] as const) {
+    for (const name of roles[role]) {
+      claim(name, role);
+    }
+  }
+  for (const [name, role] of assigned) {
+    if (!role) {
+      invalid('projection.' + name, 'Unclassified action');
+    }
+  }
+}
+
 /** Select a test boundary without changing the model or granting access to private state. */
 export function project<
   N extends string,
   M extends Meta,
   Args extends Array<unknown>,
   I extends Validator | undefined,
-  const C extends ReadonlyArray<Binding<NoInfer<M>['commands']>>,
+  const C extends ReadonlyArray<Binding<Root<NoInfer<M>>>>,
   const O extends ReadonlyArray<keyof NoInfer<M>['observations'] & string>,
+  const R extends Selection<C, O> & (Roles<NoInfer<M>['actions']> | Legacy) = Selection<C, O> & Legacy,
 >(
   definition: Definition<N, Args, M, I>,
-  options: { readonly commands: C; readonly observations: O },
-): Projection<N, M, Decoded<C[number]>, Observed<M['observations'], O>>;
+  options: Selection<C, O> &
+    R &
+    (R extends Roles
+      ? CheckRoles<NoInfer<M>, Request<NoInfer<C>[number]>['name'], R>
+      : { readonly commands: ReadonlyArray<Binding<NoInfer<M>['commands']>> }),
+): R extends Roles
+  ? Conformance<
+      Instance<N, M>,
+      Request<C[number]>,
+      Observed<M['observations'], O>,
+      Request<C[number], true>,
+      Known<R['outcomes']>
+    >
+  : Projection<N, M, Request<C[number]>, Observed<M['observations'], O>>;
 export function project<N extends string, M extends Meta, Args extends Array<unknown>, I extends Validator | undefined>(
   definition: Definition<N, Args, M, I>,
-  options: { readonly commands: ReadonlyArray<Binding>; readonly observations: ReadonlyArray<string> },
+  options: Selection<ReadonlyArray<Binding>, ReadonlyArray<string>> & Partial<Roles>,
 ): Projection<N, M, unknown, unknown> {
+  const roles = capture(options);
+  if (roles && (!Array.isArray(options.commands) || !Array.isArray(options.observations))) {
+    invalid('projection', 'Expected lists of commands and observations');
+  }
   const commands = new Map<string, Validator | undefined>();
   for (const selection of options.commands) {
     const name = typeof selection === 'string' ? selection : selection?.name;
@@ -150,6 +311,9 @@ export function project<N extends string, M extends Meta, Args extends Array<unk
     if (typeof selection === 'string') {
       commands.set(name, undefined);
     } else {
+      if (roles && Reflect.ownKeys(selection).some(key => key !== 'name' && key !== 'payload')) {
+        invalid('commands.' + name, 'Only name and payload are supported; a payload cannot parameterize an action');
+      }
       const { payload } = selection;
       if (typeof payload?.['~standard']?.validate !== 'function') {
         invalid(`commands.${name}.payload`, 'Expected a payload schema; use a string for a command without a payload');
@@ -186,10 +350,16 @@ export function project<N extends string, M extends Meta, Args extends Array<unk
         seen.add(field);
         fields.set(key, field);
       }
-      return {
+      const decoders: Decoders<Message, unknown> = {
         decodeCommand: data => decodeCommand(commands, data),
         decodeObservation: async data => decodeObservation(fields, data),
       };
+      if (!roles) {
+        return decoders;
+      }
+      classify(built, commands, roles);
+      const payloads = [...commands.keys()].filter(name => commands.get(name) !== undefined);
+      return { ...decoders, ...roles, fields: new Map(fields), payloads: Object.freeze(payloads) };
     },
   };
 }
