@@ -68,11 +68,17 @@ jobs:
           cd "$consumer"
           npm init --yes
           npm pkg set type=module scripts.test=vitest
-          npm install --ignore-scripts ./fudokit-*.tgz
+          # The library has no runtime dependencies. Install the actual archive, not a workspace link.
+          mkdir -p node_modules/fudokit
+          tar -xzf fudokit-*.tgz --strip-components=1 -C node_modules/fudokit
           test ! -e node_modules/vitest
           test ! -L node_modules/fudokit
           node --input-type=module -e 'import { Spec } from "fudokit"; import { Payment } from "./consumer/payment.ts"; await Spec.build(Payment())'
-          npm install --ignore-scripts --save-dev typescript@7.0.2 @types/node@26.6.11 vitest@5.1.2
+          # Copy only the locked test tools into the isolated consumer after the model-only smoke test.
+          cd "$GITHUB_WORKSPACE"
+          pnpm --filter fudokit deploy --legacy --optional --offline --ignore-scripts --frozen-lockfile "$consumer/tools"
+          cd "$consumer"
+          ln -s ../tools/node_modules/{@types,typescript,vitest,.bin} node_modules/
           test ! -e node_modules/effect
           for exact in true false; do
             ./node_modules/.bin/tsc --noEmit --strict --allowImportingTsExtensions --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" consumer/*.ts
