@@ -1,6 +1,5 @@
-import { Predicate } from 'effect';
-
 import { checkWrite, InvalidModel } from './domain.ts';
+import { isObject } from './nodes.ts';
 import type { StateNode, Term } from './nodes.ts';
 
 function clauses(root: Term): ReadonlyArray<Term> {
@@ -13,7 +12,7 @@ function clauses(root: Term): ReadonlyArray<Term> {
       continue;
     }
     seen.add(term);
-    if (Predicate.isObjectKeyword(term) && term._tag === 'And') {
+    if (isObject(term) && term._tag === 'And') {
       pending.push(term.right, term.left);
     } else {
       result.push(term);
@@ -28,7 +27,7 @@ function ready(root: Term, bound: ReadonlySet<StateNode>): boolean {
   const seen = new Set<Term>();
   while (pending.length) {
     const term = pending.pop();
-    if (!Predicate.isObjectKeyword(term) || seen.has(term)) {
+    if (!isObject(term) || seen.has(term)) {
       continue;
     }
     seen.add(term);
@@ -55,11 +54,11 @@ function ready(root: Term, bound: ReadonlySet<StateNode>): boolean {
 }
 
 function state(term: Term) {
-  return Predicate.isObjectKeyword(term) && term._tag === 'State' ? term : undefined;
+  return isObject(term) && term._tag === 'State' ? term : undefined;
 }
 
 function bindingTarget(clause: Term, bound: ReadonlySet<StateNode>): StateNode | undefined {
-  if (!Predicate.isObjectKeyword(clause)) {
+  if (!isObject(clause)) {
     return;
   }
   if (clause._tag === 'InSet') {
@@ -122,7 +121,7 @@ export function planTlaInit(predicates: ReadonlyArray<Term>): ReadonlyArray<Term
   const terms = predicates.flatMap(clauses);
   const bindings = new Map<number, Term>();
   finiteStates(terms, (index, clause, target) => {
-    if (Predicate.isObjectKeyword(clause) && clause._tag === 'Eq' && clause.right === target) {
+    if (isObject(clause) && clause._tag === 'Eq' && clause.right === target) {
       bindings.set(index, Object.freeze({ _tag: 'Eq', left: target, right: clause.left }));
     } else {
       bindings.set(index, clause);
@@ -133,7 +132,7 @@ export function planTlaInit(predicates: ReadonlyArray<Term>): ReadonlyArray<Term
 
 export function checkInitialLiterals(predicate: Term): InvalidModel | undefined {
   for (const clause of clauses(predicate)) {
-    if (!Predicate.isObjectKeyword(clause)) {
+    if (!isObject(clause)) {
       continue;
     }
     if (clause._tag === 'Eq') {

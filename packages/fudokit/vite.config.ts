@@ -11,6 +11,7 @@ export default defineConfig({
       'src/Checker.ts',
       'src/Expr.ts',
       'src/Spec.ts',
+      'src/schema-public.ts',
       'src/Tlc.ts',
       'src/model/builder.ts',
       'src/verification/check.ts',
@@ -29,7 +30,11 @@ export default defineConfig({
       },
       'test:task': {
         dependsOn: ['build:task'],
-        command: ['tsc --project test/consumer/tsconfig.json', 'vp test run'],
+        command: [
+          'tsc --project test/consumer/tsconfig.json',
+          'tsc --project test/consumer/tsconfig.json --exactOptionalPropertyTypes false',
+          'vp test run',
+        ],
         cache: false,
       },
     },

@@ -1,5 +1,33 @@
-import { Pipeable, Predicate, Schema } from 'effect';
-import type { Effect } from 'effect';
+export function isObject<T>(value: T): value is T & object {
+  return typeof value === 'object' && value !== null;
+}
+
+type Step<A, B> = (value: A) => B;
+type AnyStep = Step<never, unknown>;
+type Chain<A, Steps extends Array<unknown>> = Steps extends [Step<never, infer B>, ...infer Rest]
+  ? [Step<A, B>, ...Chain<B, Rest>]
+  : Steps;
+
+// Overloads contextually type inline callbacks. In longer chains, each output feeds the next step.
+function pipe<A>(this: A): A;
+function pipe<A, B>(this: A, ab: Step<A, B>): B;
+function pipe<A, B, C>(this: A, ab: Step<A, B>, bc: Step<B, C>): C;
+function pipe<A, B, C, D>(this: A, ab: Step<A, B>, bc: Step<B, C>, cd: Step<C, D>): D;
+function pipe<A, B, C, D, E>(this: A, ab: Step<A, B>, bc: Step<B, C>, cd: Step<C, D>, de: Step<D, E>): E;
+function pipe<A, B, C, D, E, const Tail extends [AnyStep, ...Array<AnyStep>]>(
+  this: A,
+  ab: Step<A, B>,
+  bc: Step<B, C>,
+  cd: Step<C, D>,
+  de: Step<D, E>,
+  ...tail: Tail & Chain<E, Tail>
+): Tail extends [...Array<unknown>, Step<never, infer Last>] ? Last : unknown;
+function pipe(this: unknown, ...steps: Array<Step<unknown, unknown>>) {
+  return steps.reduce((value, step) => step(value), this);
+}
+
+export const proto = Object.freeze({ pipe });
+type Pipeable = typeof proto;
 
 export const node = Symbol('fudokit/Expr');
 declare const result: unique symbol;
@@ -8,7 +36,7 @@ declare const accepts: unique symbol;
 export type Scalar = boolean | number | string;
 export type Operand<A extends Scalar> = A | Expr<A>;
 
-export interface Expr<A extends Scalar> extends Pipeable.Pipeable {
+export interface Expr<A extends Scalar> extends Pipeable {
   readonly [result]?: A;
   readonly [node]: Expression;
 }
@@ -16,7 +44,7 @@ export interface Expr<A extends Scalar> extends Pipeable.Pipeable {
 // A write target cannot be widened by a fragment that accepts a broader type.
 export interface State<A extends Scalar, Name extends string = string> extends Expr<A> {
   readonly [accepts]?: (value: A) => void;
-  readonly [node]: StateNode & { readonly name: Name; readonly schema: Schema.Schema<A> };
+  readonly [node]: StateNode & { readonly name: Name; readonly witnessType?: A };
 }
 
 export interface Bound {
@@ -33,7 +61,6 @@ export interface StateNode {
   readonly _tag: 'State';
   readonly name: string;
   readonly domain: Domain;
-  readonly schema: Schema.Schema<Scalar>;
 }
 
 export interface Range {
@@ -60,11 +87,11 @@ export type Expression =
   | { readonly _tag: BinaryOp; readonly left: Term; readonly right: Term };
 
 export function term(value: Operand<Scalar>): Term {
-  return Predicate.isObjectKeyword(value) ? value[node] : value;
+  return isObject(value) ? value[node] : value;
 }
 
 export function expression<A extends Scalar>(value: Expression): Expr<A> {
-  return Object.freeze({ ...Pipeable.Prototype, [node]: Object.freeze(value) });
+  return Object.freeze({ ...proto, [node]: Object.freeze(value) });
 }
 
 export const assignment = Symbol('fudokit/Update');
@@ -73,18 +100,11 @@ export interface Update {
   readonly [assignment]: { readonly target: StateNode; readonly value: Term };
 }
 
-export const Fairness = /* @__PURE__ */ Schema.Literals(['weak', 'strong']);
-export type Fairness = typeof Fairness.Type;
+export type Fairness = 'weak' | 'strong';
 export type Temporal = { readonly name: string; readonly predicate: Expression } & (
   | { readonly kind: 'eventually' | 'stabilizes' }
   | { readonly kind: 'leadsTo'; readonly when: Expression }
 );
-
-export const actionNode = Symbol('fudokit/Action');
-
-export interface ActionRef<Name extends string = string> {
-  readonly [actionNode]: Action & { readonly name: Name };
-}
 
 export interface Action {
   readonly fairness?: Fairness;
@@ -100,10 +120,8 @@ export interface Invariant {
 
 export const declarations = Symbol('fudokit/Model');
 
-export interface Model<C = unknown, O = unknown, R = unknown> {
+export interface Model {
   readonly name: string;
-  readonly decodeCommand: (input: unknown) => Effect.Effect<C, Schema.SchemaError, R>;
-  readonly decodeObservation: (input: unknown) => Effect.Effect<O, Schema.SchemaError>;
   readonly [declarations]: {
     readonly states: ReadonlyArray<StateNode>;
     readonly terminal?: Expression;

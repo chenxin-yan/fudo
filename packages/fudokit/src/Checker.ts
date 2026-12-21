@@ -1,6 +1,3 @@
-import { Context, Schema } from 'effect';
-import type { Effect } from 'effect';
-
 import type { Scalar } from './model/nodes.ts';
 import type { Artifacts } from './tla/compile.ts';
 import type { TlcEvidence } from './tlc/evidence.ts';
@@ -10,12 +7,19 @@ export type Evidence = TlcEvidence;
 
 export interface CheckOptions {
   /** Wall-clock budget per query, including checker startup. */
-  readonly timeoutMs?: number;
+  readonly timeoutMs?: number | undefined;
+  /** Aborts the call, not just one query. */
+  readonly signal?: AbortSignal | undefined;
 }
 
-export class CheckerError extends Schema.TaggedError<CheckerError>()('CheckerError', {
-  message: Schema.String,
-}) {}
+export class CheckerError extends Error {
+  readonly _tag = 'CheckerError';
+
+  constructor({ message }: { readonly message: string }, options?: ErrorOptions) {
+    super(message, options);
+    this.name = this._tag;
+  }
+}
 
 export type Loop =
   | { readonly _tag: 'Stuttering' }
@@ -44,9 +48,6 @@ export type QueryResult = QueryObservation &
     | { readonly _tag: 'Inconclusive'; readonly reason: 'timeout' }
   );
 
-export class Checker extends Context.Service<
-  Checker,
-  {
-    readonly run: (artifacts: Artifacts, options: CheckOptions) => Effect.Effect<QueryResult, CheckerError>;
-  }
->()('fudokit/Checker') {}
+export interface Checker {
+  readonly run: (artifacts: Artifacts, options: CheckOptions) => Promise<QueryResult>;
+}

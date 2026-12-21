@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
+import { getEventListeners } from 'node:events';
+import { existsSync } from 'node:fs';
 
-import { Cause, Effect, Exit, Schema } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
-import { Expr, Spec } from '../../src/index.ts';
+import { Expr, Schema, Spec } from '../../src/index.ts';
 import { Tlc } from '../../src/Tlc.ts';
 import { checkWith, tlc, tlcOptions } from './providers.ts';
 import { Retry } from './retry.ts';
@@ -11,25 +12,26 @@ import { Retry } from './retry.ts';
 vi.mock('node:child_process', { spy: true });
 
 it.each(['', 'missing.jar', 'package.json'])('rejects an unprovisioned or mismatched jar %s', async jar => {
-  const check = checkWith(Tlc.layer({ ...tlcOptions, jar }));
-  expect(await Effect.runPromise(Effect.flip(check(Retry(true))))).toMatchObject({ _tag: 'CheckerError' });
+  const check = checkWith(Tlc.make({ ...tlcOptions, jar }));
+  await expect(check(Retry(true))).rejects.toBeInstanceOf(Spec.CheckerError);
 });
 
 describe.skipIf(!tlcOptions.jar)('official TLC', () => {
   const check = checkWith(tlc);
   it('evaluates concrete invariants against actual states and excludes JVM option values from replay', async () => {
-    const Positive = Spec.define('Positive', Schema.Boolean, function* (empty) {
-      const n = yield* Spec.state('n', Schema.Int);
-      yield* Spec.init(Expr.eq(n, 0));
-      if (empty) {
-        yield* Spec.init(Expr.eq(n, 1));
-      }
-      yield* Spec.action('Stay', { updates: [Spec.set(n, n)] });
-      yield* Spec.invariant('TypeOK', Expr.gt(0, 0));
+    const Positive = Spec.define('Positive', {
+      input: Schema.boolean(),
+      state: { n: Schema.integer() },
+      rules: ({ n }, empty) => [
+        Spec.init(Expr.eq(n, 0)),
+        ...(empty ? [Spec.init(Expr.eq(n, 1))] : []),
+        Spec.action('Stay', { updates: [Spec.set(n, n)] }),
+        Spec.invariant('TypeOK', Expr.gt(0, 0)),
+      ],
     });
     vi.stubEnv('JAVA_TOOL_OPTIONS', '-Dreview.label=example_marker');
     try {
-      const result = await Effect.runPromise(check(Positive(false)));
+      const result = await check(Positive(false));
       expect(result).toMatchObject({
         _tag: 'Violation',
         reason: 'invariant',
@@ -39,7 +41,7 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
       expect(result.evidence._tag).toBe('Tlc');
       expect(result.evidence.checker.jvm).toContain('version');
       expect(JSON.stringify(result.evidence)).not.toContain('example_marker');
-      expect(await Effect.runPromise(Effect.flip(check(Positive(true))))).toMatchObject({ _tag: 'InvalidModel' });
+      await expect(check(Positive(true))).rejects.toBeInstanceOf(Spec.InvalidModel);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -52,28 +54,27 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
   ])('explains JVM startup failure for %s without exposing environment values', async (option, diagnostic) => {
     vi.stubEnv('JAVA_TOOL_OPTIONS', '-Dreview.label=example_marker ' + option);
     try {
-      const error = await Effect.runPromise(Effect.flip(check(Retry(true))));
-      expect(error).toMatchObject({
+      const failure = await check(Retry(true)).catch((error: unknown) => error);
+      expect(failure).toMatchObject({
         _tag: 'CheckerError',
         message: expect.stringContaining(diagnostic),
       });
-      expect(error.message).not.toContain('example_marker');
+      expect(String(failure)).not.toContain('example_marker');
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  const spin = Spec.define('Spin', Schema.Void, function* () {
-    const n = yield* Spec.state('n', Schema.Natural);
-    yield* Spec.init(Expr.eq(n, 0));
-    yield* Spec.action('Count', { updates: [Spec.set(n, Expr.add(n, 1))] });
+  const Spin = Spec.define('Spin', {
+    state: { n: Schema.natural() },
+    rules: ({ n }) => [Spec.init(Expr.eq(n, 0)), Spec.action('Count', { updates: [Spec.set(n, Expr.add(n, 1))] })],
   });
 
   it('does not expose JVM option values when Java is terminated externally', async () => {
     vi.stubEnv('JAVA_TOOL_OPTIONS', '-Dreview.label=example_marker');
     const controller = new AbortController();
     const launch = vi.mocked(execFile).mockClear();
-    const running = Effect.runPromiseExit(check(spin(undefined)), { signal: controller.signal });
+    const running = check(Spin(), { signal: controller.signal }).catch((error: unknown) => error);
     try {
       const child = await vi.waitFor(
         () => {
@@ -86,11 +87,7 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
         { timeout: 5000 },
       );
       child.kill('SIGKILL');
-      const exit = await running;
-      if (!Exit.isFailure(exit)) {
-        throw new Error('Expected a checker failure');
-      }
-      const error = Cause.squash(exit.cause);
+      const error = await running;
       expect(error).toMatchObject({ _tag: 'CheckerError', message: expect.stringContaining('SIGKILL') });
       expect(String(error)).not.toContain('example_marker');
     } finally {
@@ -102,7 +99,7 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
   it('awaits the interrupted JVM without stopping a concurrent check', async () => {
     const controller = new AbortController();
     const launch = vi.mocked(execFile).mockClear();
-    const interrupted = Effect.runPromiseExit(check(spin(undefined)), { signal: controller.signal });
+    const interrupted = check(Spin(), { signal: controller.signal });
     try {
       const child = await vi.waitFor(() => {
         const result = launch.mock.results[0];
@@ -111,25 +108,47 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
         }
         return result.value;
       });
-      const other = Effect.runPromise(check(Retry(true)));
-      controller.abort();
-      const exit = await interrupted;
-      expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+      const directory = launch.mock.calls[0]?.[2]?.cwd;
+      const other = check(Retry(true));
+      const reason = new Error('stop the first search');
+      controller.abort(reason);
+      await expect(interrupted).rejects.toBe(reason);
       expect(child.signalCode).toBe('SIGKILL');
+      expect(directory && existsSync(directory)).toBe(false);
+      expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
       expect(await other).toMatchObject({ _tag: 'Passed' });
     } finally {
       controller.abort();
     }
   });
 
+  it('captures options before a concurrent check can replace them', async () => {
+    const first = new AbortController();
+    const second = new AbortController();
+    const options = { checker: tlc, signal: first.signal };
+    const running = Spec.check(Retry(true), options);
+    options.signal = second.signal;
+    const interrupted = Spec.check(Retry(true), options);
+    second.abort();
+    await expect(interrupted).rejects.toBe(second.signal.reason);
+    await expect(running).resolves.toMatchObject({ _tag: 'Passed' });
+
+    class Budget {
+      readonly checker = tlc;
+      get timeoutMs() {
+        return 1;
+      }
+    }
+    await expect(Spec.check(Retry(true), new Budget())).resolves.toMatchObject({
+      _tag: 'Inconclusive',
+      reason: 'timeout',
+    });
+  });
+
   it('keeps budget exhaustion and JVM failures separate', async () => {
-    expect(await Effect.runPromise(check(Retry(true), { timeoutMs: 1 }))).toMatchObject({ _tag: 'Inconclusive' });
+    expect(await check(Retry(true), { timeoutMs: 1 })).toMatchObject({ _tag: 'Inconclusive', reason: 'timeout' });
     for (const java of ['missing-java', 'false', 'java\0']) {
-      expect(
-        await Effect.runPromise(Effect.flip(checkWith(Tlc.layer({ ...tlcOptions, java }))(Retry(true)))),
-      ).toMatchObject({
-        _tag: 'CheckerError',
-      });
+      await expect(checkWith(Tlc.make({ ...tlcOptions, java }))(Retry(true))).rejects.toBeInstanceOf(Spec.CheckerError);
     }
   });
 });
