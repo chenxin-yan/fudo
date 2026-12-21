@@ -105,6 +105,31 @@ const history = {
   attempts: [first, last],
 };
 
+it('stops waiting for an asynchronous payload decoder and never starts the next one after abort', async () => {
+  const started = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<{ value: number }>();
+  let calls = 0;
+  const boundary = await client({
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate() {
+        calls++;
+        started.resolve();
+        return pending.promise;
+      },
+    },
+  });
+  const controller = new AbortController();
+  const reason = new Error('cancel payload');
+  const result = prepare(scenario, id, boundary, controller.signal);
+  await started.promise;
+  controller.abort(reason);
+  await expect(result).rejects.toBe(reason);
+  pending.reject(new Error('late rejection'));
+  expect(calls).toBe(1);
+});
+
 it('decodes each selected request once and correlates history against encoded inputs, not predicted values', async () => {
   let calls = 0;
   const boundary = await client({

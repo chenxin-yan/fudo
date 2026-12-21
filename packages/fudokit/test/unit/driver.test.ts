@@ -147,6 +147,35 @@ it('rejects a missed hook even if the handler reports the targeted interruption'
   expect(opened.close).toHaveBeenCalledOnce();
 });
 
+it.each(['observe', 'close'])('rejects a late hook recorded during %s', async phase => {
+  const opened = session();
+  let fire: (() => void) | undefined;
+  opened.commands.Add.mockImplementation((_, context) => {
+    context.fired();
+    fire = context.fired;
+    return 'Saved';
+  });
+  if (phase === 'observe') {
+    opened.observe.mockImplementation(() => {
+      fire?.();
+      return { count: 0 };
+    });
+  } else {
+    opened.close.mockImplementation(() => fire?.());
+  }
+  await expect(run(() => opened)).rejects.toThrow(/late control/i);
+  expect(opened.close).toHaveBeenCalledOnce();
+});
+
+it('does not dispatch inherited Object methods as commands', async () => {
+  const boundary = await Client.bind(Store());
+  const command = { name: 'valueOf' };
+  const plan = { scenario: { ...scenario, steps: [{ command, control: null }] }, commands: [command] };
+  await expect(execute({ setup: session }, plan, boundary, new AbortController().signal)).rejects.toThrow(
+    'Missing command handler: valueOf',
+  );
+});
+
 it('checks the actual returned outcome against this command, even from untyped handlers', async () => {
   const opened = session();
   await expect(run(() => ({ ...opened, commands: { ...opened.commands, close: () => 'Saved' } }))).rejects.toThrow(

@@ -202,10 +202,11 @@ export async function generateCases(
     }
     return { name, required, supported: supported.has(name), reachable: found || exhausted ? found : undefined };
   });
-  const sequences = [...seen]
+  // A partial search has no canonical first page. Preserve its native evidence,
+  // but don't publish a checker-order-dependent selection as executable inputs.
+  const sequences = (exhausted ? [...seen] : [])
     .filter(([, steps]) => steps.every(c => c.input.control === null || supported.has(c.input.control)))
     .sort(([a, left], [b, right]) => left.length - right.length || (a < b ? -1 : a > b ? 1 : 0))
-    .slice(0, bounds.maxCases)
     .map(([, steps]) => steps.map(c => c.input));
   return {
     _tag: !exhausted && !truncated ? 'Inconclusive' : gaps.length ? 'Incomplete' : 'Complete',

@@ -1,5 +1,5 @@
 import { canonical } from '../canonical.ts';
-import { decode, InputError } from '../Schema.ts';
+import { decode, decodeWithSignal, InputError } from '../Schema.ts';
 import type { Domain, FieldOutput, In, MissingKey, Out, Validator } from '../Schema.ts';
 import { Assembly } from './assembly.ts';
 import type { Fields, Handles, Scope, Snapshot } from './assembly.ts';
@@ -182,22 +182,6 @@ interface Body<S extends Fields, I, P extends Parts, R extends Rules> {
   readonly rules: (state: Handles<S>, input: I, parts: NoInfer<Exposed<P>>) => R;
 }
 
-// Standard Schema does not cancel a running validator. Stop waiting, remove
-// the listener and leave the race attached to any late rejection.
-async function decodeInput(schema: Validator, encoded: unknown, signal?: AbortSignal) {
-  if (!signal) {
-    return decode(schema, encoded);
-  }
-  const interrupted = Promise.withResolvers<never>();
-  const abort = () => interrupted.reject(signal.reason);
-  signal.addEventListener('abort', abort, { once: true });
-  try {
-    return await Promise.race([decode(schema, encoded), interrupted.promise]);
-  } finally {
-    signal.removeEventListener('abort', abort);
-  }
-}
-
 function callbacks<I>(body: Body<Fields, I, Parts, Rules>) {
   const { parts, rules } = body;
   return {
@@ -290,7 +274,7 @@ export function define(
           }
           encoded = error;
         }
-        const decoded = await decodeInput(captured.input, args[0], signal);
+        const decoded = await decodeWithSignal(() => decode(captured.input, args[0]), signal);
         signal?.throwIfAborted();
         return collect(captured.parameterized, decoded.value, encoded);
       },

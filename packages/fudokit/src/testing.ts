@@ -203,7 +203,7 @@ async function run<I extends Instance>(
     const plans = [];
     for (const source of sources) {
       signal.throwIfAborted();
-      const plan = await prepare(source, id, boundary);
+      const plan = await prepare(source, id, boundary, signal);
       authorize(plan.scenario, driver, gaps);
       plans.push(plan);
       cases.push({ status: 'Unattempted', scenario: plan.scenario });
