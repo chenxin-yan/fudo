@@ -40,9 +40,45 @@ jobs:
       - uses: $/.github/actions/setup
       - name: Provision official TLC v1.8.0 (digest checked by fudokit)
         run: curl -fsSL --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o "$RUNNER_TEMP/tla2tools.jar"
-      - run: TLC_JAVA="${JAVA_HOME_21_X64:?}/bin/java" pnpm test
+      - name: Build and test the independent Rust fixture
+        working-directory: packages/fudokit/test/fixtures/payment/rust
+        run: |
+          cargo test --locked
+          cargo build --locked
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/payment-fixture
+      - name: Test with both integrations required
+        run: |
+          export TLC_JAVA="${JAVA_HOME_21_X64:?}/bin/java"
+          test -x "$TLC_JAVA" && test -s "$TLA2TOOLS_JAR" && test -x "$FUDOKIT_PAYMENT_FIXTURE" || exit 1
+          pnpm test
         env:
           TLA2TOOLS_JAR: ${{ runner.temp }}/tla2tools.jar
+          FUDOKIT_PAYMENT_FIXTURE: ${{ runner.temp }}/payment-fixture/debug/payment-fixture
+      - name: Exercise the tarball outside workspace resolution
+        env:
+          TLA2TOOLS_JAR: ${{ runner.temp }}/tla2tools.jar
+        run: |
+          export TLC_JAVA="${JAVA_HOME_21_X64:?}/bin/java"
+          consumer=$(mktemp -d)
+          pnpm --filter fudokit pack --pack-destination "$consumer"
+          mkdir -p "$consumer"/{consumer,fixtures/payment}
+          cp packages/fudokit/test/consumer/{billing,payment,reservation,sqlite,workflow.test}.ts "$consumer/consumer/"
+          cp packages/fudokit/test/fixtures/payment/scenario.json "$consumer/fixtures/payment/"
+          cd "$consumer"
+          npm init --yes
+          npm pkg set type=module scripts.test=vitest
+          npm install --ignore-scripts ./fudokit-*.tgz
+          test ! -e node_modules/vitest
+          test ! -L node_modules/fudokit
+          node --input-type=module -e 'import { Spec } from "fudokit"; import { Payment } from "./consumer/payment.ts"; await Spec.build(Payment())'
+          npm install --ignore-scripts --save-dev typescript@7.0.2 @types/node@26.6.11 vitest@5.1.2
+          test ! -e node_modules/effect
+          for exact in true false; do
+            ./node_modules/.bin/tsc --noEmit --strict --allowImportingTsExtensions --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" consumer/*.ts
+          done
+          TLC_JAVA=/bin/false npm test -- list
+          npm test -- run
 
   passed:
     name: CI passed

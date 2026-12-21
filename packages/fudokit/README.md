@@ -1,8 +1,10 @@
 # Fudo
 
-Fudo checks finite models with official TLC. Describe the behavior you want, independently of application code. A passing result verifies this instance of the model, not its implementation.
+Fudo checks finite models in TypeScript with official TLC and tests real implementations against the same specification. Application code needs neither Fudo nor Effect.
 
-Install `fudokit` as a development dependency and [provision Java and TLC](#check-a-model).
+A model check verifies one finite instance of the specification. An implementation test checks finite observed executions against that specification. Neither result proves all executions of an implementation.
+
+Install `fudokit` as a development dependency and [provision Java 21 and TLC v1.8.0](#operator-setup-and-timeouts).
 
 ```ts
 import { Expr, Schema, Spec } from 'fudokit';
@@ -23,18 +25,17 @@ const Counter = Spec.define('Counter', {
 });
 
 const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
-const report = await Spec.check(Counter({ limit: 10, stride: 1 }), { checker, timeoutMs: 30_000 });
-if (report._tag !== 'Passed') throw new Error('Counter: ' + report._tag);
+await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker, timeoutMs: 30_000 });
 // 1 initial state, 11 distinct states
 ```
 
-Change `stride` to 3 and TLC reports `WithinLimit` failing at `0 → 3 → 6 → 9 → 12`. Negative findings resolve the Promise. Check the verdict, not just whether the call succeeded.
+Change `stride` to 3 and TLC reports `WithinLimit` failing at `0 → 3 → 6 → 9 → 12`. With `Spec.check`, negative findings resolve the Promise; inspect `_tag` or use `Spec.assert` in tests that require a pass.
 
 [Project and development guide](https://github.com/chenxin-yan/fudo)
 
 ## Authoring
 
-The root exports `Spec`, `Expr` and `Schema`. Named imports from `fudokit/spec`, `fudokit/expr` and `fudokit/schema` let bundlers omit unused operations. The checker contract lives at `fudokit/checker`, not in a barrel of concrete providers.
+The root exports `Spec`, `Expr` and `Schema`. Named imports from `fudokit/spec`, `fudokit/expr` and `fudokit/schema` let bundlers omit unused operations. The checker contract lives at `fudokit/checker`, the official TLC provider at `fudokit/checker/tlc`, and implementation testing at `fudokit/testing`. Authoring entry points do not import Node, test runner, or JVM APIs.
 
 `Counter.name` and `Counter.inputSchema` are available without a build. Calling the definition creates a lazy instance. Omit `input` and call the definition without arguments for a fixed model. `rules(state, input, parts)` receives symbolic state references, decoded input and any fragment views. Return the declarations in a list. They describe the model; their order does not schedule its actions.
 
@@ -93,21 +94,27 @@ Mount repeated fragments with `parts: ({ replicas }) => ({ nodes: Spec.each(repl
 
 ## Assert a result or inspect a trace
 
-Use `await Spec.assert(instance, { checker })` **instead of** `Spec.check` in a test that requires a pass. A non-pass throws `Spec.VerificationError` with the report. Input, model, cancellation and checker errors remain distinct. To test an expected violation, inspect the report directly:
+Use `await Spec.assert(instance, { checker })` in a test that requires a pass. It runs the checker once and throws `Spec.VerificationError` with the failing `report` on violation, deadlock, unreachable target, or inconclusive result. Input (`Spec.InputError`), model (`Spec.InvalidModel`), checker (`Spec.CheckerError`), and cancellation errors propagate unchanged rather than turning into assertion findings.
+
+When a test expects a negative finding, call `Spec.check` directly instead of catching `Spec.VerificationError`. TypeScript cannot tie a `catch` binding to the model that threw, so `Spec.check` preserves precise model-specific types without casting or rerunning the checker:
 
 ```ts
-const broken = await Spec.check(Counter({ limit: 10, stride: 3 }), { checker });
+// Passing regression test
+await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker, timeoutMs: 30_000 });
+
+// Expected violation with typed trace inspection
+const broken = await Spec.check(Counter({ limit: 10, stride: 3 }), { checker, timeoutMs: 30_000 });
 if (broken._tag !== 'Violation' || broken.reason !== 'invariant' || broken.property !== 'WithinLimit') {
-  throw new Error('Expected WithinLimit to fail');
+  throw new Error(`Expected WithinLimit violation, got ${broken._tag}`);
 }
-const counts = broken.trace.map(step => step.state.count); // 0, 3, 6, 9, 12
+const counts = broken.trace.map(step => step.state.count); // [0, 3, 6, 9, 12]
 ```
 
 A witness or counterexample starts with a state and no incoming action. Subsequent steps carry the action that produced the state. The full model trace preserves private fields: `step.state.store.saved` uses the original field, not its exposed alias `count`. State records are frozen dictionaries without inherited properties. Use `Object.hasOwn` to check for an optional field. Repeated fragments form arrays with runtime lengths. Use `Spec.StateOf<typeof Job>`, `Spec.ActionOf<typeof Job>` and `Spec.Report<typeof Job>` for the model types. Narrow a finding by reason: a schema counterexample preserves the offending scalar rather than claiming a valid domain value.
 
 ## Choose a boundary for an implementation
 
-A model action describes a possible transition. A command selects what a caller can request. For the job above, a client can ask to start a job but not force a worker to finish. An inspector can read the store's exposed count without issuing commands.
+A model action describes a possible transition. A projection selects what an implementation boundary can call (`commands`) and read (`observations`). For decoding only, supply `commands` and `observations`:
 
 ```ts
 const Client = Spec.project(Job, {
@@ -125,11 +132,11 @@ const inspector = await Inspector.bind(job);
 const command = await client.decodeCommand({ name: 'Start' });
 const observation = await inspector.decodeObservation({ phase: 'done', 'store.count': 1 });
 
-type Command = Spec.Command<typeof Client>; // name: 'Start'
-type Observation = Spec.Observation<typeof Client>; // phase: 'queued' | 'running' | 'done'
+type Command = Spec.Command<typeof Client>; // { readonly name: 'Start'; readonly payload?: never }
+type Observation = Spec.Observation<typeof Client>; // { readonly phase: 'queued' | 'running' | 'done' }
 ```
 
-Use a string for a command without a payload. To require a payload, supply its name and a Standard Schema validator. Both forms can appear in the same list:
+Use a string for a command without a payload. To require a payload, supply its name and a Standard Schema validator:
 
 ```ts
 const Operator = Spec.project(Job, {
@@ -141,15 +148,185 @@ await operator.decodeCommand({ name: 'Start', payload: { id: 3 } });
 await operator.decodeCommand({ name: 'Finish' });
 ```
 
-The selection syntax changes only the projection. Requests are still objects with a `name`. A string selection rejects a `payload` field, even if its value is `undefined`. Payload schemas can decode asynchronously. They do not parameterize the model transition.
+Requests are objects with a `name`. A bare string command rejects a `payload` field, even if its value is `undefined`. Payload schemas can decode asynchronously; they validate wire data and do not parameterize the symbolic transition. Commands and observations reject extra fields. Decoded observations are frozen null-prototype objects. Private state and fragment operations are not automatically observable.
 
-Commands and observations reject extra envelope fields. Decoded observations are frozen records without inherited properties, like trace states. Use `Object.hasOwn(observation, 'phase')`, not `observation.hasOwnProperty('phase')`. Private state and fragment operations are not automatically observable.
+Use an inline literal list or `as const` tuple for precise observation types. With a variable array or conditional list, the decoder still checks the actual selection, but its static result type is `unknown`.
 
-Binding checks that the selections belong to this instance. Decoding checks the data, not whether an action is currently enabled. Neither binding nor decoding runs the implementation or changes model checking.
+### Conformance projections
 
-Use an inline literal list or a fixed tuple such as `const keys = ['phase'] as const` for precise observation types. With a variable array (`Array<'phase'>`) or a conditional list (`flag ? ['phase'] : []`), the decoder still checks the actual selection, but its result is `unknown`. Narrow it before reading a field, for example with `typeof data === 'object' && data !== null && 'phase' in data && typeof data.phase === 'string'`.
+To drive an implementation and validate histories with `fudokit/testing`, add `outcomes`, `hidden`, `excluded`, and `observeAt` to `Spec.project`:
 
-## Check a model
+- `outcomes`: maps every selected command to its list of completion actions, or `'atomic'` when the command action itself is the boundary (its outcome name is the command name).
+- `hidden`: internal model actions permitted to occur without a driver command (for example, durable commits or background expiry).
+- `excluded`: model actions that are forbidden during tests from this boundary (for example, an admin cancel action from a guest perspective).
+- `observeAt`: `'outcome'` matches the observation immediately after the completion action; `'after'` allows intervening `hidden` work between completion and the observation read.
+
+Every action in the concrete model instance must be classified into exactly one role (command, completion outcome, `hidden`, or `excluded`). Unselected actions are never inferred as hidden work. Only root actions can be commands or outcomes; private fragment actions can be `hidden` or `excluded`.
+
+## Test an implementation
+
+`fudokit/testing` connects a checked model and conformance projection to an ordinary TypeScript driver without changing production code or requiring a specific test runner.
+
+The [runnable SQLite example](https://github.com/chenxin-yan/fudo/tree/main/packages/fudokit/test/consumer) separates four files:
+
+- `billing.ts` contains the application with a split write (`pay`) and a transaction (`transactional`). Neither imports FudoKit.
+- `payment.ts` defines a finite contract and the `Client` projection. Its input validator accepts only the wire value `"42"` and gives the handler a number.
+- `sqlite.ts` implements `Cases.Driver<typeof Client>`. A fresh session per scenario owns its database and receipt IDs.
+- `workflow.test.ts` runs the public API in Vitest. With those files next to the test, the passing test is:
+
+```ts
+import { Tlc } from 'fudokit/checker/tlc';
+import * as Cases from 'fudokit/testing';
+import { test } from 'vitest';
+
+import { pay, transactional } from './billing.ts';
+import { bounds, capabilities, Client, Payment } from './payment.ts';
+import { sqlitePayments } from './sqlite.ts';
+
+const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const options = { checker, projection: Client };
+
+test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
+  await Cases.assert(Payment(), {
+    ...options,
+    driver: sqlitePayments(transactional),
+    signal,
+    generate: { maxCommands: 2, maxCases: 8, endOn: ['Respond'] },
+  });
+});
+```
+
+The generator selects four inputs: one payment, a repeat, an interrupted payment followed by a retry, and a lost reply followed by a retry. For a regression test, inspect a broken run and replay the same inputs after changing only the handler:
+
+```ts
+test('recover from an interrupted debit', { timeout: 60_000 }, async ({ signal }) => {
+  const broken = await Cases.check(Payment(), {
+    ...options,
+    signal,
+    driver: sqlitePayments(pay),
+    generate: bounds,
+  });
+  const failure = broken.cases.find(c => c.status === 'Mismatch');
+  if (!failure || failure.validation?._tag !== 'Mismatch' || failure.validation.index !== 1) {
+    throw new Error('Expected a split write at the first observation after Pay');
+  }
+  const saved = Cases.canonical(failure.scenario);
+  await Cases.assert(Payment(), {
+    ...options,
+    signal,
+    driver: sqlitePayments(transactional),
+    cases: [saved],
+  });
+});
+```
+
+To decide whether a failure reproduced, compare the original mismatch with the replay's `validation`: check the index, reason and observed values for the same saved scenario. A different boundary is a different failure. An incomplete check or driver error cannot establish that the defect was fixed. Save original evidence separately; a scenario never carries an expected result.
+
+### Write a driver
+
+Declare `revision`, finite wire `inputs`, requested `controls` and `supportedControls` separately from `setup({ signal })`. A control names the command, eligible one-based `attempts`, and optionally an outcome to `aim` for during generation. By default a control is required. Set `required: false` if a proven unreachable path is acceptable. A missing hook for a reachable path still leaves a coverage gap.
+
+Use `satisfies Cases.Driver<typeof Client>` on the adapter to type handler parameters before passing it to the suite. TypeScript may widen an async handler's result to `Promise<string>`; use a literal return such as `return 'Respond' as const`.
+
+A session returns `{ commands, observe, close }`. All methods can be synchronous or return Promises.
+
+- A payload command receives the decoded value and a context. A bare command receives only the context. Return the actual completion name. Call `context.fired()` exactly once at the requested injection point, not when reading `context.control`.
+- `observe(null)` reads the initial state. After each attempt, `observe({ outcome, attempt })` reads one coherent snapshot. Count durable debits independently of receipts; reopen SQLite and share a per-session mapping between stored and returned UUIDs.
+- Clean up partial acquisition if setup fails. Once setup succeeds, the suite awaits `close()` even on failure. Issue only operations that are safe on isolated resources even if a legal branch takes you somewhere unexpected.
+
+### External implementations
+
+Use `Cases.generate` with static capabilities and send the resulting scenarios to your own process. Then call `Cases.validate` with the scenario and its returned history. Neither operation calls `setup`. Check each verdict, including generation, before using the result. See the [Rust exchange](https://github.com/chenxin-yan/fudo/tree/main/packages/fudokit/test/fixtures/payment).
+
+```ts
+const generated = await Cases.generate(Payment(), { ...options, driver: capabilities, generate: bounds });
+if (generated._tag !== 'Passed') throw new Error(generated._tag);
+for (const scenario of generated.scenarios) {
+  const history = await runExternalProcess(Cases.canonical(scenario)); // your transport
+  const result = await Cases.validate(Payment(), { ...options, driver: capabilities, scenario, history });
+  if (result._tag !== 'Passed') throw new Error(result._tag);
+}
+```
+
+### Suite verdicts and errors
+
+`Cases.check`, `Cases.generate`, and `Cases.validate` build and check the model snapshot once before opening any driver session. If the model does not pass or input preparation finds a coverage gap, no application session opens. The report lists prepared cases as `Unattempted`.
+
+Every call returns a typed `Report` with `_tag`:
+
+- `'Passed'`: the model passed and the requested operation completed. Generation alone establishes input coverage, not an application result. For a suite, every selected case ran and matched.
+- `'Mismatch'`: a completed history search proved an observed execution is impossible in the model. `result.validation` reports the earliest impossible observation (`index`, where `0` is the initial observation), `observed`, and `previous` witness when `index > 0`.
+- `'Incomplete'`: required coverage was not met (for example, `maxCases` truncated the input set, a required control was unsupported or unreachable within bounds, or a legal observed branch no longer admitted the next generated request as `status: 'Unavailable'`). See `report.gaps`.
+- `'Inconclusive'`: the model check, generation search, full history check, or mismatch localization timed out or stopped early.
+- `'ModelFailed'`: the model check itself returned `Violation`, `Deadlock`, or `Unreachable`. See `report.model`.
+- `'InvalidInput'`: malformed scenario/history data, unauthorized command or control, incompatible identity/revision, or invalid model/options (`report.cause`).
+- `'Error'`: driver setup, handler, observer, cleanup, or checker infrastructure failure (`report.cause`).
+- `'Cancelled'`: aborted via `signal` (`report.cause`).
+
+Execution stops on the first mismatch, infrastructure error, inconclusive result, or cancellation. Remaining cases keep `status: 'Unattempted'`; a stopped suite never claims full coverage. `Cases.assert` resolves to `void` only on `'Passed'` and otherwise throws `Cases.CaseError` retaining the same `report` without rerunning any checker query.
+
+## Portable artifacts (v1)
+
+Wire versions are independent of the npm package version. FudoKit rejects unknown formats and versions. Use strict UTF-8 JSON with a maximum nesting depth of 128:
+
+- `scenario/1`: replayable wire inputs and planned controls only.
+- `history/1`: correlated initial observation and ordered attempts with actual outcomes, fired controls, and observed state.
+- `model-evidence/1`: separate model-only witnesses and counterexamples. It is opt-in and contains private model state; never mix it into application scenarios or histories.
+
+Example `scenario/1`:
+
+```json
+{
+  "format": "scenario/1",
+  "instanceId": "<64-char lowercase SHA-256 hex>",
+  "projectionId": "<64-char lowercase SHA-256 hex>",
+  "revision": "payment-42/1",
+  "steps": [
+    { "command": { "name": "Pay", "payload": "42" }, "control": "dropReply" },
+    { "command": { "name": "Pay", "payload": "42" }, "control": null }
+  ]
+}
+```
+
+Example `history/1`:
+
+```json
+{
+  "format": "history/1",
+  "instanceId": "<64-char lowercase SHA-256 hex>",
+  "projectionId": "<64-char lowercase SHA-256 hex>",
+  "revision": "payment-42/1",
+  "scenarioId": "<64-char lowercase SHA-256 hex>",
+  "initial": { "commits": 0, "receipt": "none", "reply": "none" },
+  "attempts": [
+    {
+      "attempt": 1,
+      "command": { "name": "Pay", "payload": "42" },
+      "outcome": "LostReply",
+      "fired": "dropReply",
+      "observed": { "commits": 1, "receipt": "r1", "reply": "none" }
+    },
+    {
+      "attempt": 2,
+      "command": { "name": "Pay", "payload": "42" },
+      "outcome": "Respond",
+      "fired": null,
+      "observed": { "commits": 1, "receipt": "r1", "reply": "r1" }
+    }
+  ]
+}
+```
+
+Artifact guarantees and rules:
+
+- **Portable model inputs**: the original instance argument must also be portable JSON. Use a missing optional key rather than explicit `undefined`, and scale fractions to integers. These restrictions apply to replay identity, not ordinary `Spec.check` calls.
+- **Canonical identity**: `Cases.canonical(value)` produces [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785.html) canonical JSON. `instanceId` hashes the concrete model input and symbolic structure (excluding TLA+ formatting and application binaries). `projectionId` hashes the selected observation paths, `observeAt`, `outcomes`, `payloads`, `hidden`, `excluded`, and `revision`. `Cases.scenarioId(scenario)` hashes the full `scenario/1` document, and every `history/1` must cite that exact `scenarioId`.
+- **Trusted codec `revision`**: no hash can inspect an opaque JavaScript validator, ID normalizer, or fault hook. Bump `driver.revision` whenever a payload codec, observation mapping, or control meaning changes. Changing only application code keeps strict replay compatible; changing the model (even an invariant), concrete model input, projection, or `revision` invalidates strict replay.
+- **Strict JSON parsing**: `Cases.parse(textOrBytes)` requires valid UTF-8 without a BOM, rejects duplicate object keys before object conversion, rejects invalid Unicode and trailing data, and accepts safe integers only (no fractional or exponent numbers). All required observation fields must be present; represent absence explicitly (such as `'none'`), never by omitting a key.
+- **Wire payloads preserved**: scenarios store only authorized original wire payloads, never decoded JavaScript objects, observed outcomes, private state, executable paths, or provider selection. Each consuming runtime decodes the wire payload once per execution. Digests identify compatibility, not authorization: trusted test code always supplies the checker, driver, and any external executable.
+- **No secrets**: use synthetic inputs (such as `"42"`). Never place credentials, tokens, or sensitive user data into portable scenarios or histories. Persistence is explicit and FudoKit does not silently redact replay-essential fields.
+
+## Operator setup and timeouts
 
 Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) before running a check:
 
@@ -157,9 +334,25 @@ Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/t
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
 ```
 
-The `fudokit/checker/tlc` entry point is the Node.js provider. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.make`. To use an environment variable, read it in your entry point. The timeout applies separately to each checker process including JVM startup.
+The `fudokit/checker/tlc` entry point is the Node.js provider. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.make`. To use an environment variable (such as `TLA2TOOLS_JAR` or `TLC_JAVA`), read it in your test entry point.
 
-By default there is no timeout. Each query has its own budget. An aborted signal cancels the whole call, including any owned JVM. Fudo can stop waiting for an external validator but cannot force it to stop its own work.
+### Timeouts and cancellation
+
+Distinguish the two timeouts carefully:
+
+- **`timeoutMs` on `Spec.check` / `Cases.check`**: applies separately to **each** checker process, including JVM startup. There is no default timeout. A budget stop produces an `Inconclusive` result, not a `CheckerError`.
+- **Test-runner timeout**: a `Cases.check` suite runs multiple sequential TLC processes (for example, the four-case payment suite runs 1 model check, up to 5 generation queries, and 4 history queries — 10 JVM launches total). Vitest’s default 5-second test timeout is too short for a multi-query suite. Set an explicit per-test timeout (such as `{ timeout: 30_000 }`) and pass the test’s `signal` (`AbortSignal`) so cancellation stops the whole suite cleanly.
+
+An aborted `signal` stops scheduling new queries and cases and terminates any owned JVM process. For driver code, cancellation is cooperative: FudoKit awaits in-flight handler or observer calls and still runs `session.close()` once in `finally`, preserving the abort reason and any secondary cleanup error. It cannot forcibly interrupt synchronous SQLite calls or arbitrary JavaScript promises.
+
+### Troubleshooting
+
+- **Test timed out:** check `report.queries`. Give the test time for the whole suite and pass its signal. A checker timeout instead returns `Inconclusive` and limits one process.
+- **Wrong JAR digest:** use the official v1.8.0 release file, not a locally built or repackaged JAR. Check that your Java executable runs Java 21.
+- **Incompatible replay identity:** compare the model inputs, projection, obligations and mapping revision. Generate new cases for the new contract. Keep the old artifact and evidence intact.
+- **Incomplete:** inspect `report.gaps`. Supply missing hooks, check the requested outcomes and increase the case cap if the enumeration was truncated.
+
+### Snapshots, obligations, and replay evidence
 
 Each use of a lazy instance builds once. Share a completed snapshot explicitly if two consumers must see the same model; this does not cache a verdict:
 
@@ -171,17 +364,25 @@ const results = await Promise.all([
 ]);
 ```
 
-Bad inputs (`Spec.InputError`), invalid models (`Spec.InvalidModel`) and checker failures (`Spec.CheckerError`) reject the Promise. Cancellation preserves the signal's reason. A budget stop is an inconclusive result, not a checker failure.
+In `Spec.check`, bad inputs (`Spec.InputError`), invalid models (`Spec.InvalidModel`), and checker failures (`Spec.CheckerError`) reject the Promise, and cancellation preserves the signal’s reason.
 
-`Passed` means TLC completed this instance without a safety failure, found every requested reachability witness and verified each progress property. It does not cover other inputs. `Violation` and `Deadlock` carry a trace starting with the initial state. Counts on early stops are observations, not graph sizes. A timeout makes that individual run `Inconclusive`. Computed values are checked by the generated `TypeOK` invariant, not filtered out. Its violation has `reason: 'schema'`, distinct from a user invariant with the same name.
+`Passed` in `Spec.check` means TLC completed this instance without a safety failure, found every requested reachability witness, and verified each progress property. It does not cover other inputs. `Violation` and `Deadlock` carry a trace starting with the initial state. Counts on early stops are observations, not graph sizes. Computed values are checked by the generated `TypeOK` invariant, not filtered out; its violation has `reason: 'schema'`, distinct from a user invariant with the same name.
 
-For replay, save `report.safety`, `report.reachability` and `report.progress`. Replay each run separately using its `evidence`. The safety result remains available even if a progress violation takes precedence. In that case, `report.evidence` describes the failing progress run. On `Unreachable`, `report.targets` lists every confirmed miss. The summary evidence describes the first miss in declaration order. On `incomplete-obligation`, `kind` and `name` identify the first incomplete search whose evidence is shown.
-
-Write `artifacts.module` and `artifacts.config` as `Model.tla` and `Model.cfg` in a fresh directory with the verified `tla2tools.jar`. Run `checker.command` there with the recorded JVM and timeout. Keep `artifacts.names` to translate variables, actions, properties and interned strings back to author names.
+For native TLC replay, save `report.safety`, `report.reachability`, and `report.progress`. Replay each run separately using its `evidence`. Write `artifacts.module` and `artifacts.config` as `Model.tla` and `Model.cfg` in a fresh directory with the verified `tla2tools.jar`, run `checker.command` there with the recorded JVM and timeout, and keep `artifacts.names` to map identifiers and interned strings back to author names.
 
 Use `Spec.terminal(Expr.eq(step, 2))` for intentional completion. It permits a state-preserving step only there. An earlier stall is a deadlock. Enabled ordinary work at the declared stop is a `terminal-overlap` violation. This does not require the stop to be reachable.
 
-`Spec.reachable('AtLimit', Expr.eq(count, limit))` requires at least one matching state. See `report.reachability` for each witness, including matches at the initial state. An inconclusive target keeps the underlying finding in `stop`, including the reason and any counterexample trace. Each target runs in a separate JVM with the same per-process budget and a negated invariant to obtain a trace. The overall result prioritizes a safety violation or deadlock, then a confirmed progress violation or deadlock. If safety passed, a proven miss gives `Unreachable` even when another target or progress check timed out. Otherwise, any incomplete run makes the overall result `Inconclusive`. The main check still detects deadlocks and invariant failures. Only the separate witness search continues past stalled branches.
+`Spec.reachable('AtLimit', Expr.eq(count, limit))` requires at least one matching state. See `report.reachability` for each witness, including matches at the initial state. An inconclusive target keeps the underlying finding in `stop`, including the reason and any counterexample trace. Each target runs in a separate JVM with the same per-process budget and a negated invariant to obtain a trace. The overall result prioritizes a safety violation or deadlock, then a confirmed progress violation or deadlock. If safety passed, a proven miss gives `Unreachable` even when another target or progress check timed out. Otherwise, any incomplete run makes the overall result `Inconclusive`.
+
+## Limits and query accounting
+
+Keep these boundaries in mind when interpreting results:
+
+- **Distinct claims**: a passing `Spec.check` verifies one finite model instance; a passing `Cases.check` shows that the observed executions of bounded generated (or saved) inputs matched that model. Neither proves liveness of an implementation or all possible executions, inputs, or schedules.
+- **Generation bounds**: `generate: { maxCommands, maxCases, endOn? }` deterministically enumerates distinct controllable command/control sequences up to `maxCommands` (ordered by length, then canonical input). `endOn` filters which sequences are selected for testing; it does not restrict which legal outcomes the implementation may return during validation. At `maxCases`, FudoKit searches for one more distinct sequence and reports `Incomplete` if more exist; a truncated set never passes silently.
+- **Hidden work is not control**: declaring a model action in `hidden` lets history validation accept it between boundaries, but generation never assumes the driver can trigger hidden work. To require exercising a branch such as expiry or a lost reply, declare a control and implement a hook in the driver.
+- **Faults are not physical crashes**: injecting an exception or dropping a reply in a driver tests the modeled failure boundary, not power loss or kernel/filesystem corruption.
+- **Query accounting**: `report.queries` counts checker calls by `{ model, generation, history, localization }`. The model is checked once per suite, not per case. Saved-case replay (`cases: [...]`) performs `0` generation queries. History validation checks the full sequence first (1 query); on a confirmed miss over `n` attempts, it binary-searches prefixes from `Init` using at most `ceil(log2(n + 1))` queries, plus at most 1 request-only query to distinguish an unavailable continuation (`Unavailable`) from a bad outcome or observation (`Mismatch`).
 
 ## Progress and fairness
 
