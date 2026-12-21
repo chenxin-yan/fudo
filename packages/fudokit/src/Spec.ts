@@ -13,7 +13,7 @@ export type { ActionOf, Built, Definition, Instance, Part, StateOf } from './mod
 export { InvalidModel } from './model/domain.ts';
 export { command, project } from './model/projection.ts';
 export type { Command, Observation, Projection, Binding } from './model/projection.ts';
-export type { State, Update } from './model/nodes.ts';
+export type { Fairness, State, Update } from './model/nodes.ts';
 export {
   action,
   eventually,
@@ -26,7 +26,7 @@ export {
   stabilizes,
   terminal,
 } from './model/rules.ts';
-export type { ActionOptions, ActionRule, Read, Rule } from './model/rules.ts';
+export type { ActionGuard, ActionOptions, ActionRule, Read, Rule } from './model/rules.ts';
 
 export { CheckerError, VerificationError };
 export type { RunOptions };

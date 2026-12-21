@@ -99,19 +99,32 @@ export function captureUpdates(name: string, updates: ReadonlyArray<Update>) {
 
 // Undefined is never a valid replacement for a guard, even on a spread copy.
 export const unconditional = Symbol('unconditional');
+export type ActionGuard = Predicate | typeof unconditional;
 export interface ActionRule<Name extends string> {
   readonly kind: 'action';
   readonly name: Name;
-  readonly when: Predicate | typeof unconditional;
+  readonly when: ActionGuard;
   readonly fairness: Fairness | undefined;
   readonly updates: ReadonlyArray<Update>;
 }
 
-// Optional properties otherwise accept explicit undefined in plain strict mode.
+// Validate each branch independently. An optional guard can be forwarded,
+// but an explicitly present key must carry a predicate, even under plain strict.
+type CheckedOptions<O extends ActionOptions> = O extends unknown
+  ? O &
+      Record<Exclude<keyof O, keyof ActionOptions>, never> &
+      (O extends { readonly when: unknown } ? { readonly when: Predicate } : unknown)
+  : never;
+
 export function action<Name extends string, const Options extends ActionOptions>(
   name: Name,
-  options: Options & ('when' extends keyof Options ? { readonly when: Predicate } : unknown),
+  options: Options & CheckedOptions<Options>,
 ): ActionRule<Name> {
+  for (const key of Object.keys(options)) {
+    if (key !== 'updates' && key !== 'when' && key !== 'fairness') {
+      invalid(`actions.${name}.${key}`, 'Unknown action option');
+    }
+  }
   const { updates, when, fairness } = options;
   if ('when' in options && when === undefined) {
     invalid(`actions.${name}.when`, 'Omit the guard for an unconditional action');

@@ -2,6 +2,8 @@ import { Expr, Schema, Spec } from 'fudokit';
 import { Tlc } from 'fudokit/checker/tlc';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
+import { copiedAction } from './authoring.ts';
+
 const base = {
   state: { ready: Schema.boolean() },
   rules: ({ ready }: { ready: Spec.State<boolean> }) => [Spec.init(Expr.eq(ready, false))],
@@ -44,6 +46,36 @@ it.each([false, true])('requires presence checks for optional callbacks (enabled
   expectTypeOf<undefined>().toExtend<Spec.StateOf<typeof Conditional>['gate']>();
   await Spec.build(Run());
   await Spec.build(Conditional(1));
+});
+
+function forward(options: Spec.ActionOptions) {
+  return Spec.action('Forwarded', options);
+}
+
+it.each([true, false])('accepts typed options and narrow-before-call branches (enabled: %s)', async enabled => {
+  const gate = Spec.fragment({ ...base, ...(enabled && { expose }) });
+  const Model = Spec.define('Valid', {
+    state: base.state,
+    parts: () => ({ gate }),
+    rules: ({ ready }, _, views) => {
+      const updates = [Spec.set(ready, ready)];
+      const guard = Spec.read(ready);
+      const maybe = views.gate.ready;
+      const plain: Spec.ActionOptions = { updates };
+      const guarded: Spec.ActionOptions = { updates, when: guard };
+      // @ts-expect-error a misspelled guard must not silently become unconditional
+      expect(() => Spec.action('Typo', { updates, whne: guard })).toThrow(Spec.InvalidModel);
+      return [
+        Spec.init(Expr.eq(ready, false)),
+        Spec.action('Plain', plain),
+        Spec.action('Guarded', guarded),
+        Spec.action('Conditional', maybe ? { updates, when: maybe } : { updates }),
+        forward(enabled ? guarded : plain),
+        copiedAction(updates),
+      ];
+    },
+  });
+  await expect(Spec.build(Model())).resolves.toMatchObject({ name: 'Valid' });
 });
 
 it.each(['direct', 'copied'])('never treats an absent optional read as an unconditional %s guard', async mode => {
