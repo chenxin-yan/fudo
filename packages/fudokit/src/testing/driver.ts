@@ -102,7 +102,13 @@ function isHandler(value: unknown): value is (...args: Array<unknown>) => Result
   return typeof value === 'function';
 }
 
-async function invoke(commands: Session['commands'], request: Request, boundary: Boundary, context: Context) {
+async function invoke(
+  commands: Session['commands'],
+  request: Request,
+  boundary: Boundary,
+  context: Context,
+  complete: () => void,
+) {
   const { name } = request;
   // Class methods live on the prototype. Never supply a default Object method as a handler.
   let owner: object | null = commands;
@@ -115,9 +121,17 @@ async function invoke(commands: Session['commands'], request: Request, boundary:
   }
   context.signal.throwIfAborted();
   const label = `Handler ${name} at attempt ${context.attempt}`;
-  const outcome = await call(label, () =>
-    Object.hasOwn(request, 'payload') ? run.call(commands, request.payload, context) : run.call(commands, context),
-  );
+  const outcome = await call(label, () => {
+    const result = Object.hasOwn(request, 'payload')
+      ? run.call(commands, request.payload, context)
+      : run.call(commands, context);
+    // Close before yielding for a sync handler, or in our first reaction to its promise.
+    if (typeof result === 'string') {
+      complete();
+      return result;
+    }
+    return result.finally(complete);
+  });
   const allowed = boundary.outcomes[name];
   if (typeof outcome !== 'string' || !(allowed === 'atomic' ? outcome === name : allowed?.includes(outcome))) {
     throw new Error(`${label} returned an invalid outcome`);
@@ -165,15 +179,19 @@ export async function execute(
           }
         },
       };
-      const outcome = await invoke(session.commands, decoded, boundary, context);
-      completed = true;
+      const outcome = await invoke(session.commands, decoded, boundary, context, () => {
+        completed = true;
+      });
       signal.throwIfAborted();
+      if (failure) {
+        break;
+      }
       if (hook.calls !== (control === null ? 0 : 1)) {
         throw new Error(`Expected ${control ?? 'no control'} at attempt ${attempt}, fired ${hook.calls} times`);
       }
       const observed = await observe(session, boundary, signal, { outcome, attempt });
       if (failure) {
-        throw failure;
+        break;
       }
       attempts.push({ attempt, command, outcome, fired: control, observed });
       pending = undefined;

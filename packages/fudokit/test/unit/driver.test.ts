@@ -147,6 +147,25 @@ it('rejects a missed hook even if the handler reports the targeted interruption'
   expect(opened.close).toHaveBeenCalledOnce();
 });
 
+it.each(['return', 'resolve'])('does not credit a hook queued after handler %s', async phase => {
+  const opened = session();
+  opened.commands.Add.mockImplementation((_, context) => {
+    if (phase === 'return') {
+      queueMicrotask(context.fired);
+      return 'Saved';
+    }
+    const pending = Promise.withResolvers<'Saved'>();
+    queueMicrotask(() => {
+      pending.resolve('Saved');
+      queueMicrotask(context.fired);
+    });
+    return pending.promise;
+  });
+  await expect(run(() => opened)).rejects.toThrow(/late control/i);
+  expect(opened.observe).toHaveBeenCalledOnce();
+  expect(opened.close).toHaveBeenCalledOnce();
+});
+
 it.each(['observe', 'close'])('rejects a late hook recorded during %s', async phase => {
   const opened = session();
   let fire: (() => void) | undefined;
