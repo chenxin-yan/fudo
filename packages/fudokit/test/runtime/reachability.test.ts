@@ -143,6 +143,31 @@ conformance('reachability', (check, checker) => {
     expect(incomplete.reachability[0]).toMatchObject({ stop: { _tag: 'Inconclusive', reason: 'timeout' } });
   });
 
+  it('distinguishes a computed mount from a root scalar when iterating a witness', async () => {
+    const Store = Spec.fragment({
+      state: { saved: Schema.boolean() },
+      rules: ({ saved }) => [Spec.init(Expr.eq(saved, false))],
+    });
+    const Model = Spec.define('Mixed', {
+      input: Schema.literals('store', 'cache'),
+      state: { ready: Schema.boolean() },
+      parts: name => ({ [name]: Store }),
+      rules: ({ ready }) => [Spec.init(Expr.eq(ready, true)), Spec.terminal(ready), Spec.reachable('Ready', ready)],
+    });
+    const [target] = (await check(Model('store'))).reachability;
+    if (target?._tag !== 'Reached') {
+      throw new Error('Expected an initial witness');
+    }
+    const state = target.witness[0].state;
+    expectTypeOf(state.ready).toBeBoolean();
+    expect(state).toEqual({ ready: true, store: { saved: false } });
+    for (const key of Object.keys(state)) {
+      const value = state[key];
+      expectTypeOf(value).toEqualTypeOf<boolean | { readonly saved: boolean } | undefined>();
+      expect(typeof value === 'object' ? value.saved : value).toBe(key === 'ready');
+    }
+  });
+
   it('does not invent an optional mount from the object prototype in a witness', async () => {
     const Store = Spec.fragment({
       state: { on: Schema.boolean() },

@@ -110,8 +110,16 @@ type Aliases<P extends Parts> = Intersect<
   }[keyof P & (string | number)]
 >;
 
+// A computed key can also select an entry from the other half of the snapshot.
+// Widen index signatures only; a known field or mount keeps its declared type.
+type Entries<T> = T extends unknown ? T[keyof T] : never;
+type Indexed<T, Other> = {
+  readonly [K in keyof T]: T[K] | (Empty extends Record<K, 1> ? Entries<Other> | undefined : never);
+};
+type SnapshotState<Root, Mounted> = Indexed<Root, Mounted> & Indexed<Mounted, Root>;
+
 type Shape<S extends Fields, P extends Parts, R extends Rules> = {
-  state: Values<S> & PrivateState<P>;
+  state: SnapshotState<Values<S>, PrivateState<P>>;
   actions: Actions<R> | PrivateActions<P>;
   commands: Commands<R>;
   observations: {
