@@ -99,6 +99,34 @@ const counts = broken.trace.map(step => step.state.count); // 0, 3, 6, 9, 12
 
 A witness or counterexample starts with a state and no incoming action. Subsequent steps carry the action that produced the state. The full model trace preserves private fields: `step.state.store.saved` uses the original field, not its exposed alias `count`. Repeated fragments form arrays with runtime lengths. Use `Spec.StateOf<typeof Job>`, `Spec.ActionOf<typeof Job>` and `Spec.Report<typeof Job>` for the model types. Narrow a finding by reason: a schema counterexample preserves the offending scalar rather than claiming a valid domain value.
 
+## Choose a boundary for an implementation
+
+A model action describes a possible transition. A command selects what a caller can request. For the job above, a client can ask to start a job but not force a worker to finish. An inspector can read the store's exposed count without issuing commands.
+
+```ts
+const Client = Spec.project(Job, {
+  commands: [Spec.command('Start')],
+  observations: ['phase'],
+});
+const Inspector = Spec.project(Job, {
+  commands: [],
+  observations: ['phase', 'store.count'],
+});
+
+const job = await Spec.build(Job());
+const client = await Client.bind(job);
+const inspector = await Inspector.bind(job);
+const command = await client.decodeCommand({ name: 'Start' });
+const observation = await inspector.decodeObservation({ phase: 'done', 'store.count': 1 });
+
+type Command = Spec.Command<typeof Client>; // name: 'Start'
+type Observation = Spec.Observation<typeof Client>; // phase: 'queued' | 'running' | 'done'
+```
+
+Use `Spec.command('Start', Schema.struct({ id: Schema.natural() }))` when the request must carry a payload such as `{ name: 'Start', payload: { id: 3 } }`. Payload schemas can decode asynchronously. They do not parameterize the model transition. Omit the second argument to reject payloads. Commands and observations reject extra envelope fields. Private state and fragment operations are not automatically observable.
+
+Binding checks that the selections belong to this instance. Prefer literal lists so the compiler can detect stale references. Decoding checks the data, not whether an action is currently enabled. Neither binding nor decoding runs the implementation or changes model checking.
+
 ## Check a model
 
 Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) before running a check:
