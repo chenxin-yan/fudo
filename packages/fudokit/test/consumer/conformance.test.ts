@@ -89,6 +89,12 @@ it('checks a computed command and its non-atomic completion at binding', async (
 });
 
 it('checks literal names and fixed coverage both statically and for untyped callers', async () => {
+  const mixed = (key: string) => {
+    const outcomes = { Reserve: ['Reserve', 'Held'], [key]: 'atomic' } as const;
+    // @ts-expect-error An index signature must not turn a literal request into a completion.
+    return Spec.project(Reservation, { ...mapping, outcomes });
+  };
+  await expect(mixed('Confirm').bind(Reservation())).rejects.toThrow('Duplicate classification');
   // @ts-expect-error A renamed completion makes the old mapping stale.
   const stale = Spec.project(Reservation, { ...mapping, outcomes: { Reserve: ['Reserved'], Confirm: 'atomic' } });
   await expect(stale.bind(Reservation())).rejects.toThrow('Reserved');
