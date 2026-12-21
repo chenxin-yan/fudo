@@ -47,12 +47,26 @@ export interface ActionOptions {
   readonly updates: ReadonlyArray<Update>;
 }
 
-export function captureUpdate(path: string, write: Update) {
+function captureUpdate(path: string, write: Update) {
   const binding = write?.[assignment];
   if (!binding) {
     invalid(path, 'Expected a state update');
   }
-  return Object.isFrozen(write) && Object.isFrozen(binding) ? write : update(binding.target, binding.value);
+  // Freezing a wrapper doesn't protect an inherited assignment or an accessor.
+  return update(binding.target, binding.value);
+}
+
+export function captureOperation(path: string, write: Update): Update {
+  // The parent may consume other properties (e.g. a guard) before declaring
+  // the action. Preserve the operation's interface but always own the binding.
+  const captured = captureUpdate(path, write);
+  const copy = { ...captured };
+  Object.setPrototypeOf(copy, Reflect.getPrototypeOf(write));
+  Object.defineProperties(copy, {
+    ...Object.getOwnPropertyDescriptors(write),
+    [assignment]: { value: captured[assignment], enumerable: true },
+  });
+  return Object.freeze(copy);
 }
 
 export function captureUpdates(name: string, updates: ReadonlyArray<Update>) {
