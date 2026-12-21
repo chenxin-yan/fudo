@@ -261,7 +261,7 @@ Every call returns a typed `Report` with `_tag`:
 - `'ModelFailed'`: the model check itself returned `Violation`, `Deadlock`, or `Unreachable`. See `report.model`.
 - `'InvalidInput'`: malformed scenario/history data, unauthorized command or control, incompatible identity/revision, or invalid model/options (`report.cause`).
 - `'Error'`: driver setup, handler, observer, cleanup, or checker infrastructure failure (`report.cause`).
-- `'Cancelled'`: aborted via `signal` (`report.cause`).
+- `'Cancelled'`: aborted via `signal`. Before execution or during a checker call, `report.cause` is the signal reason. When a session has evidence to preserve, it is a driver error with the reason in `cause` and the completed observations in `initial` and `attempts`.
 
 Execution stops on the first mismatch, infrastructure error, inconclusive result, or cancellation. Remaining cases keep `status: 'Unattempted'`; a stopped suite never claims full coverage. `Cases.assert` resolves to `void` only on `'Passed'` and otherwise throws `Cases.CaseError` retaining the same `report` without rerunning any checker query.
 

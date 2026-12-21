@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 
-import { Spec } from 'fudokit';
+import { Expr, Schema, Spec } from 'fudokit';
 import { Tlc } from 'fudokit/checker/tlc';
-import { assert, check, canonical } from 'fudokit/testing';
+import { CaseError, assert, check, canonical } from 'fudokit/testing';
 import { describe, expect, test } from 'vitest';
 
 import { pay, transactional } from './billing.ts';
@@ -21,6 +21,37 @@ const options = { checker, projection: Client, driver: sqlitePayments(transactio
 describe.skipIf(!jar)('implementation testing', () => {
   test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
     await expect(assert(Payment(), { ...options, signal, generate: bounds })).resolves.toBeUndefined();
+  });
+
+  test('reports a missing model obligation before opening the application', { timeout: 30_000 }, async ({ signal }) => {
+    const Door = Spec.define('Door', {
+      state: { open: Schema.boolean() },
+      rules: ({ open }) => [
+        Spec.init(Expr.eq(open, false)),
+        Spec.action('Close', { updates: [Spec.set(open, false)] }),
+        Spec.reachable('Opens', open),
+      ],
+    });
+    const projection = Spec.project(Door, {
+      commands: ['Close'],
+      observations: ['open'],
+      outcomes: { Close: 'atomic' },
+      hidden: [],
+      excluded: [],
+      observeAt: 'outcome',
+    });
+    const driver = {
+      revision: '1',
+      setup(): never {
+        throw new Error('Must not open a session');
+      },
+    };
+    await expect(
+      assert(Door(), { checker, projection, driver, signal, generate: { maxCommands: 1, maxCases: 1 } }),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('Unreachable: Opens'),
+      report: { _tag: 'ModelFailed', cases: [] },
+    });
   });
 
   test('independent design check', { timeout: 30_000 }, async ({ signal }) => {
@@ -44,6 +75,7 @@ describe.skipIf(!jar)('implementation testing', () => {
       throw new Error('No mismatch to replay');
     }
     expect(failure.validation).toMatchObject({ index: 1 });
+    expect(new CaseError(report).message).toContain('Pay mismatch at observation 1');
     // Counting receipts alone would miss this durable debit and its duplicate on retry.
     expect(failure.history?.attempts.map(a => a.observed.commits)).toEqual([1, 2]);
     const cases = [canonical(failure.scenario)];

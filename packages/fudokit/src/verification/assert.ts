@@ -18,7 +18,7 @@ function describe(trace: Trace<unknown, string>): string {
   return trace.map(step => JSON.stringify(step.state)).join(' → ');
 }
 
-function diagnostic(report: Failure): string {
+export function diagnostic(report: Failure): string {
   switch (report._tag) {
     case 'Violation': {
       const message = `Violation (${report.reason}): ${report.property}\n${describe(report.trace)}`;
