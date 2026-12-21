@@ -11,12 +11,12 @@ export const Tlc = { make } as const;
 /** The Node.js provider for a provisioned official TLC distribution. */
 function make({ jar, java }: Options): Checker {
   return {
-    async run(artifacts, options: CheckOptions = {}) {
-      options.signal?.throwIfAborted();
+    async run(artifacts, { signal, timeoutMs }: CheckOptions = {}) {
+      signal?.throwIfAborted();
       if (typeof jar !== 'string' || !jar || typeof java !== 'string' || !java) {
         throw new CheckerError({ message: 'Provide java and the official TLC v1.8.0 jar to Tlc.make' });
       }
-      return decode(await run(artifacts, { ...options, java, jar }));
+      return decode(await run(artifacts, { signal, timeoutMs, java, jar }));
     },
   };
 }

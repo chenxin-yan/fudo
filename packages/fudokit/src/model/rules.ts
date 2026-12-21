@@ -1,4 +1,4 @@
-import { assignment, node, proto, term } from './nodes.ts';
+import { assignment, expression, node, proto, term } from './nodes.ts';
 import type { Expr, Fairness, Operand, Scalar, State, StateNode, Term, Update } from './nodes.ts';
 import { invalid } from './validate.ts';
 
@@ -40,6 +40,11 @@ export function set<A extends Scalar>(target: State<A>, value: Operand<NoInfer<A
 }
 
 type Predicate = Expr<boolean>;
+
+// Snapshot the node, not a caller-owned expression wrapper that may be reused.
+function capture(predicate: Predicate): Predicate {
+  return expression<boolean>(predicate?.[node]);
+}
 
 export interface ActionOptions {
   readonly fairness?: Fairness;
@@ -92,38 +97,53 @@ export function captureUpdates(name: string, updates: ReadonlyArray<Update>) {
   return Object.freeze(writes);
 }
 
-export function action<Name extends string>(name: Name, { updates, when, fairness }: ActionOptions) {
+export function action<Name extends string>(name: Name, options: ActionOptions) {
+  const { updates, when, fairness } = options;
+  if ('when' in options && when === undefined) {
+    invalid(`actions.${name}.when`, 'Omit the guard for an unconditional action');
+  }
   // Capture now, not after rules() returns: callers may reuse a list or a copied update.
-  return Object.freeze({ kind: 'action', name, when, fairness, updates: captureUpdates(name, updates) } as const);
+  return Object.freeze({
+    kind: 'action',
+    name,
+    when: when === undefined ? undefined : capture(when),
+    fairness,
+    updates: captureUpdates(name, updates),
+  } as const);
 }
 
 export function init(predicate: Predicate) {
-  return Object.freeze({ kind: 'init', predicate } as const);
+  return Object.freeze({ kind: 'init', predicate: capture(predicate) } as const);
 }
 
 /** Permit stuttering at the declared stop, without disabling any ordinary action. */
 export function terminal(predicate: Predicate) {
-  return Object.freeze({ kind: 'terminal', predicate } as const);
+  return Object.freeze({ kind: 'terminal', predicate: capture(predicate) } as const);
 }
 
 export function invariant(name: string, predicate: Predicate) {
-  return Object.freeze({ kind: 'invariant', name, predicate } as const);
+  return Object.freeze({ kind: 'invariant', name, predicate: capture(predicate) } as const);
 }
 
 export function reachable(name: string, predicate: Predicate) {
-  return Object.freeze({ kind: 'reachable', name, predicate } as const);
+  return Object.freeze({ kind: 'reachable', name, predicate: capture(predicate) } as const);
 }
 
 export function eventually(name: string, predicate: Predicate) {
-  return Object.freeze({ kind: 'eventually', name, predicate } as const);
+  return Object.freeze({ kind: 'eventually', name, predicate: capture(predicate) } as const);
 }
 
 export function stabilizes(name: string, predicate: Predicate) {
-  return Object.freeze({ kind: 'stabilizes', name, predicate } as const);
+  return Object.freeze({ kind: 'stabilizes', name, predicate: capture(predicate) } as const);
 }
 
 export function leadsTo(name: string, rule: { readonly when: Predicate; readonly eventually: Predicate }) {
-  return Object.freeze({ kind: 'leadsTo', name, when: rule.when, predicate: rule.eventually } as const);
+  return Object.freeze({
+    kind: 'leadsTo',
+    name,
+    when: capture(rule.when),
+    predicate: capture(rule.eventually),
+  } as const);
 }
 
 export type Rule = ReturnType<

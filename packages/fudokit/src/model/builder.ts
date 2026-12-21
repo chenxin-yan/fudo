@@ -25,12 +25,18 @@ export interface Part<E, S, A extends string> {
 
 type Empty = Record<never, never>;
 
-/** Mount fresh private fields and rules for each use, sharing only the explicit interface. */
-export function fragment<const S extends Fields, const R extends Rules, const E extends Views = Empty>(options: {
+interface FragmentOptions<S extends Fields, R extends Rules> {
   readonly state: S;
   readonly rules: (state: Handles<S>) => R;
-  readonly expose?: (state: Handles<S>) => E;
-}): Part<E, Values<S>, Actions<R>>;
+}
+
+/** Mount fresh private fields and rules for each use, sharing only the explicit interface. */
+export function fragment<const S extends Fields, const R extends Rules, const E extends Views>(
+  options: FragmentOptions<S, R> & { readonly expose: (state: Handles<S>) => E },
+): Part<NoInfer<E>, Values<S>, Actions<R>>;
+export function fragment<const S extends Fields, const R extends Rules, const E extends Views = Empty>(
+  options: FragmentOptions<S, R> & { readonly expose?: (state: Handles<S>) => E },
+): Part<Partial<NoInfer<E>>, Values<S>, Actions<R>>;
 export function fragment(options: {
   readonly state: Fields;
   readonly rules: (state: Handles<Fields>) => Rules;
@@ -156,7 +162,7 @@ export type ActionOf<D extends Typed> = D[typeof meta]['actions'];
 interface Body<S extends Fields, I, P extends Parts, R extends Rules> {
   readonly state: S;
   readonly parts?: (input: I) => P;
-  readonly rules: (state: Handles<S>, input: I, parts: Exposed<P>) => R;
+  readonly rules: (state: Handles<S>, input: I, parts: Exposed<NoInfer<P>>) => R;
 }
 
 // Standard Schema does not cancel a running validator. Stop waiting, remove
@@ -183,18 +189,40 @@ function callbacks<I>(body: Body<Fields, I, Parts, Rules>) {
   };
 }
 
+// An expected return type cannot establish that a callback exists. Only a
+// required parts callback can guarantee the mounts it returns.
+type Mounted<S extends Fields, I, P extends Parts, R extends Rules> = Body<S, I, P, R> & {
+  readonly parts: (input: I) => P;
+};
 /** Describe a specification. Decoding, mounting and rule collection are deferred until build. */
+export function define<N extends string, const S extends Fields, const R extends Rules, const P extends Parts>(
+  name: N,
+  body: Mounted<S, undefined, P, R> & { readonly input?: never },
+): Definition<N, [], Shape<S, NoInfer<P>, R>, undefined>;
 export function define<N extends string, const S extends Fields, const R extends Rules, const P extends Parts = Empty>(
   name: N,
-  body: Body<S, undefined, P, R> & { readonly input?: never },
-): Definition<N, [], Shape<S, P, R>, undefined>;
+  body: Body<S, undefined, Partial<P>, R> & { readonly input?: never },
+): Definition<N, [], Shape<S, Partial<NoInfer<P>>, R>, undefined>;
+export function define<
+  N extends string,
+  I extends Validator,
+  const S extends Fields,
+  const R extends Rules,
+  const P extends Parts,
+>(
+  name: N,
+  body: Mounted<S, Out<I>, P, R> & { readonly input: I },
+): Definition<N, [input: In<I>], Shape<S, NoInfer<P>, R>, I>;
 export function define<
   N extends string,
   I extends Validator,
   const S extends Fields,
   const R extends Rules,
   const P extends Parts = Empty,
->(name: N, body: Body<S, Out<I>, P, R> & { readonly input: I }): Definition<N, [input: In<I>], Shape<S, P, R>, I>;
+>(
+  name: N,
+  body: Body<S, Out<I>, Partial<P>, R> & { readonly input: I },
+): Definition<N, [input: In<I>], Shape<S, Partial<NoInfer<P>>, R>, I>;
 export function define(
   name: string,
   body:
@@ -250,9 +278,12 @@ function isBuilt(instance: Instance): instance is Built {
 /** Build afresh unless explicitly given a reusable, immutable snapshot. */
 export function build<I extends Instance>(
   instance: I,
-  options?: { readonly signal?: AbortSignal },
+  options?: { readonly signal?: AbortSignal | undefined },
 ): Promise<Built<I['name'], I[typeof meta]>>;
-export async function build(instance: Instance, options: { readonly signal?: AbortSignal } = {}): Promise<Built> {
+export async function build(
+  instance: Instance,
+  options: { readonly signal?: AbortSignal | undefined } = {},
+): Promise<Built> {
   const { signal } = options;
   signal?.throwIfAborted();
   if (typeof instance?.[assemble] !== 'function') {
