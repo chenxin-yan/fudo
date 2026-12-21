@@ -88,6 +88,28 @@ it('checks a computed command and its non-atomic completion at binding', async (
   await expect(worker(2).bind(Job(1))).rejects.toThrow('Start2');
 });
 
+it('allows either participant to select one request from a union', async () => {
+  const Link = Spec.define('Link', {
+    state: { sent: Schema.boolean() },
+    rules: ({ sent }) => [
+      Spec.init(Expr.eq(sent, false)),
+      Spec.action('Ping', { updates: [Spec.set(sent, true)] }),
+      Spec.action('Pong', { updates: [Spec.set(sent, false)] }),
+    ],
+  });
+  const participant = (command: 'Ping' | 'Pong') =>
+    Spec.project(Link, {
+      commands: [command],
+      observations: ['sent'],
+      outcomes: { [command]: [command === 'Ping' ? 'Pong' : 'Ping'] },
+      hidden: [],
+      excluded: [],
+      observeAt: 'outcome',
+    });
+  expect((await participant('Ping').bind(Link())).outcomes).toEqual({ Ping: ['Pong'] });
+  expect((await participant('Pong').bind(Link())).outcomes).toEqual({ Pong: ['Ping'] });
+});
+
 it('checks literal names and fixed coverage both statically and for untyped callers', async () => {
   const mixed = (key: string) => {
     const outcomes = { Reserve: ['Reserve', 'Held'], [key]: 'atomic' } as const;
