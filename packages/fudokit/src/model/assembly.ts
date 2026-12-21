@@ -4,7 +4,7 @@ import { checkWrite } from './domain.ts';
 import { checkInitialLiterals, validateInit } from './init.ts';
 import { assignment, declarations, node } from './nodes.ts';
 import type { Action, Expr, Expression, Invariant, Model, State, StateNode, Temporal } from './nodes.ts';
-import { captureOperation, captureUpdates, handle, isRead } from './rules.ts';
+import { captureOperation, captureUpdates, handle, isRead, unconditional } from './rules.ts';
 import type { Rule, Views } from './rules.ts';
 import { bindCallback, entriesOf, invalid, segment, validateTerm } from './validate.ts';
 
@@ -103,7 +103,9 @@ export class Assembly {
       this.fields.set(name, local(name, value[node]));
       return [key, value];
     });
-    return Object.freeze(Object.fromEntries(entries));
+    const exposed = Object.fromEntries(entries);
+    Object.setPrototypeOf(exposed, null);
+    return Object.freeze(exposed);
   }
 
   predicate(scope: Scope, predicate: Expr<boolean>, at: string) {
@@ -123,7 +125,7 @@ export class Assembly {
     if (fairness !== undefined && fairness !== 'weak' && fairness !== 'strong') {
       invalid(at + '.fairness', 'Expected weak or strong fairness, or omit the option');
     }
-    const guard = when === undefined ? undefined : this.predicate(scope, when, at + '.when');
+    const guard = when === unconditional ? undefined : this.predicate(scope, when, at + '.when');
     // A spread copy of an action may have replaced its writes with a caller-owned list.
     const updates = captureUpdates(name, writes);
     const targets = new Set<StateNode>();
