@@ -75,8 +75,61 @@ impl<'de> Visitor<'de> for Json {
     }
 }
 
+// Validate number spelling before serde_json can round it or present it as a map
+// under arbitrary_precision. Also enforce the same path-depth limit as the TS reader.
+fn check_tokens(bytes: &[u8]) -> Result<std::borrow::Cow<'_, [u8]>> {
+    let mut normalized = std::borrow::Cow::Borrowed(bytes);
+    let mut depth = 0usize;
+    let mut i = 0;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        i += 1;
+        match byte {
+            b']' | b'}' => depth = depth.checked_sub(1).ok_or("unexpected closing delimiter")?,
+            b' ' | b'\t' | b'\n' | b'\r' => {}
+            _ if depth > 128 => return Err("JSON nesting exceeds 128 levels".into()),
+            b'[' | b'{' => depth += 1,
+            b'"' => {
+                while let Some(&ch) = bytes.get(i) {
+                    i += 1;
+                    match ch {
+                        b'\\' => i += 1,
+                        b'"' => break,
+                        _ => {}
+                    }
+                }
+            }
+            b'-' | b'0'..=b'9' => {
+                let start = i - 1;
+                while bytes.get(i).is_some_and(u8::is_ascii_digit) {
+                    i += 1;
+                }
+                // Normalize only numeric tokens, not "-0" strings or keys.
+                if &bytes[start..i] == b"-0" {
+                    normalized.to_mut()[start] = b' ';
+                }
+                if matches!(bytes.get(i), Some(b'.' | b'e' | b'E'))
+                    || std::str::from_utf8(&bytes[start..i])?
+                        .parse::<i64>()?
+                        .unsigned_abs()
+                        > MAX_SAFE
+                {
+                    return Err("expected safe integer".into());
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(normalized)
+}
+
 pub(crate) fn parse(bytes: &[u8]) -> Result<Value> {
-    Ok(serde_json::from_slice::<Strict>(bytes)?.0)
+    let normalized = check_tokens(bytes)?;
+    let mut reader = serde_json::Deserializer::from_slice(&normalized);
+    reader.disable_recursion_limit();
+    let value = Strict::deserialize(&mut reader)?.0;
+    reader.end()?;
+    Ok(value)
 }
 
 pub(crate) fn digest(value: &Value) -> Result<String> {
@@ -117,6 +170,18 @@ mod tests {
             assert!(parse(input.as_bytes()).is_err(), "{input}");
         }
         assert!(parse(&[0xff]).is_err());
+    }
+
+    #[test]
+    fn accepts_negative_zero_and_the_full_inclusive_depth() {
+        assert_eq!(parse(b"-0").unwrap(), 0);
+        assert!(parse(b"-0.0").is_err());
+        assert!(parse(b"0e0").is_err());
+        let nested = format!("{}1{}", "[".repeat(128), "]".repeat(128));
+        assert!(parse(nested.as_bytes()).is_ok());
+        assert!(parse(format!("[{nested}]").as_bytes()).is_err());
+        assert!(parse(r#""escaped \\" [9.1]""#.as_bytes()).is_err());
+        assert!(parse(r#""1e99 [ -2.0 ]""#.as_bytes()).is_ok());
     }
 
     #[test]
