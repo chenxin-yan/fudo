@@ -87,9 +87,7 @@ const Job = Spec.define('Job', {
 
 `Spec.read` gives the parent a read-only expression. An operation such as `store.save()` returns an update. The parent can combine it with another update in one atomic action without a direct write handle. All updates read the same previous state. An action without `when` is unconditional. If a read is optional, narrow it before using it as a guard. An explicit `when: undefined` is invalid, even on a copied action.
 
-Expose the immutable value from `Spec.read` directly. Do not spread it into a mutable object. If you export a fragment whose operation adds a guard to an update, annotate the operation’s return type as `Spec.Update & { when: Spec.Read<boolean> }` so declaration emit can name the update.
-
-Prefer returning `Spec.set(...)` directly from an exposed operation. Fudo copies mutable updates so later writes cannot change an action. A copy does not carry JavaScript class-private fields. If an update has getters that use those fields, return a frozen instance with its own assignment, e.g. `Object.freeze(Object.assign(new Guarded(ready), Spec.set(ready, false)))`. This keeps the original receiver for those getters.
+Expose reads and operations separately. Use `Spec.read(field)` for a guard and return `Spec.set(field, value)` from an operation. Put the guard on the parent action, for example `Spec.action('Close', { when: gate.ready, updates: [gate.close()] })`. Do not attach properties to operations or updates. Only the owning fragment’s operations can supply private writes to a parent.
 
 Mount repeated fragments with `parts: ({ replicas }) => ({ nodes: Spec.each(replicas, Replica) })`. Each copy has its own state, actions and fairness. For a zero-based index validated by `Schema.natural()`, use `const node = nodes.at(selected);` and check `if (!node) throw new RangeError('Unknown replica');` before calling an operation. Unlike `nodes[selected]`, `.at()` requires that check even without TypeScript’s `noUncheckedIndexedAccess`. A concrete loop constructs a finite model; it is not symbolic quantification. Never reuse state handles across builds.
 
@@ -131,7 +129,7 @@ type Command = Spec.Command<typeof Client>; // name: 'Start'
 type Observation = Spec.Observation<typeof Client>; // phase: 'queued' | 'running' | 'done'
 ```
 
-Use `Spec.command('Start', Schema.struct({ id: Schema.natural() }))` when the request must carry a payload such as `{ name: 'Start', payload: { id: 3 } }`. Payload schemas can decode asynchronously. They do not parameterize the model transition. Omit the second argument to reject payloads. Commands and observations reject extra envelope fields. Private state and fragment operations are not automatically observable.
+Use `Spec.command('Start', Schema.struct({ id: Schema.natural() }))` when the request must carry a payload such as `{ name: 'Start', payload: { id: 3 } }`. Payload schemas can decode asynchronously. They do not parameterize the model transition. Omit the second argument to reject payloads. Commands and observations reject extra envelope fields. Decoded observations are frozen records without inherited properties, like trace states. Private state and fragment operations are not automatically observable.
 
 Binding checks that the selections belong to this instance. Decoding checks the data, not whether an action is currently enabled. Neither binding nor decoding runs the implementation or changes model checking.
 

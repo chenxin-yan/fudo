@@ -139,50 +139,22 @@ it('requires narrowing when choosing between a fixed and an empty projection', a
   expect(obs.phase).toBeUndefined();
 });
 
-it('distinguishes a selected constructor field from the inherited Object constructor', async () => {
+it('returns only selected fields, even for names from Object.prototype', async () => {
   const Model = Spec.define('Property', {
     state: { constructor: Schema.literals('open', 'closed'), phase: Schema.boolean() },
     rules: ({ constructor: status, phase }) => [Spec.init(Expr.eq(status, 'open')), Spec.init(Expr.eq(phase, true))],
   });
-  const selected = Spec.project(Model, { commands: [], observations: ['constructor'] });
-  const empty = Spec.project(Model, { commands: [], observations: [] });
-  const choose = (enabled: boolean) => (enabled ? selected : empty);
-  const obs = await (await choose(false).bind(Model())).decodeObservation({});
-  expectTypeOf(obs.constructor).not.toExtend<string | undefined>();
-  expect(Object.hasOwn(obs, 'constructor')).toBe(false);
-  expect(typeof obs.constructor).toBe('function');
-  const present = await (await choose(true).bind(Model())).decodeObservation({ constructor: 'open' });
-  expectTypeOf<'open' | 'closed'>().toExtend<typeof present.constructor>();
-  expect(typeof present.constructor).toBe('string');
-  const value = await (await selected.bind(Model())).decodeObservation({ constructor: 'open' });
-  expect(value.constructor.toUpperCase()).toBe('OPEN');
-
   const both = Spec.project(Model, { commands: [], observations: ['phase', 'constructor'] });
   const phaseOnly = Spec.project(Model, { commands: [], observations: ['phase'] });
-  const withSharedField = (enabled: boolean) => (enabled ? both : phaseOnly);
-  const full = await (
-    await withSharedField(true).bind(Model())
-  ).decodeObservation({ phase: true, constructor: 'open' });
-  const partial = await (await withSharedField(false).bind(Model())).decodeObservation({ phase: true });
+  const choose = (enabled: boolean) => (enabled ? both : phaseOnly);
+  const full = await (await choose(true).bind(Model())).decodeObservation({ phase: true, constructor: 'open' });
+  const partial = await (await choose(false).bind(Model())).decodeObservation({ phase: true });
   expectTypeOf(full.phase).toBeBoolean();
-  expectTypeOf(full.constructor).toEqualTypeOf<typeof Object.prototype.constructor | 'open' | 'closed'>();
+  expectTypeOf(full.constructor).toEqualTypeOf<'open' | 'closed' | undefined>();
   expect(full.constructor).toBe('open');
-  expect(partial.constructor).toBe(Object);
-});
-
-it('keeps inherited legacy methods distinct from selected scalar values', async () => {
-  const Model = Spec.define('Legacy', {
-    state: { __lookupGetter__: Schema.literals('open', 'closed') },
-    rules: ({ __lookupGetter__: phase }) => [Spec.init(Expr.eq(phase, 'open'))],
-  });
-  const selected = Spec.project(Model, { commands: [], observations: ['__lookupGetter__'] });
-  const empty = Spec.project(Model, { commands: [], observations: [] });
-  const choose = (enabled: boolean) => (enabled ? selected : empty);
-  const absent = await (await choose(false).bind(Model())).decodeObservation({});
-  expectTypeOf(absent.__lookupGetter__).not.toExtend<string | undefined>();
-  expect(Object.hasOwn(absent, '__lookupGetter__')).toBe(false);
-  const value = await (await selected.bind(Model())).decodeObservation({ __lookupGetter__: 'open' });
-  expect(value.__lookupGetter__.toUpperCase()).toBe('OPEN');
+  expect(partial.constructor).toBeUndefined();
+  expect(Object.getPrototypeOf(partial)).toBeNull();
+  expect(Object.isFrozen(partial)).toBe(true);
 });
 
 it('rejects selecting the same underlying field via two different read aliases', async () => {

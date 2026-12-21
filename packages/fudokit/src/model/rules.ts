@@ -60,39 +60,20 @@ export interface ActionOptions {
   readonly updates: ReadonlyArray<Update>;
 }
 
-function captureUpdate(path: string, write: Update) {
+// Updates are data, not extensible containers. Keep the immutable assignment
+// identity so assembly can recognize writes issued by a fragment operation.
+export function captureUpdate(path: string, write: Update): Update {
   const binding = write?.[assignment];
-  if (!binding) {
-    invalid(path, 'Expected a state update');
-  }
-  // Freezing a wrapper doesn't protect an inherited assignment or an accessor.
-  return update(binding.target, binding.value);
-}
-
-export function captureOperation(path: string, write: Update): Update {
-  // The parent may consume other properties (e.g. a guard) before declaring
-  // the action. Preserve the operation's interface but always own the binding.
-  const captured = captureUpdate(path, write);
-  // An immutable own data binding needs no copy. Keeping the original receiver
-  // matters for accessors backed by class-private fields.
-  const binding: unknown = Object.getOwnPropertyDescriptor(write, assignment)?.value;
   if (
-    Object.isFrozen(write) &&
-    binding &&
-    typeof binding === 'object' &&
-    Object.isFrozen(binding) &&
-    Object.getOwnPropertyDescriptor(binding, 'target')?.value === captured[assignment].target &&
-    Object.getOwnPropertyDescriptor(binding, 'value')?.value === captured[assignment].value
+    !binding ||
+    !Object.isFrozen(binding) ||
+    Object.getPrototypeOf(write) !== Object.prototype ||
+    Reflect.ownKeys(write).length !== 1 ||
+    !Object.hasOwn(write, assignment)
   ) {
-    return write;
+    invalid(path, 'Return a plain Spec.set update; declare guards on the action');
   }
-  const copy = { ...captured };
-  Object.setPrototypeOf(copy, Reflect.getPrototypeOf(write));
-  Object.defineProperties(copy, {
-    ...Object.getOwnPropertyDescriptors(write),
-    [assignment]: { value: captured[assignment], enumerable: true },
-  });
-  return Object.freeze(copy);
+  return Object.freeze({ [assignment]: binding });
 }
 
 export function captureUpdates(name: string, updates: ReadonlyArray<Update>) {
@@ -107,24 +88,13 @@ export function captureUpdates(name: string, updates: ReadonlyArray<Update>) {
 
 // Undefined is never a valid replacement for a guard, even on a spread copy.
 export const unconditional = Symbol('unconditional');
-export type ActionGuard = Predicate | typeof unconditional;
 export interface ActionRule<Name extends string> {
   readonly kind: 'action';
   readonly name: Name;
-  readonly when: ActionGuard;
+  readonly when: Predicate | typeof unconditional;
   readonly fairness: Fairness | undefined;
   readonly updates: ReadonlyArray<Update>;
 }
-
-type ExtraKeys<O> = O extends unknown ? Exclude<keyof O, keyof ActionOptions> : never;
-type ExplicitGuards<O> = O extends { readonly when: infer W } ? W : never;
-
-// All predicates share keys, even generic subtypes. A union including undefined
-// has no common keys, so indexing yields never. With no explicit guards, G is
-// never and keyof never includes all keys. Unlike an undefined extends G test,
-// this also resolves for a narrowed generic guard in a conditional argument.
-// ReturnType<typeof action> instantiates the guard as unknown.
-type GuardCheck<G> = unknown extends G ? ActionOptions : Record<keyof G, ActionOptions>[keyof G];
 
 export function validateActionKeys(
   name: string,
@@ -141,10 +111,7 @@ export function validateActionKeys(
   }
 }
 
-export function action<Name extends string, const Options extends ActionOptions>(
-  name: Name,
-  options: Options & Record<ExtraKeys<Options>, never> & GuardCheck<ExplicitGuards<Options>>,
-): ActionRule<Name> {
+export function action<Name extends string>(name: Name, options: ActionOptions): ActionRule<Name> {
   validateActionKeys(name, options, 'options');
   const { updates, when, fairness } = options;
   if ('when' in options && when === undefined) {

@@ -30,19 +30,14 @@ type Decoded<B> =
 type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never;
 type Varies<K extends string> = Record<never, never> extends Record<K, true> ? true : IsUnion<K>;
 
-// Describe inherited values explicitly. Otherwise TypeScript can collapse
-// a choice of projections to just Object's constructor or just the scalar.
-type Prototype = typeof Object.prototype;
-type LegacyKey = '__proto__' | '__defineGetter__' | '__defineSetter__' | '__lookupGetter__' | '__lookupSetter__';
-// Only an empty selection needs negative properties for ordinary keys.
-// Otherwise it would behave like {} and absorb a more specific object type.
-type AbsentKeys<Fields, Selected> = Exclude<keyof Fields, Selected | keyof Prototype> &
-  ([Selected] extends [never] ? string : LegacyKey);
+// An empty selection must not collapse a union to {}. For nonempty
+// selections only shadow Object's built-in names that would appear present.
 type FixedObservation<Fields, Selected extends keyof Fields> = Readonly<
-  Pick<Fields, Selected> &
-    Pick<Prototype, Exclude<keyof Fields & keyof Prototype, Selected>> & {
-      [K in AbsentKeys<Fields, Selected>]?: K extends LegacyKey ? unknown : never;
-    }
+  Pick<Fields, Selected> & {
+    [
+      K in Exclude<keyof Fields, Selected> & ([Selected] extends [never] ? string : keyof typeof Object.prototype)
+    ]?: never;
+  }
 >;
 
 // A variable list or even one computed key cannot guarantee a fixed object shape.
@@ -136,7 +131,9 @@ function decodeObservation(fields: ReadonlyMap<string, StateNode>, data: unknown
   if (extra !== undefined) {
     return issue([extra], 'Unexpected observation');
   }
-  return Object.freeze(Object.fromEntries(entries));
+  const observation = Object.fromEntries(entries);
+  Object.setPrototypeOf(observation, null);
+  return Object.freeze(observation);
 }
 
 /** Select a test boundary without changing the model or granting access to private state. */

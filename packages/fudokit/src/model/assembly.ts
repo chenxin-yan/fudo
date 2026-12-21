@@ -3,8 +3,8 @@ import type { Domain, MissingKey, Out } from '../Schema.ts';
 import { checkWrite } from './domain.ts';
 import { checkInitialLiterals, validateInit } from './init.ts';
 import { assignment, declarations, node } from './nodes.ts';
-import type { Action, Expr, Expression, Invariant, Model, State, StateNode, Temporal } from './nodes.ts';
-import { captureOperation, captureUpdates, handle, isRead, unconditional, validateActionKeys } from './rules.ts';
+import type { Action, Expr, Expression, Invariant, Model, State, StateNode, Temporal, Update } from './nodes.ts';
+import { captureUpdate, captureUpdates, handle, isRead, unconditional, validateActionKeys } from './rules.ts';
 import type { Rule, Views } from './rules.ts';
 import { bindCallback, entriesOf, invalid, segment, validateTerm } from './validate.ts';
 
@@ -41,6 +41,7 @@ export interface Snapshot {
 /** All identity checks and indexes belong to one build, never to a reusable definition. */
 export class Assembly {
   readonly states = new Map<string, StateNode>();
+  readonly #exposedWrites = new WeakSet<Update[typeof assignment]>();
   readonly actions = new Map<string, Action>();
   readonly invariants = new Map<string, Invariant>();
   readonly targets = new Map<string, Invariant>();
@@ -86,17 +87,16 @@ export class Assembly {
     const entries = entriesOf(views, 'expose').map(([key, value]): readonly [string, Views[string]] => {
       const name = prefix + segment(key, 'expose.' + key);
       if (typeof value === 'function') {
-        // A captured operation can refer to a sibling mount even within the same build.
-        // Intercept only invocation. A callable can also carry a guard or other data
-        // that the parent reads when constructing an action.
+        if (Object.keys(value).length) {
+          invalid(name, 'Expose operations without attached properties; expose reads separately');
+        }
         const invoke = bindCallback(value, views, name);
-        const operation = new Proxy(value, {
-          apply(_target, _receiver, args: Array<never>) {
-            const write = captureOperation(name, invoke(...args));
-            local(name, write[assignment].target);
-            return write;
-          },
-        });
+        const operation = (...args: Array<never>) => {
+          const write = captureUpdate(name, invoke(...args));
+          local(name, write[assignment].target);
+          this.#exposedWrites.add(write[assignment]);
+          return write;
+        };
         return [key, operation];
       }
       if (!isRead(value)) {
@@ -140,6 +140,9 @@ export class Assembly {
       const key = `${at}.updates[${index}]`;
       const prefix = qualify(scope, '');
       validateTerm(this.states, target, `${key}.target`, prefix);
+      if (!scope.length && statePath(target).length > 1 && !this.#exposedWrites.has(write[assignment])) {
+        invalid(`${key}.target`, 'Write private state through an exposed fragment operation');
+      }
       validateTerm(this.states, value, `${key}.value`, prefix);
       const error = checkWrite(target, value, `${key}.value`);
       if (error) {
