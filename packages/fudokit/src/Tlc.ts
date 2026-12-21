@@ -1,6 +1,7 @@
 import { Effect, Layer } from 'effect';
 
 import { Checker, CheckerError } from './Checker.ts';
+import type { QueryResult } from './Checker.ts';
 import { decode } from './tlc/decode.ts';
 import { run } from './tlc/runner.ts';
 import type { Options } from './tlc/runner.ts';
@@ -18,6 +19,16 @@ function layer({ jar, java }: Options): Layer.Layer<Checker, CheckerError> {
     );
   }
   return Layer.succeed(Checker, {
-    run: (artifacts, options) => Effect.flatMap(run(artifacts, { ...options, java, jar }), decode),
+    // TODO: Remove this bridge when Checker.run returns a Promise. Interruption must await JVM cleanup.
+    run: (artifacts, options) =>
+      Effect.callback<QueryResult, CheckerError>((resume, signal) => {
+        const settled = run(artifacts, { ...options, java, jar, signal })
+          .then(decode)
+          .then(
+            result => resume(Effect.succeed(result)),
+            (error: unknown) => resume(error instanceof CheckerError ? Effect.fail(error) : Effect.die(error)),
+          );
+        return Effect.promise(() => settled);
+      }),
   });
 }

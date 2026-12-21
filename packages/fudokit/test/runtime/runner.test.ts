@@ -1,0 +1,94 @@
+import { ChildProcess, execFile } from 'node:child_process';
+import type { ExecException, ExecFileOptionsWithStringEncoding } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { rm, writeFile } from 'node:fs/promises';
+
+import { describe, expect, it, vi } from 'vite-plus/test';
+
+import type { Artifacts } from '../../src/tla/compile.ts';
+import { run } from '../../src/tlc/runner.ts';
+import { tlcOptions } from './providers.ts';
+
+vi.mock('node:fs/promises', { spy: true });
+
+// Substitute a controlled child for the JVM, keeping Node's actual process and stdio handling.
+vi.mock('node:child_process', async importOriginal => {
+  const child = await importOriginal<{ execFile: typeof execFile }>();
+  const launch = (
+    script: string,
+    _args: ReadonlyArray<string>,
+    options: ExecFileOptionsWithStringEncoding,
+    callback: (error: ExecException | null, stdout: string, stderr: string) => void,
+  ) => child.execFile(process.execPath, ['-e', script], options, callback);
+  return { ...child, execFile: vi.fn<typeof launch>(launch) };
+});
+
+const artifacts: Artifacts = {
+  name: 'Model',
+  module: '',
+  config: '',
+  fairness: [],
+  names: { states: {}, actions: {}, invariants: {}, strings: {} },
+};
+
+it.each([0, -1, 0.5, Number.NaN, 2_147_483_648])(
+  'rejects invalid timeout %s before reading the JAR',
+  async timeoutMs => {
+    await expect(run(artifacts, { ...tlcOptions, jar: 'missing.jar', timeoutMs })).rejects.toThrow(/timeoutMs/u);
+  },
+);
+
+it('does not launch Java before verifying the JAR', async () => {
+  vi.mocked(execFile).mockClear();
+  await expect(run(artifacts, { ...tlcOptions, jar: 'package.json' })).rejects.toThrow(/SHA-256/u);
+  expect(execFile).not.toHaveBeenCalled();
+});
+
+describe.skipIf(!tlcOptions.jar)('TLC process boundary', () => {
+  it('does not report a timeout when the JVM won the race with a numeric exit', async () => {
+    // kill() can report signal delivery even when the process has already exited.
+    const delivery = vi.spyOn(ChildProcess.prototype, 'kill').mockReturnValueOnce(true);
+    try {
+      const java = 'process.exitCode = 1';
+      const result = await run(artifacts, { ...tlcOptions, java, timeoutMs: 1 });
+      expect(delivery).toHaveBeenCalledWith('SIGKILL');
+      expect(result).toMatchObject({ status: 1, timedOut: false });
+    } finally {
+      delivery.mockRestore();
+    }
+  });
+
+  it('allows up to 32 MiB on each stream independently', async () => {
+    const java = 'const data = Buffer.alloc(32 * 1024 * 1024); process.stdout.write(data); process.stderr.write(data);';
+    expect(await run(artifacts, { ...tlcOptions, java })).toMatchObject({ status: 0, timedOut: false });
+  });
+
+  it.each(['stdout', 'stderr'])('rejects an extra byte on %s without exposing stderr', async stream => {
+    const java =
+      'const data = Buffer.alloc(32 * 1024 * 1024 + 1); data.write("example_marker"); process.' +
+      stream +
+      '.write(data);';
+    await expect(run(artifacts, { ...tlcOptions, java })).rejects.toMatchObject({
+      _tag: 'CheckerError',
+      message: 'Cannot run Java 21: ERR_CHILD_PROCESS_STDIO_MAXBUFFER',
+    });
+  });
+
+  it('preserves the abort reason and cleans up an interrupted file write before returning', async () => {
+    const controller = new AbortController();
+    const reason = new Error('interrupted during preparation');
+    vi.mocked(execFile).mockClear();
+    vi.mocked(rm).mockClear();
+    vi.mocked(writeFile)
+      .mockClear()
+      .mockImplementationOnce(async () => {
+        controller.abort(reason);
+        throw new Error('write canceled');
+      });
+    await expect(run(artifacts, { ...tlcOptions, signal: controller.signal })).rejects.toBe(reason);
+    expect(execFile).not.toHaveBeenCalled();
+    expect(vi.mocked(writeFile).mock.calls[0]?.[2]).toMatchObject({ signal: controller.signal });
+    const directory = vi.mocked(rm).mock.calls[0]?.[0];
+    expect(directory && existsSync(directory)).toBe(false);
+  });
+});
