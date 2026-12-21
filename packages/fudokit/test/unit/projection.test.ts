@@ -52,6 +52,12 @@ it('checks scoped membership against each concrete snapshot, not the static name
   // @ts-expect-error Private work can only be hidden or excluded.
   const privateReply = Spec.project(Payment, { ...client, outcomes: { Pay } });
   await expect(privateReply.bind(built)).rejects.toThrow('replicas[0].Reset');
+  const mixed = (key: string) => {
+    const outcomes = { Pay, [key]: 'atomic' } as const;
+    // @ts-expect-error A computed key does not make private completions valid.
+    return Spec.project(Payment, { ...client, commands: ['Pay', 'Flush1'], outcomes, excluded: [] });
+  };
+  await expect(mixed('Flush1').bind(built)).rejects.toThrow('replicas[0].Reset');
 });
 
 it('allows a different participant to drive a computed root action only when present', async () => {
@@ -93,6 +99,7 @@ it('captures the declared roles once and rejects unsupported command bindings', 
   hidden.length = 0;
   outcomes.Pay.length = 0;
   const bound = await projection.bind(Payment(1));
+  expectTypeOf(bound.outcomes.Pay).toEqualTypeOf<Readonly<typeof outcomes.Pay>>();
   expect(bound.hidden).toEqual(client.hidden);
   expect(bound.outcomes).toEqual(client.outcomes);
   const binding = { name: 'Pay', payload: Schema.natural(), action: 'Flush1' } as const;

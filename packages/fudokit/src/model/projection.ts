@@ -163,8 +163,9 @@ type Selection<C, O> = { readonly commands: C; readonly observations: O };
 type Legacy = { [K in keyof Roles]?: never };
 type Root<M extends Meta> = Exclude<M['actions'], `${string}.${string}`>;
 type Named<T> = T extends ReadonlyArray<infer A> ? A : never;
+type Captured<T> = T extends ReadonlyArray<string> ? Readonly<T> : T;
 // A computed index signature does not guarantee any particular command exists.
-type Known<T> = { readonly [K in keyof T as Record<never, never> extends Record<K, 1> ? never : K]: T[K] };
+type Known<T> = { readonly [K in keyof T as Record<never, never> extends Record<K, 1> ? never : K]: Captured<T[K]> };
 type Classified<C, R extends Roles> =
   | C
   | R['hidden'][number]
@@ -175,6 +176,7 @@ type Classified<C, R extends Roles> =
 // rules, computed lists and mounted scopes are checked against the snapshot.
 type CheckRoles<M extends Meta, C extends string, R extends Roles> = {
   readonly outcomes: Record<Exclude<keyof Known<R['outcomes']>, C>, never> &
+    Readonly<Record<string, Completion<Exclude<Root<M>, C>>>> &
     (string extends keyof R['outcomes'] ? unknown : Record<C, Completion<Exclude<Root<M>, C>>>);
 } & (Exclude<M['commands'], Classified<C, R>> extends never
   ? unknown
@@ -274,23 +276,28 @@ export function project<
   I extends Validator | undefined,
   const C extends ReadonlyArray<Binding<Root<NoInfer<M>>>>,
   const O extends ReadonlyArray<keyof NoInfer<M>['observations'] & string>,
-  const R extends Selection<C, O> & (Roles<NoInfer<M>['actions']> | Legacy) = Selection<C, O> & Legacy,
+  const R extends Roles<NoInfer<M>['actions']>,
 >(
   definition: Definition<N, Args, M, I>,
-  options: Selection<C, O> &
-    R &
-    (R extends Roles
-      ? CheckRoles<NoInfer<M>, Request<NoInfer<C>[number]>['name'], R>
-      : { readonly commands: ReadonlyArray<Binding<NoInfer<M>['commands']>> }),
-): R extends Roles
-  ? Conformance<
-      Instance<N, M>,
-      Request<C[number]>,
-      Observed<M['observations'], O>,
-      Request<C[number], true>,
-      Known<R['outcomes']>
-    >
-  : Projection<N, M, Request<C[number]>, Observed<M['observations'], O>>;
+  options: Selection<C, O> & R & CheckRoles<NoInfer<M>, Request<NoInfer<C>[number]>['name'], R>,
+): Conformance<
+  Instance<N, M>,
+  Request<C[number]>,
+  Observed<M['observations'], O>,
+  Request<C[number], true>,
+  Known<R['outcomes']>
+>;
+export function project<
+  N extends string,
+  M extends Meta,
+  Args extends Array<unknown>,
+  I extends Validator | undefined,
+  const C extends ReadonlyArray<Binding<NoInfer<M>['commands']>>,
+  const O extends ReadonlyArray<keyof NoInfer<M>['observations'] & string>,
+>(
+  definition: Definition<N, Args, M, I>,
+  options: Selection<C, O> & Legacy,
+): Projection<N, M, Request<C[number]>, Observed<M['observations'], O>>;
 export function project<N extends string, M extends Meta, Args extends Array<unknown>, I extends Validator | undefined>(
   definition: Definition<N, Args, M, I>,
   options: Selection<ReadonlyArray<Binding>, ReadonlyArray<string>> & Partial<Roles>,

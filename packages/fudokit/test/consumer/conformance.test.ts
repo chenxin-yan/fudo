@@ -30,7 +30,10 @@ const mapping = {
 } as const;
 
 export const Guest = Spec.project(Reservation, mapping);
-const Reader = Spec.project(Reservation, { commands: [], observations: ['owner'] });
+function select<T extends { commands: ReadonlyArray<'Confirm'>; observations: ReadonlyArray<'owner'> }>(options: T) {
+  return Spec.project(Reservation, options);
+}
+const Reader = select({ commands: [], observations: ['owner'] });
 
 // Declaration emit must be able to name the results of both bind methods.
 export const guest = Guest.bind(Reservation());
