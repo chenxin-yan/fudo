@@ -179,7 +179,13 @@ export function struct(fields: Record<PropertyKey, Validator>): Validator {
           if (!field) {
             return { issues: [{ path: [key], message: 'Missing field' }] };
           }
-          const result = await validate(schema, field.get ? field.get.call(value) : field.value, key);
+          let input: unknown;
+          try {
+            input = field.get ? field.get.call(value) : field.value;
+          } catch (error) {
+            throw new InputError([{ path: [key], message: 'Cannot read field' }], { cause: error });
+          }
+          const result = await validate(schema, input, key);
           if (result.issues) {
             return result;
           }

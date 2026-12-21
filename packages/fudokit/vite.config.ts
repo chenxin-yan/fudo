@@ -30,7 +30,11 @@ export default defineConfig({
       },
       'test:task': {
         dependsOn: ['build:task'],
-        command: ['tsc --project test/consumer/tsconfig.json', 'vp test run'],
+        command: [
+          'tsc --project test/consumer/tsconfig.json',
+          'tsc --project test/consumer/tsconfig.json --exactOptionalPropertyTypes false',
+          'vp test run',
+        ],
         cache: false,
       },
     },

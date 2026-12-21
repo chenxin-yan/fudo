@@ -4,7 +4,7 @@ import { checkWrite } from './domain.ts';
 import { checkInitialLiterals, validateInit } from './init.ts';
 import { assignment, declarations, node } from './nodes.ts';
 import type { Action, Expr, Expression, Invariant, Model, State, StateNode, Temporal } from './nodes.ts';
-import { captureUpdates, handle, isRead } from './rules.ts';
+import { captureUpdate, captureUpdates, handle, isRead } from './rules.ts';
 import type { Rule, Views } from './rules.ts';
 import { entriesOf, invalid, segment, validateTerm } from './validate.ts';
 
@@ -86,7 +86,7 @@ export class Assembly {
       if (typeof value === 'function') {
         // A captured operation can refer to a sibling mount even within the same build.
         const invoke = (...args: Array<never>) => {
-          const write = value.apply(views, args);
+          const write = captureUpdate(name, value.apply(views, args));
           local(name, write?.[assignment]?.target);
           return write;
         };
@@ -101,12 +101,12 @@ export class Assembly {
     return Object.freeze(Object.fromEntries(entries));
   }
 
-  predicate(predicate: Expr<boolean>, at: string) {
+  predicate(scope: Scope, predicate: Expr<boolean>, at: string) {
     const expression = predicate?.[node];
     if (!expression) {
       invalid(at, 'Expected a symbolic predicate');
     }
-    validateTerm(this.states, expression, at);
+    validateTerm(this.states, expression, at, qualify(scope, ''));
     return expression;
   }
 
@@ -118,18 +118,16 @@ export class Assembly {
     if (fairness !== undefined && fairness !== 'weak' && fairness !== 'strong') {
       invalid(at + '.fairness', 'Expected weak or strong fairness, or omit the option');
     }
-    const guard = when === undefined ? undefined : this.predicate(when, at + '.when');
+    const guard = when === undefined ? undefined : this.predicate(scope, when, at + '.when');
     // A spread copy of an action may have replaced its writes with a caller-owned list.
     const updates = captureUpdates(name, writes);
     const targets = new Set<StateNode>();
     for (const [index, write] of updates.entries()) {
       const { target, value } = write[assignment];
       const key = `${at}.updates[${index}]`;
-      validateTerm(this.states, target, `${key}.target`);
-      if (scope.length && !target.name.startsWith(qualify(scope, ''))) {
-        invalid(key + '.target', 'A fragment action can only write its own state');
-      }
-      validateTerm(this.states, value, `${key}.value`);
+      const prefix = qualify(scope, '');
+      validateTerm(this.states, target, `${key}.target`, prefix);
+      validateTerm(this.states, value, `${key}.value`, prefix);
       const error = checkWrite(target, value, `${key}.value`);
       if (error) {
         throw error;
@@ -148,7 +146,7 @@ export class Assembly {
   add(scope: Scope, rules: ReadonlyArray<Rule>) {
     for (const rule of rules) {
       if (rule.kind === 'init') {
-        const predicate = this.predicate(rule.predicate, `init[${this.init.length}]`);
+        const predicate = this.predicate(scope, rule.predicate, `init[${this.init.length}]`);
         const error = checkInitialLiterals(predicate);
         if (error) {
           throw error;
@@ -160,7 +158,7 @@ export class Assembly {
         if (scope.length || this.terminal) {
           invalid('terminal', 'Declare one model-wide terminal condition at the root');
         }
-        this.terminal = this.predicate(rule.predicate, 'terminal');
+        this.terminal = this.predicate(scope, rule.predicate, 'terminal');
         continue;
       }
       const name = qualify(scope, segment(rule.name, rule.kind));
@@ -177,7 +175,10 @@ export class Assembly {
         if (this[kind].has(name)) {
           invalid(at, 'Duplicate property name');
         }
-        this[kind].set(name, Object.freeze({ name, predicate: this.predicate(rule.predicate, at + '.predicate') }));
+        this[kind].set(
+          name,
+          Object.freeze({ name, predicate: this.predicate(scope, rule.predicate, at + '.predicate') }),
+        );
         continue;
       }
       const at = `progress.${name}`;
@@ -185,12 +186,14 @@ export class Assembly {
         invalid(at, 'Duplicate temporal property');
       }
       if (rule.kind === 'leadsTo') {
-        const when = this.predicate(rule.when, at + '.when');
-        const predicate = this.predicate(rule.predicate, at + '.eventually');
+        const when = this.predicate(scope, rule.when, at + '.when');
+        const predicate = this.predicate(scope, rule.predicate, at + '.eventually');
         this.temporal.set(name, Object.freeze({ name, kind: rule.kind, when, predicate }));
-      } else {
-        const predicate = this.predicate(rule.predicate, at + '.predicate');
+      } else if (rule.kind === 'stabilizes' || rule.kind === 'eventually') {
+        const predicate = this.predicate(scope, rule.predicate, at + '.predicate');
         this.temporal.set(name, Object.freeze({ name, kind: rule.kind, predicate }));
+      } else {
+        invalid(at, 'Unknown rule kind');
       }
     }
   }

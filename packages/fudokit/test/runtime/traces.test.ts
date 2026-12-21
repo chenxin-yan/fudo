@@ -194,7 +194,11 @@ it('distinguishes outcomes by tag even when the provider adds a trace key to a p
         : { ...metadata, _tag: 'Completed' };
     },
   };
-  await expect(Spec.check(Cluster(), { checker })).resolves.toMatchObject({ _tag: 'Inconclusive', name: 'HostReady' });
+  const report = await Spec.check(Cluster(), { checker });
+  expect(report).toMatchObject({ _tag: 'Inconclusive', name: 'HostReady' });
+  expect(report.safety).not.toHaveProperty('trace');
+  expect(report.progress[0]).not.toHaveProperty('trace');
+  expect(report.reachability[0]).not.toHaveProperty('stop.trace');
   await expect(Spec.assert(Cluster(), { checker })).rejects.toThrow(/HostReady.*timeout/u);
   const safety: Checker = {
     async run(artifacts) {
@@ -203,6 +207,19 @@ it('distinguishes outcomes by tag even when the provider adds a trace key to a p
     },
   };
   await expect(Spec.assert(Cluster(), { checker: safety })).rejects.toThrow(/safety check timed out/u);
+  await expect(Spec.check(Cluster(), { checker: safety })).resolves.not.toHaveProperty('trace');
+});
+
+it.each([
+  { _tag: 'Deadlock', reason: 'schema', trace: [initial] },
+  { _tag: 'Inconclusive', reason: 'invalid' },
+  { _tag: 'Unknown' },
+])('rejects inconsistent outcomes from untyped providers: %s', async outcome => {
+  const checker: Checker = {
+    // @ts-expect-error simulate a JavaScript provider violating the wire contract
+    run: async artifacts => ({ ...observation(artifacts), ...outcome }),
+  };
+  await expect(Spec.check(Cluster(), { checker })).rejects.toBeInstanceOf(Spec.CheckerError);
 });
 
 it('asserts once and attaches both the counterexample and the native evidence', async () => {
