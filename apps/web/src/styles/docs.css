@@ -129,7 +129,6 @@
   padding-inline: 0.7rem;
   background: var(--color-fd-background);
   color: var(--color-fd-muted-foreground);
-  box-shadow: none;
   font-size: 0.875rem;
 }
 
@@ -210,8 +209,10 @@
   font: 0.8125rem var(--font-mono);
 }
 
-.docs-prose figure.shiki code span {
+#nd-page figure.shiki code span {
   color: var(--shiki-dark);
+  /* Lift dim tokens such as comments without washing out brighter syntax. */
+  color: oklch(from var(--shiki-dark) max(l, 0.68) c h);
   font-style: var(--shiki-dark-font-style);
 }
 
