@@ -145,12 +145,13 @@ async function validate<O>(schema: Validator<unknown, O>, value: unknown, key?: 
   }
 }
 
-export async function decode<O>(schema: Validator<unknown, O>, value: unknown): Promise<O> {
+// Return the envelope: resolving directly to a thenable output would change its type.
+export async function decode<O>(schema: Validator<unknown, O>, value: unknown): Promise<{ readonly value: O }> {
   const result = await validate(schema, value);
   if (result.issues) {
     throw new InputError(result.issues);
   }
-  return result.value;
+  return result;
 }
 
 export function struct<const F extends Record<PropertyKey, Validator>>(

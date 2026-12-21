@@ -6,12 +6,13 @@ import { assignment, declarations, node } from './nodes.ts';
 import type { Action, Expr, Expression, Invariant, Model, State, StateNode, Temporal } from './nodes.ts';
 import { captureUpdates, handle, isRead } from './rules.ts';
 import type { Rule, Views } from './rules.ts';
-import { invalid, segment, validateTerm } from './validate.ts';
+import { entriesOf, invalid, segment, validateTerm } from './validate.ts';
 
 export type Fields = Readonly<Record<string, Domain>>;
 export type Handles<S extends Fields> = {
-  readonly [K in keyof S]: S[K] extends Domain ? State<Out<S[K]>, K & string> : never;
+  readonly [K in keyof S]: Handle<S[K], K>;
 };
+type Handle<D, K> = D extends Domain ? State<Out<D>, `${K & (string | number)}`> : never;
 export type Scope = ReadonlyArray<string | number>;
 const path = Symbol('state path');
 
@@ -80,12 +81,12 @@ export class Assembly {
       }
       return state;
     };
-    const entries = Object.entries(views).map(([key, value]): readonly [string, Views[string]] => {
+    const entries = entriesOf(views, 'expose').map(([key, value]): readonly [string, Views[string]] => {
       const name = prefix + segment(key, 'expose.' + key);
       if (typeof value === 'function') {
         // A captured operation can refer to a sibling mount even within the same build.
         const invoke = (...args: Array<never>) => {
-          const write = value(...args);
+          const write = value.apply(views, args);
           local(name, write?.[assignment]?.target);
           return write;
         };
@@ -109,7 +110,7 @@ export class Assembly {
     return expression;
   }
 
-  action(name: string, { when, fairness, updates: writes }: Extract<Rule, { kind: 'action' }>) {
+  action(scope: Scope, name: string, { when, fairness, updates: writes }: Extract<Rule, { kind: 'action' }>) {
     const at = `actions.${name}`;
     if (this.actions.has(name)) {
       invalid(at, 'Duplicate action name');
@@ -125,6 +126,9 @@ export class Assembly {
       const { target, value } = write[assignment];
       const key = `${at}.updates[${index}]`;
       validateTerm(this.states, target, `${key}.target`);
+      if (scope.length && !target.name.startsWith(qualify(scope, ''))) {
+        invalid(key + '.target', 'A fragment action can only write its own state');
+      }
       validateTerm(this.states, value, `${key}.value`);
       const error = checkWrite(target, value, `${key}.value`);
       if (error) {
@@ -161,7 +165,7 @@ export class Assembly {
       }
       const name = qualify(scope, segment(rule.name, rule.kind));
       if (rule.kind === 'action') {
-        this.action(name, rule);
+        this.action(scope, name, rule);
         if (!scope.length) {
           this.commands.add(name);
         }

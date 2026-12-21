@@ -185,6 +185,26 @@ it('distinguishes a pass, a missed target, deadlock and an incomplete obligation
   await expect(Spec.assert(Cluster(), { checker: timedOut })).rejects.toThrow(/Inconclusive.*Finished.*timeout/u);
 });
 
+it('distinguishes outcomes by tag even when the provider adds a trace key to a pass or timeout', async () => {
+  const checker: Checker = {
+    async run(artifacts) {
+      const metadata = { ...observation(artifacts), trace: undefined };
+      return artifacts.names.invariants.NoWitness
+        ? { ...metadata, _tag: 'Inconclusive', reason: 'timeout' }
+        : { ...metadata, _tag: 'Completed' };
+    },
+  };
+  await expect(Spec.check(Cluster(), { checker })).resolves.toMatchObject({ _tag: 'Inconclusive', name: 'HostReady' });
+  await expect(Spec.assert(Cluster(), { checker })).rejects.toThrow(/HostReady.*timeout/u);
+  const safety: Checker = {
+    async run(artifacts) {
+      const metadata = { ...observation(artifacts), trace: undefined };
+      return { ...metadata, _tag: 'Inconclusive', reason: 'timeout' };
+    },
+  };
+  await expect(Spec.assert(Cluster(), { checker: safety })).rejects.toThrow(/safety check timed out/u);
+});
+
 it('asserts once and attaches both the counterexample and the native evidence', async () => {
   const Counter = Spec.define('Counter', {
     state: { 'current count': Schema.natural() },

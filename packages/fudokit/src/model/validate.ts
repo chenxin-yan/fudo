@@ -6,6 +6,16 @@ export function invalid(path: string, message: string): never {
   throw new InvalidModel({ path, message });
 }
 
+// Object.entries alone would silently omit a fragment or constraint with a symbol key.
+export function entriesOf<T>(record: Readonly<Record<string, T>>, path: string) {
+  for (const key of Reflect.ownKeys(record)) {
+    if (typeof key !== 'string' || !Object.prototype.propertyIsEnumerable.call(record, key)) {
+      invalid(path, 'Expected enumerable string keys, not symbols or hidden properties');
+    }
+  }
+  return Object.entries(record);
+}
+
 export function segment(name: string, path: string) {
   if (typeof name !== 'string' || !name.trim() || /[.[\]]/u.test(name)) {
     invalid(path, 'Expected a nonempty name without path delimiters (., [ or ])');

@@ -41,7 +41,7 @@ function diagnostic(report: Failure): string {
       const run = report.reachability.find(target => target.name === report.name);
       const stop = report.kind === 'reachability' && run?._tag === 'Inconclusive' ? run.stop : undefined;
       const message = `Inconclusive: ${report.kind} ${report.name}`;
-      if (stop && 'trace' in stop) {
+      if (stop && stop._tag !== 'Inconclusive') {
         const reason = 'property' in stop ? stop.property : stop.reason;
         return `${message} (${reason})\n${describe(stop.trace)}`;
       }
