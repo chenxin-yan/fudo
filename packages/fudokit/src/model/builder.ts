@@ -36,13 +36,13 @@ export function fragment(options: {
   readonly rules: (state: Handles<Fields>) => Rules;
   readonly expose?: (state: Handles<Fields>) => Views;
 }): Part<Views, object, string> {
-  const { state, rules, expose } = options;
+  const { state } = options;
   const fields = Object.freeze(Object.fromEntries(entriesOf(state, 'state')));
   return Object.freeze({
     [mount](assembly: Assembly, scope: Scope) {
       const refs = assembly.allocate(scope, fields);
-      assembly.add(scope, rules.call(options, refs));
-      return assembly.expose(scope, expose?.call(options, refs) ?? {});
+      assembly.add(scope, options.rules(refs));
+      return assembly.expose(scope, options.expose?.(refs) ?? {});
     },
   });
 }
@@ -191,16 +191,12 @@ export function define(
     | (Body<Fields, undefined, Parts, Rules> & { readonly input?: never })
     | (Body<Fields, unknown, Parts, Rules> & { readonly input: Validator }),
 ): object {
-  const { input, state, parts, rules } = body;
+  const { input, state } = body;
   const fields = Object.freeze(Object.fromEntries(entriesOf(state, 'state')));
-  function collect<I>(
-    decoded: I,
-    mountParts: Body<Fields, I, Parts, Rules>['parts'],
-    declare: Body<Fields, I, Parts, Rules>['rules'],
-  ) {
+  function collect<I>(source: Body<Fields, I, Parts, Rules>, decoded: I) {
     const assembly = new Assembly();
     const refs = assembly.allocate([], fields);
-    const views = entriesOf(mountParts?.call(body, decoded) ?? {}, 'parts').map(([key, part]) => {
+    const views = entriesOf(source.parts?.(decoded) ?? {}, 'parts').map(([key, part]) => {
       segment(key, 'parts.' + key);
       if (!part || typeof part[mount] !== 'function') {
         invalid('parts.' + key, 'Expected a fragment; omit the key for an absent mount');
@@ -212,7 +208,7 @@ export function define(
     });
     const mounted = Object.fromEntries(views);
     Object.setPrototypeOf(mounted, null);
-    assembly.add([], declare.call(body, refs, decoded, Object.freeze(mounted)));
+    assembly.add([], source.rules(refs, decoded, Object.freeze(mounted)));
     return assembly.finish(name);
   }
   const describe = (...args: Array<unknown>) =>
@@ -224,11 +220,11 @@ export function define(
           invalid('input', input === undefined ? 'This specification takes no arguments' : 'Expected one argument');
         }
         if (input === undefined) {
-          return collect(undefined, parts, rules);
+          return collect(body, undefined);
         }
         const decoded = await decodeInput(input, args[0], signal);
         signal?.throwIfAborted();
-        return collect(decoded.value, parts, rules);
+        return collect(body, decoded.value);
       },
     });
   Object.defineProperty(describe, 'name', { value: name });

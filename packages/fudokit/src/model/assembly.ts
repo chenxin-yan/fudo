@@ -89,7 +89,10 @@ export class Assembly {
         // that the parent reads when constructing an action.
         const operation = new Proxy(value, {
           apply(target, _receiver, args: Array<never>) {
-            const write = captureOperation(name, target.apply(views, args));
+            if (views[key] !== target) {
+              invalid(name, 'Exposed operation changed after mounting');
+            }
+            const write = captureOperation(name, views[key](...args));
             local(name, write[assignment].target);
             return write;
           },

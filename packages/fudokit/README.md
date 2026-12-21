@@ -83,6 +83,8 @@ const Job = Spec.define('Job', {
 
 `Spec.read` gives the parent a read-only expression. An operation such as `store.save()` returns an update. The parent can combine it with another update in one atomic action without a direct write handle. All updates read the same previous state. An action without `when` is unconditional.
 
+Prefer returning `Spec.set(...)` directly from an exposed operation. Fudo copies mutable updates so later writes cannot change an action. A copy does not carry JavaScript class-private fields. If an update has getters that use those fields, return a frozen instance with its own assignment, e.g. `Object.freeze(Object.assign(new Guarded(ready), Spec.set(ready, false)))`. This keeps the original receiver for those getters.
+
 Mount repeated fragments with `parts: ({ replicas }) => ({ nodes: Spec.each(replicas, Replica) })`. Each copy has its own state, actions and fairness. A concrete loop constructs a finite model; it is not symbolic quantification. Never reuse state handles across builds.
 
 ## Assert a result or inspect a trace
@@ -125,7 +127,9 @@ type Observation = Spec.Observation<typeof Client>; // phase: 'queued' | 'runnin
 
 Use `Spec.command('Start', Schema.struct({ id: Schema.natural() }))` when the request must carry a payload such as `{ name: 'Start', payload: { id: 3 } }`. Payload schemas can decode asynchronously. They do not parameterize the model transition. Omit the second argument to reject payloads. Commands and observations reject extra envelope fields. Private state and fragment operations are not automatically observable.
 
-Binding checks that the selections belong to this instance. Prefer literal lists so the compiler can detect stale references. Decoding checks the data, not whether an action is currently enabled. Neither binding nor decoding runs the implementation or changes model checking.
+Binding checks that the selections belong to this instance. Decoding checks the data, not whether an action is currently enabled. Neither binding nor decoding runs the implementation or changes model checking.
+
+Use an inline literal list or a fixed tuple such as `const keys = ['phase'] as const` for precise observation types. With a variable array (`Array<'phase'>`) or a conditional list (`flag ? ['phase'] : []`), the decoder still checks the actual selection, but its result is `unknown`. Narrow it before reading a field, for example with `typeof data === 'object' && data !== null && 'phase' in data && typeof data.phase === 'string'`.
 
 ## Check a model
 
