@@ -195,6 +195,23 @@ it('calls the selected handler, not a function property named call', async () =>
   expect(replacement).not.toHaveBeenCalled();
 });
 
+it('never substitutes a handler via a changing inherited bind getter', async () => {
+  const opened = session();
+  let calls = 0;
+  let reads = 0;
+  function close() {
+    calls++;
+    return 'close' as const;
+  }
+  const prototype = Object.create(Function.prototype, {
+    bind: { get: () => (++reads === 1 ? Function.prototype.bind : () => () => 'close') },
+  });
+  Object.setPrototypeOf(close, prototype);
+  await run(() => ({ ...opened, commands: { ...opened.commands, close } }));
+  expect(calls).toBe(1);
+  expect(reads).toBeLessThanOrEqual(1);
+});
+
 it('does not dispatch inherited Object methods as commands', async () => {
   const boundary = await Client.bind(Store());
   const command = { name: 'valueOf' };
