@@ -106,6 +106,24 @@ it('allows either participant to select one request from a union', async () => {
       excluded: [],
       observeAt: 'outcome',
     });
+  type Name = 'Ping' | 'Pong';
+  const ping = { Ping: ['Pong'] } as const;
+  const pong = { Pong: ['Ping'] } as const;
+  for (const command of ['Ping', 'Pong'] as const) {
+    const options = {
+      commands: [command],
+      observations: ['sent'],
+      hidden: [],
+      excluded: [],
+      observeAt: 'outcome',
+    } as const;
+    const outcomes = command === 'Ping' ? ping : pong;
+    const alternate = Spec.project(Link, { ...options, outcomes });
+    const optional: Partial<Record<Name, ReadonlyArray<Name>>> = outcomes;
+    const partial = Spec.project(Link, { ...options, outcomes: optional });
+    expect((await alternate.bind(Link())).outcomes).toEqual(outcomes);
+    expect((await partial.bind(Link())).outcomes).toEqual(outcomes);
+  }
   const invalid = (command: 'Ping' | 'Pong') => {
     const roles = { observations: ['sent'], hidden: [], excluded: [], observeAt: 'outcome' } as const;
     // @ts-expect-error Pong cannot be classified merely by appearing in the union.

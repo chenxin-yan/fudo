@@ -166,11 +166,15 @@ type Named<T> = T extends ReadonlyArray<infer A> ? A : never;
 type Captured<T> = T extends ReadonlyArray<string> ? Readonly<T> : T;
 // A computed index signature does not guarantee any particular command exists.
 type Known<T> = { readonly [K in keyof T as Record<never, never> extends Record<K, 1> ? never : K]: Captured<T[K]> };
-type Classified<C, R extends Roles> =
-  | (C & keyof R['outcomes'])
-  | R['hidden'][number]
-  | R['excluded'][number]
-  | Named<R['outcomes'][keyof R['outcomes']]>;
+// Coverage considers every possible table. A conflict is certain only if the key
+// is required in all alternatives. Binding checks the actual selection.
+type PossibleRoles<C, T> = T extends unknown ? (C & keyof T) | Named<T[keyof T]> : never;
+type RequiredKeys<T, K extends keyof T = keyof T> = K extends unknown
+  ? [T] extends [Record<K, Completion<string>>]
+    ? K
+    : never
+  : never;
+type Classified<C, R extends Roles> = PossibleRoles<C, R['outcomes']> | R['hidden'][number] | R['excluded'][number];
 
 // A tuple slot selects one request, not every member of its possible name union.
 // Exclude only names that are guaranteed to be commands in this selection.
@@ -184,7 +188,7 @@ type CheckRoles<
   R extends Roles,
   Possible extends string = Request<C[number]>['name'],
   Fixed extends string = FixedRequests<C>,
-  Reply = Completion<Exclude<Root<M>, Fixed | keyof Known<R['outcomes']>>>,
+  Reply = Completion<Exclude<Root<M>, Fixed | RequiredKeys<Known<R['outcomes']>>>>,
 > = {
   readonly outcomes: Record<Exclude<keyof Known<R['outcomes']>, Possible>, never> &
     Readonly<Record<string, Reply>> &
