@@ -1,11 +1,10 @@
-import type { ChildProcess } from 'node:child_process';
+import type { ChildProcess, ExecException } from 'node:child_process';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { addAbortListener } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
-
-import { Effect, Predicate } from 'effect';
 
 import { CheckerError } from '../Checker.ts';
 import type { CheckOptions } from '../Checker.ts';
@@ -42,72 +41,77 @@ export interface Options {
   readonly java: string;
 }
 
-function io<A>(message: string, task: () => Promise<A>) {
-  return Effect.tryPromise({
-    try: task,
-    catch: cause => new CheckerError({ message: message + ': ' + String(cause) }),
-  });
+type RunOptions = CheckOptions & { readonly signal?: AbortSignal };
+
+async function io<A>(message: string, task: () => Promise<A>): Promise<A> {
+  try {
+    return await task();
+  } catch (error) {
+    throw new CheckerError({ message: message + ': ' + String(error) });
+  }
 }
 
-interface Output {
-  readonly status: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly timedOut: boolean;
-}
-
-function launch(cwd: string, java: string, options: CheckOptions) {
-  return Effect.callback<Output, CheckerError>(resume => {
-    let timedOut = false;
-    let timer: NodeJS.Timeout | undefined;
-    const closed = Promise.withResolvers<void>();
-    let child: ChildProcess;
-    try {
-      child = execFile(java, args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
-        clearTimeout(timer);
-        closed.resolve();
-        if (error && typeof error.code !== 'number' && !timedOut) {
-          // execFile's message may include the full stderr, including Java option values.
-          const reason = error.signal ?? error.code ?? 'process error';
-          resume(Effect.fail(new CheckerError({ message: 'Cannot run Java 21: ' + reason })));
-          return;
-        }
-        resume(Effect.succeed({ status: child.exitCode, stdout, stderr, timedOut }));
-      });
-    } catch (error) {
-      resume(Effect.fail(new CheckerError({ message: 'Cannot run Java 21: ' + String(error) })));
-      return;
-    }
-    if (options.timeoutMs !== undefined) {
-      timer = setTimeout(() => {
-        timedOut = child.kill('SIGKILL');
-      }, options.timeoutMs);
-    }
-    // An interrupted caller must not leave Java running or race directory removal.
-    return Effect.promise(() => {
-      clearTimeout(timer);
+async function launch(cwd: string, java: string, { signal, timeoutMs }: RunOptions) {
+  signal?.throwIfAborted();
+  const output = Promise.withResolvers<{ error: ExecException | null; stdout: string; stderr: string }>();
+  let child: ChildProcess;
+  try {
+    child = execFile(
+      java,
+      args,
+      { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, killSignal: 'SIGKILL' },
+      (error, stdout, stderr) => output.resolve({ error, stdout, stderr }),
+    );
+  } catch (error) {
+    const reason = error instanceof Error && 'code' in error ? String(error.code) : 'process error';
+    throw new CheckerError({ message: 'Cannot run Java 21: ' + reason });
+  }
+  const abort =
+    signal &&
+    addAbortListener(signal, () => {
       child.kill('SIGKILL');
-      return closed.promise;
     });
+  let timedOut = false;
+  const timer =
+    timeoutMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          if (child.pid && !child.killed && child.exitCode === null && child.signalCode === null) {
+            timedOut = child.kill('SIGKILL');
+          }
+        }, timeoutMs);
+
+  // execFile can call back on 'error' before the process and its stdio have closed.
+  await new Promise<void>(resolve => {
+    child.once('close', () => resolve());
   });
+  clearTimeout(timer);
+  abort?.[Symbol.dispose]();
+  signal?.throwIfAborted();
+  const { error, stdout, stderr } = await output.promise;
+  if (error && typeof error.code !== 'number' && !(timedOut && error.signal === 'SIGKILL')) {
+    // execFile's message may include the full stderr, including Java option values.
+    const reason = error.signal ?? error.code ?? 'process error';
+    throw new CheckerError({ message: 'Cannot run Java 21: ' + reason });
+  }
+  return { status: child.exitCode, stdout, stderr, timedOut };
 }
 
-const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, options: Options & CheckOptions) {
-  const { jar, java: executable } = options;
-  const bytes = yield* io('Cannot read TLC v1.8.0 JAR at ' + jar, () => readFile(jar));
+async function execute(cwd: string, artifacts: Artifacts, options: Options & RunOptions): Promise<TlcEvidence> {
+  const { jar, java: executable, signal } = options;
+  const bytes = await io('Cannot read TLC v1.8.0 JAR at ' + jar, () => readFile(jar, { signal }));
+  signal?.throwIfAborted();
   if (createHash('sha256').update(bytes).digest('hex') !== digest) {
-    return yield* new CheckerError({ message: 'Expected the TLC v1.8.0 JAR with SHA-256 ' + digest });
+    throw new CheckerError({ message: 'Expected the TLC v1.8.0 JAR with SHA-256 ' + digest });
   }
   // Execute the bytes we verified, not a path that may have changed since verification.
-  yield* Effect.uninterruptible(
-    io('Cannot prepare TLC files', async () => {
-      await writeFile(join(cwd, 'tla2tools.jar'), bytes);
-      await writeFile(join(cwd, 'Model.tla'), artifacts.module);
-      await writeFile(join(cwd, 'Model.cfg'), artifacts.config);
-    }),
-  );
+  await io('Cannot prepare TLC files', async () => {
+    await writeFile(join(cwd, 'tla2tools.jar'), bytes, { signal });
+    await writeFile(join(cwd, 'Model.tla'), artifacts.module, { signal });
+    await writeFile(join(cwd, 'Model.cfg'), artifacts.config, { signal });
+  });
   const java = executable.includes('/') || executable.includes(sep) ? resolve(executable) : executable;
-  const output = yield* launch(cwd, java, options);
+  const output = await launch(cwd, java, options);
   const messages = Array.from(
     output.stdout.matchAll(/@!@!@STARTMSG (\d+):(\d+) @!@!@\r?\n([\s\S]*?)\r?\n@!@!@ENDMSG \1 @!@!@/gu),
     match => ({ code: Number(match[1]), severity: Number(match[2]), text: match[3] ?? '' }),
@@ -115,7 +119,7 @@ const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, 
   if (!output.timedOut && output.status !== 0 && messages.length === 0) {
     // Java echoes environment options to stderr, including their values.
     if (/^Unrecognized (?:VM )?option[: ]/mu.test(output.stderr)) {
-      return yield* new CheckerError({
+      throw new CheckerError({
         message:
           'Java failed to start: unrecognized JVM option. Check JAVA_TOOL_OPTIONS, JDK_JAVA_OPTIONS and _JAVA_OPTIONS.',
       });
@@ -125,21 +129,21 @@ const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, 
         /^Error occurred during initialization of VM|^Error: Could not create the Java Virtual Machine/mu.test(stream),
       )
     ) {
-      return yield* new CheckerError({ message: 'Java failed to start. Check JVM options and available memory.' });
+      throw new CheckerError({ message: 'Java failed to start. Check JVM options and available memory.' });
     }
   }
-  const trace = yield* io('Cannot read TLC trace', async () => {
+  const trace = await io('Cannot read TLC trace', async () => {
     try {
-      return await readFile(join(cwd, 'trace.json'), 'utf8');
+      return await readFile(join(cwd, 'trace.json'), { encoding: 'utf8', signal });
     } catch (error) {
-      if (Predicate.hasProperty(error, 'code') && error.code === 'ENOENT') {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
         return;
       }
       throw error;
     }
   });
   return {
-    _tag: 'Tlc' as const,
+    _tag: 'Tlc',
     artifacts,
     messages,
     trace,
@@ -154,21 +158,23 @@ const execute = Effect.fnUntraced(function* (cwd: string, artifacts: Artifacts, 
       timeoutMs: options.timeoutMs,
     },
   };
-});
+}
 
-export const run = Effect.fnUntraced(function* (
-  artifacts: Artifacts,
-  options: Options & CheckOptions,
-): Effect.fn.Return<TlcEvidence, CheckerError> {
-  if (
-    options.timeoutMs !== undefined &&
-    (!Number.isInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 2_147_483_647)
-  ) {
-    return yield* new CheckerError({ message: 'timeoutMs must be an integer in 1..2147483647' });
+export async function run(artifacts: Artifacts, options: Options & RunOptions): Promise<TlcEvidence> {
+  const { timeoutMs, signal } = options;
+  signal?.throwIfAborted();
+  if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647)) {
+    throw new CheckerError({ message: 'timeoutMs must be an integer in 1..2147483647' });
   }
-  return yield* Effect.acquireUseRelease(
-    io('Cannot create TLC directory', () => mkdtemp(join(tmpdir(), 'fudokit-'))),
-    cwd => execute(cwd, artifacts, options),
-    cwd => io('Cannot remove TLC directory', () => rm(cwd, { recursive: true, force: true })),
-  );
-});
+  try {
+    const cwd = await io('Cannot create TLC directory', () => mkdtemp(join(tmpdir(), 'fudokit-')));
+    try {
+      return await execute(cwd, artifacts, options);
+    } finally {
+      await io('Cannot remove TLC directory', () => rm(cwd, { recursive: true, force: true }));
+    }
+  } finally {
+    // Cancellation during file I/O or cleanup must surface the caller's reason, not Node's AbortError.
+    signal?.throwIfAborted();
+  }
+}

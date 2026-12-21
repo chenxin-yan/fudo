@@ -1,39 +1,104 @@
-import { Effect, Schema } from 'effect';
+import { isDeepStrictEqual } from 'node:util';
 
 import { CheckerError } from '../Checker.ts';
-import type { QueryResult, Step } from '../Checker.ts';
+import type { Loop, QueryResult, Step } from '../Checker.ts';
 import type { Scalar } from '../model/nodes.ts';
 import type { TlcEvidence } from './evidence.ts';
 
-const snapshot = Schema.Tuple([
-  Schema.Int,
-  Schema.Record(Schema.String, Schema.Union([Schema.Int, Schema.String, Schema.Boolean])),
-]);
-const traceSchema = Schema.fromJsonString(
-  Schema.Struct({
-    counterexample: Schema.Struct({
-      state: Schema.NonEmptyArray(snapshot),
-      action: Schema.Array(Schema.Tuple([snapshot, Schema.Struct({ name: Schema.String }), snapshot])),
-    }),
-  }),
-);
+type Snapshot = [number, Record<string, Scalar>];
+type Edge = [Snapshot, { name: string }, Snapshot];
 
-const readTrace = Effect.fnUntraced(function* (evidence: TlcEvidence) {
-  const { names } = evidence.artifacts;
-  const { counterexample } = yield* Schema.decodeUnknownEffect(traceSchema)(evidence.trace).pipe(
-    Effect.mapError(cause => new CheckerError({ message: 'Invalid TLC trace: ' + cause.message })),
+function isRecord(value: unknown): value is object {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isSnapshot(value: unknown): value is Snapshot {
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    Number.isSafeInteger(value[0]) &&
+    isRecord(value[1]) &&
+    Object.values(value[1]).every(
+      field => typeof field === 'string' || typeof field === 'boolean' || Number.isSafeInteger(field),
+    )
   );
+}
+
+function isEdge(value: unknown): value is Edge {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    isSnapshot(value[0]) &&
+    isRecord(value[1]) &&
+    'name' in value[1] &&
+    typeof value[1].name === 'string' &&
+    isSnapshot(value[2])
+  );
+}
+
+function parseTrace(trace: string | undefined) {
+  let data: unknown;
+  try {
+    data = JSON.parse(trace ?? '');
+  } catch {
+    throw new CheckerError({ message: 'Invalid TLC trace JSON' });
+  }
+  if (
+    !isRecord(data) ||
+    !('counterexample' in data) ||
+    !isRecord(data.counterexample) ||
+    !('state' in data.counterexample) ||
+    !('action' in data.counterexample)
+  ) {
+    throw new CheckerError({ message: 'Invalid TLC trace: missing counterexample' });
+  }
+  const { state, action } = data.counterexample;
+  if (
+    !Array.isArray(state) ||
+    !state.length ||
+    !state.every(isSnapshot) ||
+    !Array.isArray(action) ||
+    !action.every(isEdge)
+  ) {
+    throw new CheckerError({ message: 'Invalid TLC trace: expected states and transitions' });
+  }
+  return { state, action };
+}
+
+function lookup(names: Record<string, string>, id: string) {
+  return Object.hasOwn(names, id) ? names[id] : undefined;
+}
+
+function readTrace(evidence: TlcEvidence, loop?: Loop): Array<Step> {
+  const { names } = evidence.artifacts;
+  const { state: snapshots, action: edges } = parseTrace(evidence.trace);
+  if (edges.length !== snapshots.length - (loop ? 0 : 1)) {
+    throw new CheckerError({ message: 'Unexpected number of TLC trace actions' });
+  }
+  if (loop) {
+    const closing = edges.at(-1);
+    const target = loop._tag === 'Cycle' ? snapshots[loop.toIndex] : snapshots.at(-1);
+    if (
+      !closing ||
+      !isDeepStrictEqual(closing[0], snapshots.at(-1)) ||
+      !isDeepStrictEqual(closing[2], target) ||
+      (loop._tag === 'Cycle' && lookup(names.actions, closing[1].name) !== loop.action)
+    ) {
+      throw new CheckerError({ message: 'Invalid TLC liveness loop' });
+    }
+  }
+
   const steps: Array<Step> = [];
-  for (const [index, [id, raw]] of counterexample.state.entries()) {
+  for (const [index, [id, raw]] of snapshots.entries()) {
     if (id !== index + 1) {
-      return yield* new CheckerError({ message: 'Unexpected TLC trace order' });
+      throw new CheckerError({ message: 'Unexpected TLC trace order' });
     }
     const entries: Array<[string, Scalar]> = [];
     for (const [key, name] of Object.entries(names.states)) {
-      const value = raw[key];
-      const decoded = typeof value === 'string' ? names.strings[value] : value;
+      const value = Object.hasOwn(raw, key) ? raw[key] : undefined;
+      const decoded = typeof value === 'string' ? lookup(names.strings, value) : value;
       if (decoded === undefined) {
-        return yield* new CheckerError({ message: 'Missing TLC value for ' + name });
+        throw new CheckerError({ message: 'Missing TLC value for ' + name });
       }
       entries.push([name, decoded]);
     }
@@ -42,21 +107,26 @@ const readTrace = Effect.fnUntraced(function* (evidence: TlcEvidence) {
       steps.push({ state });
       continue;
     }
-    const edge = counterexample.action[index - 1];
-    const action = edge && names.actions[edge[1].name];
-    if (!edge || edge[0][0] !== index || edge[2][0] !== id || action === undefined) {
-      return yield* new CheckerError({ message: 'Missing or unknown TLC trace action' });
+    const edge = edges[index - 1];
+    const action = edge && lookup(names.actions, edge[1].name);
+    if (
+      !edge ||
+      action === undefined ||
+      !isDeepStrictEqual(edge[0], snapshots[index - 1]) ||
+      !isDeepStrictEqual(edge[2], snapshots[index])
+    ) {
+      throw new CheckerError({ message: 'Missing or unknown TLC trace action' });
     }
     steps.push({ state, action });
   }
   return steps;
-});
+}
 
 function count(digits?: string) {
   return digits === undefined ? undefined : Number(digits.replaceAll(',', ''));
 }
 
-export const decode = Effect.fnUntraced(function* (evidence: TlcEvidence): Effect.fn.Return<QueryResult, CheckerError> {
+export function decode(evidence: TlcEvidence): QueryResult {
   const { messages, status, artifacts } = evidence;
   const find = (code: number) => messages.find(message => message.code === code)?.text;
   const initialStates = count(
@@ -79,39 +149,35 @@ export const decode = Effect.fnUntraced(function* (evidence: TlcEvidence): Effec
       return { ...observation, _tag: 'Completed' };
     }
     if (status === 13 && error?.code === 2116 && artifacts.temporal !== undefined) {
-      const trace = yield* readTrace(evidence);
-      const result = {
-        ...observation,
-        _tag: 'ViolatedProgress',
-        trace,
-      } as const;
       // TLC's JSON stuttering self-edge can repeat the last application action.
+      let loop: Loop;
       if (find(2218)) {
-        return { ...result, loop: { _tag: 'Stuttering' } };
+        loop = { _tag: 'Stuttering' };
+      } else {
+        const back = find(2122)?.match(/^(\d+): Back to state: <(\w+) /u);
+        const action = back?.[2] && lookup(artifacts.names.actions, back[2]);
+        if (action === undefined) {
+          throw new CheckerError({ message: 'Missing or invalid TLC liveness loop' });
+        }
+        loop = { _tag: 'Cycle', toIndex: Number(back?.[1]) - 1, action };
       }
-      const back = find(2122)?.match(/^(\d+): Back to state: <(\w+) /u);
-      const toIndex = Number(back?.[1]) - 1;
-      const action = back?.[2] && artifacts.names.actions[back[2]];
-      if (action !== undefined && toIndex >= 0 && toIndex < trace.length) {
-        return { ...result, loop: { _tag: 'Cycle', toIndex, action } };
-      }
-      return yield* new CheckerError({ message: 'Missing or invalid TLC liveness loop' });
+      return { ...observation, _tag: 'ViolatedProgress', trace: readTrace(evidence, loop), loop };
     }
     if (status === 11 && error?.code === 2114) {
-      return { ...observation, _tag: 'Deadlock', reason: 'deadlock', trace: yield* readTrace(evidence) };
+      return { ...observation, _tag: 'Deadlock', reason: 'deadlock', trace: readTrace(evidence) };
     }
     if (status === 12 && (error?.code === 2107 || error?.code === 2110)) {
       const id = error.text.match(/^Invariant (\w+) is violated/u)?.[1];
       if (id) {
-        return { ...observation, _tag: 'ViolatedInvariant', id, trace: yield* readTrace(evidence) };
+        return { ...observation, _tag: 'ViolatedInvariant', id, trace: readTrace(evidence) };
       }
     }
   }
-  return yield* new CheckerError({
+  throw new CheckerError({
     message:
       'TLC failed (exit ' +
       String(status) +
       '): ' +
       (error?.text ?? (evidence.checker.jvm || 'missing completion evidence')),
   });
-});
+}
