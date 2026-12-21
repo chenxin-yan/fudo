@@ -21,6 +21,19 @@ export function entriesOf<T>(record: Readonly<Record<string, T>>, path: string) 
   return Object.entries(record);
 }
 
+// Capture once, with the original receiver. A user-defined bind could silently
+// substitute another declaration instead of binding the supplied callback.
+export function bindCallback<Args extends Array<unknown>, Result>(
+  fn: (...args: Args) => Result,
+  receiver: unknown,
+  path: string,
+): (...args: Args) => Result {
+  if (typeof fn !== 'function' || Object.hasOwn(fn, 'bind') || fn.bind !== Function.prototype.bind) {
+    invalid(path, 'Expected a callback with the standard bind method');
+  }
+  return fn.bind(receiver);
+}
+
 export function segment(name: string, path: string) {
   if (typeof name !== 'string' || !name.trim() || /[.[\]]/u.test(name)) {
     invalid(path, 'Expected a nonempty name without path delimiters (., [ or ])');

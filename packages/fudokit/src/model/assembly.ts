@@ -6,7 +6,7 @@ import { assignment, declarations, node } from './nodes.ts';
 import type { Action, Expr, Expression, Invariant, Model, State, StateNode, Temporal } from './nodes.ts';
 import { captureOperation, captureUpdates, handle, isRead } from './rules.ts';
 import type { Rule, Views } from './rules.ts';
-import { entriesOf, invalid, segment, validateTerm } from './validate.ts';
+import { bindCallback, entriesOf, invalid, segment, validateTerm } from './validate.ts';
 
 export type Fields = Readonly<Record<string, Domain>>;
 export type Handles<S extends Fields> = {
@@ -87,12 +87,10 @@ export class Assembly {
         // A captured operation can refer to a sibling mount even within the same build.
         // Intercept only invocation. A callable can also carry a guard or other data
         // that the parent reads when constructing an action.
+        const invoke = bindCallback(value, views, name);
         const operation = new Proxy(value, {
-          apply(target, _receiver, args: Array<never>) {
-            if (views[key] !== target) {
-              invalid(name, 'Exposed operation changed after mounting');
-            }
-            const write = captureOperation(name, views[key](...args));
+          apply(_target, _receiver, args: Array<never>) {
+            const write = captureOperation(name, invoke(...args));
             local(name, write[assignment].target);
             return write;
           },

@@ -4,7 +4,7 @@ import { Assembly } from './assembly.ts';
 import type { Fields, Handles, Scope, Snapshot } from './assembly.ts';
 import type { Scalar } from './nodes.ts';
 import type { Read, Rule, Views } from './rules.ts';
-import { entriesOf, invalid, segment } from './validate.ts';
+import { bindCallback, entriesOf, invalid, segment } from './validate.ts';
 
 export { statePath } from './assembly.ts';
 
@@ -36,13 +36,15 @@ export function fragment(options: {
   readonly rules: (state: Handles<Fields>) => Rules;
   readonly expose?: (state: Handles<Fields>) => Views;
 }): Part<Views, object, string> {
-  const { state } = options;
+  const { state, expose: exposeView } = options;
+  const rules = bindCallback(options.rules, options, 'rules');
+  const expose = exposeView && bindCallback(exposeView, options, 'expose');
   const fields = Object.freeze(Object.fromEntries(entriesOf(state, 'state')));
   return Object.freeze({
     [mount](assembly: Assembly, scope: Scope) {
       const refs = assembly.allocate(scope, fields);
-      assembly.add(scope, options.rules(refs));
-      return assembly.expose(scope, options.expose?.(refs) ?? {});
+      assembly.add(scope, rules(refs));
+      return assembly.expose(scope, expose?.(refs) ?? {});
     },
   });
 }
@@ -173,6 +175,14 @@ async function decodeInput(schema: Validator, encoded: unknown, signal?: AbortSi
   }
 }
 
+function callbacks<I>(body: Body<Fields, I, Parts, Rules>) {
+  const { parts, rules } = body;
+  return {
+    parts: parts && bindCallback(parts, body, 'parts'),
+    rules: bindCallback(rules, body, 'rules'),
+  };
+}
+
 /** Describe a specification. Decoding, mounting and rule collection are deferred until build. */
 export function define<N extends string, const S extends Fields, const R extends Rules, const P extends Parts = Empty>(
   name: N,
@@ -193,7 +203,9 @@ export function define(
 ): object {
   const { input, state } = body;
   const fields = Object.freeze(Object.fromEntries(entriesOf(state, 'state')));
-  function collect<I>(source: Body<Fields, I, Parts, Rules>, decoded: I) {
+  // Capture callbacks now, not when a caller may have reused the options object.
+  const captured = input === undefined ? { fixed: callbacks(body) } : { input, parameterized: callbacks(body) };
+  function collect<I>(source: ReturnType<typeof callbacks<I>>, decoded: I) {
     const assembly = new Assembly();
     const refs = assembly.allocate([], fields);
     const views = entriesOf(source.parts?.(decoded) ?? {}, 'parts').map(([key, part]) => {
@@ -219,12 +231,12 @@ export function define(
         if (args.length !== (input === undefined ? 0 : 1)) {
           invalid('input', input === undefined ? 'This specification takes no arguments' : 'Expected one argument');
         }
-        if (input === undefined) {
-          return collect(body, undefined);
+        if (captured.fixed) {
+          return collect(captured.fixed, undefined);
         }
-        const decoded = await decodeInput(input, args[0], signal);
+        const decoded = await decodeInput(captured.input, args[0], signal);
         signal?.throwIfAborted();
-        return collect(body, decoded.value);
+        return collect(captured.parameterized, decoded.value);
       },
     });
   Object.defineProperty(describe, 'name', { value: name });
