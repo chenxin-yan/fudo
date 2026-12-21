@@ -211,9 +211,12 @@
 
 #nd-page figure.shiki code span {
   color: var(--shiki-dark);
-  /* Lift dim tokens such as comments without washing out brighter syntax. */
-  color: oklch(from var(--shiki-dark) max(l, 0.68) c h);
   font-style: var(--shiki-dark-font-style);
+
+  /* Keep the fallback through minification in browsers without relative colors. */
+  @supports (color: oklch(from red max(l, 0.68) c h)) {
+    color: oklch(from var(--shiki-dark) max(l, 0.68) c h);
+  }
 }
 
 .docs-prose figure.shiki pre {
