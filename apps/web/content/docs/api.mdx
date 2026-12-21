@@ -21,10 +21,10 @@ Both check operations also accept a built snapshot. Run options require `checker
 
 - `input`: optional Standard Schema validator for concrete input.
 - `state`: a record of names and symbolic domains.
-- `parts`: optional function of decoded input returning named fragments.
+- `parts`: optional function of decoded input returning named fragments. Put it before `rules` so TypeScript can infer the fragment views.
 - `rules(state, input, parts)`: return the list of declarations. Array order doesn't prescribe execution order.
 
-`Spec.fragment` groups state and rules. Use `expose` to offer a view such as `Spec.read(saved)` or a function that returns an update. `Spec.each(count, fragment)` mounts independent copies. State references belong to one build.
+`Spec.fragment` groups state and rules. Use `expose` to share reads with `Spec.read` and operations that return plain `Spec.set` updates. A parent action must use the fragment's operations to write its private state. Put guards on the action, not on operations or updates. `Spec.each(count, fragment)` mounts independent copies. State references belong to one build.
 
 ## Schema
 
@@ -67,8 +67,8 @@ An action needs at least one update. The only option keys are `updates`, `when` 
 
 ## Projections and types
 
-`Spec.project(Definition, { commands, observations })` selects [a caller's interface](/docs/commands). Use `Spec.command(name)` or `Spec.command(name, payloadSchema)`. Await `projection.bind(instance)` to get `decodeCommand` and `decodeObservation`. Both decoders return Promises.
+`Spec.project(Definition, { commands, observations })` selects [a caller's interface](/docs/commands). Select a command by name (`'Redeem'`) or require a payload with `{ name: 'Redeem', payload: schema }`. Requests are objects in both cases. Await `projection.bind(instance)` to get `decodeCommand` and `decodeObservation`. Both decoders return Promises.
 
 - For a definition `D`: `Spec.StateOf<typeof D>`, `Spec.ActionOf<typeof D>`, `Spec.Report<typeof D>` and `Spec.Trace<typeof D>`.
-- For a projection `P`: `Spec.Command<typeof P>` and `Spec.Observation<typeof P>`. Use fixed literal tuples for precise keys. A variable or conditional selection can require narrowing an `unknown` result.
+- For a projection `P`, `Spec.Command<typeof P>` is the union of decoded commands. For precise `Spec.Observation<typeof P>` fields, use an inline literal list or a fixed tuple. Variable observation lists yield `unknown`.
 - For a validator `V`: `Schema.Input<typeof V>` and `Schema.Output<typeof V>`.

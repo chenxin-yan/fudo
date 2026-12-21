@@ -3,13 +3,13 @@ title: Set up TLC
 description: Install the TypeScript build and supply the official model checker.
 ---
 
-Use Node.js 26, pnpm 12.9.0 and Java 21. The TypeScript model runs in Node. TLC runs in Java. FudoKit never downloads a checker for you.
+Use **Node.js 26.14.0** and **pnpm 12.9.0** to build FudoKit. The repository checks the exact Node version during installation. Use **Java 21** to run TLC.
 
 ## Install FudoKit
 
-These examples target [the TypeScript API in #57](https://github.com/chenxin-yan/fudo/pull/57). Use the package built from that revision for the examples. The version number alone doesn't identify that build.
+Build the package from [revision `69bea92` on main](https://github.com/chenxin-yan/fudo/tree/69bea926f6582d39c9ba6261c0949196f650fbbf). Install the local tarball below. The registry's `fudokit@0.0.0` has the same version number but doesn't contain the library.
 
-From a fresh checkout of [the repository at `5a87020`](https://github.com/chenxin-yan/fudo/tree/5a8702075b76e2d67bff24bed35861c0f0980b19), run:
+From the root of a fresh checkout of that revision, run:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -20,11 +20,11 @@ npm init -y
 npm install -D ./fudokit-0.0.0.tgz
 ```
 
-Keep the example files in `coupon-check`. A model uses ordinary TypeScript. You don't need an application server or a test framework.
+Keep the example files in `coupon-check`. If your version manager switches tools when you leave the repository, check `node --version` there too. The examples run directly in Node without a test framework.
 
 ## Get the checker
 
-Download `tla2tools.jar` from [the official v1.8.0 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into the same directory:
+FudoKit doesn't download a checker for you. Download `tla2tools.jar` from [the official v1.8.0 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into the same directory:
 
 ```sh
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar

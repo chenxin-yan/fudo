@@ -29,7 +29,7 @@ Apply 0 2
 
 The first snapshot has no incoming action. Every later row shows the state **after** the named step. The second `Apply` breaks the rule. Look back one row: there was already a discount, but a pending request could still write.
 
-The trace includes the full model, even fields a client cannot see. A [projection](/docs/commands) doesn't trim it.
+The trace includes the full model, even fields a client cannot see. A [projection](/docs/commands) doesn't trim it. Trace states and decoded observations are frozen records without inherited properties. Use `Object.hasOwn(record, key)` to check for an optional field.
 
 ## Find the evidence
 

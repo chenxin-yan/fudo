@@ -14,7 +14,7 @@ import { Spec } from 'fudokit';
 import { Coupon } from './coupon.mts';
 
 const Checkout = Spec.project(Coupon, {
-  commands: [Spec.command('Redeem'), Spec.command('Retry')],
+  commands: ['Redeem', 'Retry'],
   observations: ['uses'],
 });
 
@@ -30,7 +30,26 @@ Run `node client.mts`. Expect `Redeem 1`. This decodes the two values you suppli
 
 Binding verifies that the selected names exist in that instance. Decoding validates the data. A command may be well formed but disabled in the current state. Likewise, `{ uses: 2 }` is a valid count even though it breaks the rule. You need that value to describe a failure.
 
-A command without a payload schema rejects a payload. To require an order ID, import `Schema` from `fudokit` and replace the `Redeem` declaration with `Spec.command('Redeem', Schema.struct({ id: Schema.natural() }))`. Pass `{ name: 'Redeem', payload: { id: 42 } }` to the decoder. The payload doesn't become a parameter of the model action.
+## Require an order ID
+
+Select a command by name when it takes no payload. To require an order ID for `Redeem` but not `Retry`, add `Schema` to the import from `fudokit` and replace the `commands` entry:
+
+```ts
+commands: [
+  { name: 'Redeem', payload: Schema.struct({ id: Schema.natural() }) },
+  'Retry',
+],
+```
+
+The request is still an object. Replace the `request` line with:
+
+```ts
+const request = await client.decodeCommand({ name: 'Redeem', payload: { id: 42 } });
+```
+
+The payload identifies the order for the caller. It doesn't become a parameter of the model action. For `Retry`, omit `payload` entirely. Even `payload: undefined` is rejected.
+
+An invalid selection raises `Spec.InvalidModel` when you create or bind the projection. If a decoder rejects with `Spec.InputError`, inspect `error.issues` for the field path. For example, a negative ID fails at `payload.id`.
 
 ## Measure the right thing
 
