@@ -226,6 +226,7 @@
     width: fit-content;
   }
   footer .logo svg {
+    flex-shrink: 0;
     color: #ff6230;
     width: 35px;
   }
@@ -276,6 +277,9 @@
     margin-top: 8px;
   }
   @media (max-width: 840px) {
+    footer .logo {
+      font-size: clamp(26px, 7vw, 36px);
+    }
     .foot-grid {
       grid-template-columns: 1fr 1fr;
       gap: 34px 18px;
