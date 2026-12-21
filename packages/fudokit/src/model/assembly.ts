@@ -1,5 +1,5 @@
 import { shape } from '../Schema.ts';
-import type { Domain, Out } from '../Schema.ts';
+import type { Domain, MissingKey, Out } from '../Schema.ts';
 import { checkWrite } from './domain.ts';
 import { checkInitialLiterals, validateInit } from './init.ts';
 import { assignment, declarations, node } from './nodes.ts';
@@ -9,8 +9,6 @@ import type { Rule, Views } from './rules.ts';
 import { bindCallback, entriesOf, invalid, segment, validateTerm } from './validate.ts';
 
 export type Fields = Readonly<Record<string, Domain>>;
-// A computed key is not guaranteed to exist, even without noUncheckedIndexedAccess.
-export type MissingKey<K extends PropertyKey> = Record<never, never> extends Record<K, 1> ? undefined : never;
 export type Handles<S extends Fields> = {
   readonly [K in keyof S]: Handle<S[K], K> | MissingKey<K>;
 };
@@ -72,7 +70,9 @@ export class Assembly {
       }
       return [key, handle(state)] as const;
     });
-    return Object.freeze(Object.fromEntries(handles));
+    const refs = Object.fromEntries(handles);
+    Object.setPrototypeOf(refs, null);
+    return Object.freeze(refs);
   }
 
   expose(scope: Scope, views: Views): Views {

@@ -46,6 +46,8 @@ Use `Expr.and(p, q)`, `Expr.or(p, q)` and `Expr.not(p)`. JavaScript sees truthy 
 
 `input` accepts [Standard Schema v1](https://standardschema.dev/schema), including asynchronous transformations. The caller supplies encoded data. Rules see the decoded value. Use pure validators: Fudo requests validation once per build but a validator can retry its own transformations. Third-party validators control their own excess field policies.
 
+`Schema.struct` requires exactly its declared fields. Its decoded records, like the state handles and fragment views passed to `rules`, have no object prototype. Use `Object.hasOwn(record, key)` to check membership. A computed name may be absent even if its value type is known.
+
 Symbolic `state` needs constraints Fudo can translate exactly. Use `Schema.boolean()`, `Schema.natural()`, `Schema.integer()`, inclusive bounds such as `Schema.integer({ min: 1, max: 5 })`, or `Schema.literals('queued', 'done')`. These domains also validate concrete values. `Schema.struct` is an input helper, not a symbolic domain. Opaque checks and transformations do not become TLA+ simply because a validator can export JSON Schema.
 
 Numeric literals in symbolic expressions and domains must fit signed 32-bit integers. This is a checker limit, not a search range. Invalid literal assignments fail during construction. Computed out-of-domain values remain visible as schema violations, even in an initial state. Arithmetic overflow is an evaluation failure.
@@ -87,7 +89,7 @@ Expose the immutable value from `Spec.read` directly. Do not spread it into a mu
 
 Prefer returning `Spec.set(...)` directly from an exposed operation. Fudo copies mutable updates so later writes cannot change an action. A copy does not carry JavaScript class-private fields. If an update has getters that use those fields, return a frozen instance with its own assignment, e.g. `Object.freeze(Object.assign(new Guarded(ready), Spec.set(ready, false)))`. This keeps the original receiver for those getters.
 
-Mount repeated fragments with `parts: ({ replicas }) => ({ nodes: Spec.each(replicas, Replica) })`. Each copy has its own state, actions and fairness. A concrete loop constructs a finite model; it is not symbolic quantification. Never reuse state handles across builds.
+Mount repeated fragments with `parts: ({ replicas }) => ({ nodes: Spec.each(replicas, Replica) })`. Each copy has its own state, actions and fairness. For a zero-based index validated by `Schema.natural()`, use `const node = nodes.at(selected);` and check `if (!node) throw new RangeError('Unknown replica');` before calling an operation. Unlike `nodes[selected]`, `.at()` requires that check even without TypeScript’s `noUncheckedIndexedAccess`. A concrete loop constructs a finite model; it is not symbolic quantification. Never reuse state handles across builds.
 
 ## Assert a result or inspect a trace
 
