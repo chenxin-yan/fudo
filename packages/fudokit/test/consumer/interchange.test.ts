@@ -95,6 +95,27 @@ describe.skipIf(!jar)('payment interchange', () => {
   const options = { checker, projection: Client, driver: capabilities };
   const validateSaved = (data: string | Uint8Array) => validate(Payment(), { ...options, scenario, history: data });
 
+  it('does not exchange a scenario if asynchronous preflight fails', async () => {
+    const reason = new Error('rejected by the external adapter');
+    let calls = 0;
+    const report = await paymentSuite(
+      async () => {
+        calls++;
+        return history;
+      },
+      {
+        cases: [scenario],
+        preflight: async () => {
+          throw reason;
+        },
+      },
+    );
+    expect(report._tag).toBe('Error');
+    expect(report.cause).toBe(reason);
+    expect(calls).toBe(0);
+    expect(report.cases[0]?.status).toBe('Unattempted');
+  });
+
   it('Stage A: accepts a saved retry with either legal receipt', async () => {
     expect(await validateSaved(history)).toMatchObject({ _tag: 'Passed' });
     expect(await validateSaved(history.replaceAll('"r1"', '"r2"'))).toMatchObject({ _tag: 'Passed' });

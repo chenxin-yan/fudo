@@ -1,7 +1,10 @@
+import { hash } from 'node:crypto';
+import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 import { CheckerError } from './Checker.ts';
+import { InvalidModel } from './model/domain.ts';
 import { InputError } from './Schema.ts';
 import { parse, scenarioId } from './testing.ts';
 import type { ExternalSuite, Report } from './testing.ts';
@@ -38,7 +41,11 @@ function diagnostic(report: Report) {
   if (report._tag === 'Passed') {
     return null;
   }
-  if (report.cause instanceof InputError || report.cause instanceof CheckerError) {
+  if (
+    report.cause instanceof InputError ||
+    report.cause instanceof CheckerError ||
+    (report.cause instanceof Error && report.cause.constructor === InvalidModel)
+  ) {
     return report.cause.message;
   }
   const model = report.model;
@@ -72,6 +79,12 @@ export async function run(path: string): Promise<void> {
   const controller = new AbortController();
   const disconnect = () => controller.abort(new Error('Adapter disconnected'));
   process.stdin.once('end', disconnect);
+  async function send(line: string) {
+    controller.signal.throwIfAborted();
+    if (!process.stdout.write(line + '\n')) {
+      await once(process.stdout, 'drain', { signal: controller.signal });
+    }
+  }
   async function receive(): Promise<string> {
     const line = await lines.next();
     if (line.done) {
@@ -87,14 +100,17 @@ export async function run(path: string): Promise<void> {
     }
     const report = await suite.default(
       async scenario => {
-        process.stdout.write(scenario + '\n');
+        await send(JSON.stringify({ format: 'execute/1', scenarioId: hash('sha256', scenario) }));
         return receive();
       },
       {
         ...(replay && { cases: replay }),
         signal: controller.signal,
-        preflight(scenarios) {
-          process.stdout.write(JSON.stringify({ format: 'plan/1', scenarios }) + '\n');
+        async preflight(scenarios) {
+          for (const scenario of scenarios) {
+            await send(scenario);
+          }
+          await send(JSON.stringify({ format: 'plan-end/1', count: scenarios.length }));
         },
       },
     );
@@ -108,7 +124,7 @@ export async function run(path: string): Promise<void> {
       index: validation && 'index' in validation ? validation.index : null,
     }));
     const result = { format: 'report/1', verdict: report._tag, message, queries: report.queries, cases: results };
-    process.stdout.write(JSON.stringify(result) + '\n');
+    await send(JSON.stringify(result));
   } finally {
     process.stdin.off('end', disconnect);
     input.close();

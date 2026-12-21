@@ -170,26 +170,25 @@ impl Runner {
         timeout(self.wait, send(&mut input, &request)).await??;
         let mut executions = Vec::new();
         let mut frame = receive(&mut output, self.wait).await?;
-        let batch = if frame["format"] == "plan/1" {
-            let lines = frame["scenarios"]
-                .as_array()
-                .filter(|items| !items.is_empty())
-                .ok_or("empty or malformed plan")?;
-            let mut values = Vec::with_capacity(lines.len());
-            for item in lines {
-                let scenario = item.as_str().ok_or("expected scenario text")?;
-                values.push((scenario.to_owned(), wire::parse(scenario.as_bytes())?));
-            }
+        let mut batch = Vec::new();
+        while frame["format"] == "scenario/1" {
             if let Some(saved) = replay
-                && (values.len() != 1 || values[0].1 != wire::parse(saved.as_bytes())?)
+                && (!batch.is_empty() || wire::parse(saved.as_bytes())? != frame)
             {
                 return Err("bridge attempted a different replay".into());
             }
+            let scenario = serde_json_canonicalizer::to_string(&frame)?;
+            batch.push((scenario, frame));
             frame = receive(&mut output, self.wait).await?;
-            values
-        } else {
-            Vec::new()
-        };
+        }
+        if !batch.is_empty() {
+            if frame["format"] != "plan-end/1"
+                || frame["count"].as_u64() != Some(batch.len() as u64)
+            {
+                return Err("incomplete scenario plan".into());
+            }
+            frame = receive(&mut output, self.wait).await?;
+        }
 
         // Decode every selected command once before any setup, even when a later
         // scenario requires a capability this Rust implementation does not support.
@@ -209,9 +208,9 @@ impl Runner {
             })
             .collect::<Result<Vec<_>>>()?
             .into_iter();
-        while frame["format"] == "scenario/1" {
+        while frame["format"] == "execute/1" {
             let case = plans.next().ok_or("unplanned scenario")?;
-            if case.scenario_id != wire::digest(&frame)? {
+            if frame["scenarioId"] != case.scenario_id {
                 return Err("bridge changed scenario after preflight".into());
             }
             let scenario = case.scenario.to_owned();
