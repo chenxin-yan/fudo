@@ -22,7 +22,7 @@ export {
   stabilizes,
   terminal,
 } from './model/rules.ts';
-export type { ActionOptions, Read, Rule } from './model/rules.ts';
+export type { ActionOptions, ActionRule, Read, Rule } from './model/rules.ts';
 
 export { CheckerError };
 export type { RunOptions, Report };

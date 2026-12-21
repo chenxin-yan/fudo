@@ -1,4 +1,5 @@
 import { Expr, Schema, Spec } from 'fudokit';
+import { Tlc } from 'fudokit/checker/tlc';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 const base = {
@@ -43,4 +44,51 @@ it.each([false, true])('requires presence checks for optional callbacks (enabled
   expectTypeOf<undefined>().toExtend<Spec.StateOf<typeof Conditional>['gate']>();
   await Spec.build(Run());
   await Spec.build(Conditional(1));
+});
+
+it.each(['direct', 'copied'])('never treats an absent optional read as an unconditional %s guard', async mode => {
+  function model(enabled: boolean) {
+    const gate = Spec.fragment({ ...base, ...(enabled && { expose }) });
+    const Run = Spec.define('Run', {
+      state: { n: Schema.natural() },
+      parts: () => ({ gate }),
+      rules: ({ n }, _, views) => {
+        const updates = [Spec.set(n, n)];
+        const init = Spec.init(Expr.eq(n, 0));
+        if (mode === 'direct') {
+          // @ts-expect-error an explicitly supplied guard requires a present read
+          return [init, Spec.action('Go', { when: views.gate.ready, updates })];
+        }
+        // @ts-expect-error copies cannot silently replace a guard with undefined
+        const copy: Spec.Rule = { ...Spec.action('Go', { updates }), when: views.gate.ready };
+        return [init, copy];
+      },
+    });
+    return Run();
+  }
+  await expect(Spec.build(model(false))).rejects.toMatchObject({ _tag: 'InvalidModel', path: 'actions.Go.when' });
+  const jar = process.env.TLA2TOOLS_JAR;
+  if (!jar) {
+    return;
+  }
+  const checker = Tlc.make({ java: process.env.TLC_JAVA ?? 'java', jar });
+  const report = await Spec.check(model(true), { checker });
+  expect(report._tag).toBe('Deadlock');
+});
+
+it('does not inherit a view named valueOf when the expose callback is absent', async () => {
+  const enabled: boolean = Boolean(0);
+  const gate = Spec.fragment({
+    ...base,
+    ...(enabled && { expose: ({ ready }: { ready: Spec.State<boolean> }) => ({ valueOf: Spec.read(ready) }) }),
+  });
+  const Model = Spec.define('NoView', {
+    ...base,
+    parts: () => ({ gate }),
+    rules: (state, _, views) => {
+      expect(views.gate.valueOf).toBeUndefined();
+      return base.rules(state);
+    },
+  });
+  await Spec.build(Model());
 });
