@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { ChildProcess, execFile } from 'node:child_process';
 import type { ExecException, ExecFileOptionsWithStringEncoding } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
@@ -45,6 +45,19 @@ it('does not launch Java before verifying the JAR', async () => {
 });
 
 describe.skipIf(!tlcOptions.jar)('TLC process boundary', () => {
+  it('does not report a timeout when the JVM won the race with a numeric exit', async () => {
+    // kill() can report signal delivery even when the process has already exited.
+    const delivery = vi.spyOn(ChildProcess.prototype, 'kill').mockReturnValueOnce(true);
+    try {
+      const java = 'process.exitCode = 1';
+      const result = await run(artifacts, { ...tlcOptions, java, timeoutMs: 1 });
+      expect(delivery).toHaveBeenCalledWith('SIGKILL');
+      expect(result).toMatchObject({ status: 1, timedOut: false });
+    } finally {
+      delivery.mockRestore();
+    }
+  });
+
   it('allows up to 32 MiB on each stream independently', async () => {
     const java = 'const data = Buffer.alloc(32 * 1024 * 1024); process.stdout.write(data); process.stderr.write(data);';
     expect(await run(artifacts, { ...tlcOptions, java })).toMatchObject({ status: 0, timedOut: false });

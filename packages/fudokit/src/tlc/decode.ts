@@ -89,12 +89,16 @@ function readTrace(evidence: TlcEvidence, loop?: Loop): Array<Step> {
   }
 
   const steps: Array<Step> = [];
+  const fields = Object.entries(names.states);
   for (const [index, [id, raw]] of snapshots.entries()) {
+    if (Object.keys(raw).length !== fields.length) {
+      throw new CheckerError({ message: 'TLC trace fields do not match the model' });
+    }
     if (id !== index + 1) {
       throw new CheckerError({ message: 'Unexpected TLC trace order' });
     }
     const entries: Array<[string, Scalar]> = [];
-    for (const [key, name] of Object.entries(names.states)) {
+    for (const [key, name] of fields) {
       const value = Object.hasOwn(raw, key) ? raw[key] : undefined;
       const decoded = typeof value === 'string' ? lookup(names.strings, value) : value;
       if (decoded === undefined) {
@@ -150,18 +154,27 @@ export function decode(evidence: TlcEvidence): QueryResult {
     }
     if (status === 13 && error?.code === 2116 && artifacts.temporal !== undefined) {
       // TLC's JSON stuttering self-edge can repeat the last application action.
+      const markers = messages.filter(message => message.code === 2218 || message.code === 2122);
+      const [marker] = markers;
+      if (!marker || markers.length !== 1) {
+        throw new CheckerError({ message: 'Expected exactly one TLC loop marker' });
+      }
       let loop: Loop;
-      if (find(2218)) {
+      if (marker.code === 2218) {
         loop = { _tag: 'Stuttering' };
       } else {
-        const back = find(2122)?.match(/^(\d+): Back to state: <(\w+) /u);
+        const back = marker.text.match(/^(\d+): Back to state: <(\w+) /u);
         const action = back?.[2] && lookup(artifacts.names.actions, back[2]);
         if (action === undefined) {
           throw new CheckerError({ message: 'Missing or invalid TLC liveness loop' });
         }
         loop = { _tag: 'Cycle', toIndex: Number(back?.[1]) - 1, action };
       }
-      return { ...observation, _tag: 'ViolatedProgress', trace: readTrace(evidence, loop), loop };
+      const trace = readTrace(evidence, loop);
+      if (loop._tag === 'Stuttering' && marker.text.trim() !== `${trace.length + 1}: Stuttering`) {
+        throw new CheckerError({ message: 'Invalid TLC stuttering position' });
+      }
+      return { ...observation, _tag: 'ViolatedProgress', trace, loop };
     }
     if (status === 11 && error?.code === 2114) {
       return { ...observation, _tag: 'Deadlock', reason: 'deadlock', trace: readTrace(evidence) };

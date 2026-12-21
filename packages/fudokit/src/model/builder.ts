@@ -4,12 +4,13 @@ import { Assembly } from './assembly.ts';
 import type { Fields, Handles, Scope, Snapshot } from './assembly.ts';
 import type { Scalar } from './nodes.ts';
 import type { Read, Rule, Views } from './rules.ts';
-import { invalid, segment } from './validate.ts';
+import { entriesOf, invalid, segment } from './validate.ts';
 
 export { statePath } from './assembly.ts';
 
 type Rules = ReadonlyArray<Rule>;
-type Values<S extends Fields> = { readonly [K in keyof S]: S[K] extends Validator ? Out<S[K]> : never };
+type Value<T> = T extends Validator ? Out<T> : never;
+type Values<S extends Fields> = { readonly [K in keyof S]: Value<S[K]> };
 type Actions<R extends Rules> = Extract<R[number], { kind: 'action' }>['name'];
 
 const mount = Symbol('mount');
@@ -39,7 +40,7 @@ export function fragment({
   readonly rules: (state: Handles<Fields>) => Rules;
   readonly expose?: (state: Handles<Fields>) => Views;
 }): Part<Views, object, string> {
-  const fields = Object.freeze({ ...state });
+  const fields = Object.freeze(Object.fromEntries(entriesOf(state, 'state')));
   return Object.freeze({
     [mount](assembly: Assembly, scope: Scope) {
       const refs = assembly.allocate(scope, fields);
@@ -65,16 +66,16 @@ export function each<E, S, A extends string>(
 }
 
 type Parts = Readonly<Record<string, Part<unknown, unknown, string>>>;
-type Exposed<P extends Parts> = { readonly [K in keyof P]: ReturnType<P[K][typeof mount]> };
-type PrivateState<P extends Parts> = {
-  readonly [K in keyof P]: P[K] extends Part<unknown, infer S, string> ? S : never;
-};
+// Distribute over the present part of an optional mount, preserving the optional key itself.
+type Exposure<T> = T extends Part<infer E, unknown, string> ? E : never;
+type LocalState<T> = T extends Part<unknown, infer S, string> ? S : never;
+type Exposed<P extends Parts> = { readonly [K in keyof P]: Exposure<P[K]> };
+type PrivateState<P extends Parts> = { readonly [K in keyof P]: LocalState<P[K]> };
 type Qualified<K extends string, S, A extends string> =
   S extends ReadonlyArray<infer Item> ? Qualified<`${K}[${number}]`, Item, A> : `${K}.${A}`;
+type MountedActions<K extends string, T> = T extends Part<unknown, infer S, infer A> ? Qualified<K, S, A> : never;
 type PrivateActions<P extends Parts> = P extends unknown
-  ? {
-      [K in keyof P & string]: P[K] extends Part<unknown, infer S, infer A> ? Qualified<K, S, A> : never;
-    }[keyof P & string]
+  ? { [K in keyof P & (string | number)]: MountedActions<`${K}`, P[K]> }[keyof P & (string | number)]
   : never;
 
 // A command must occur in every possible rule list. Only required tuple slots
@@ -191,11 +192,11 @@ export function define(
     | (Body<Fields, unknown, Parts, Rules> & { readonly input: Validator }),
 ): object {
   const options = { ...body };
-  const fields = Object.freeze({ ...options.state });
+  const fields = Object.freeze(Object.fromEntries(entriesOf(options.state, 'state')));
   function collect<I>({ parts, rules }: Body<Fields, I, Parts, Rules>, decoded: I) {
     const assembly = new Assembly();
     const refs = assembly.allocate([], fields);
-    const views = Object.entries(parts?.(decoded) ?? {}).map(([key, part]) => {
+    const views = entriesOf(parts?.(decoded) ?? {}, 'parts').map(([key, part]) => {
       segment(key, 'parts.' + key);
       if (assembly.states.has(key)) {
         invalid('parts.' + key, 'Duplicate scope: a part cannot share a name with a state variable');
@@ -221,7 +222,7 @@ export function define(
         }
         const decoded = await decodeInput(options.input, args[0], signal);
         signal?.throwIfAborted();
-        return collect(options, decoded);
+        return collect(options, decoded.value);
       },
     });
   Object.defineProperty(describe, 'name', { value: name });
