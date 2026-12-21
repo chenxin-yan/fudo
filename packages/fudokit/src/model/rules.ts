@@ -10,7 +10,13 @@ export function handle(state: StateNode) {
 }
 
 function targetOf<A extends Scalar>(target: State<A>) {
-  if (typeof target !== 'object' || target === null || !(writable in target) || target[writable] !== target[node]) {
+  if (
+    typeof target !== 'object' ||
+    target === null ||
+    view in target ||
+    !(writable in target) ||
+    target[writable] !== target[node]
+  ) {
     invalid('state', 'Expected a writable state handle');
   }
   return target[node];
@@ -30,7 +36,7 @@ export function read<A extends Scalar>(target: State<A>): Read<A> {
 export type Views = Readonly<Record<string, Read<Scalar> | ((...args: Array<never>) => Update) | undefined>>;
 
 export function isRead(value: unknown): value is Read<Scalar> {
-  return typeof value === 'object' && value !== null && view in value;
+  return typeof value === 'object' && value !== null && view in value && !(writable in value);
 }
 
 function update(target: StateNode, value: Term): Update {

@@ -130,6 +130,20 @@ it('rejects sibling writes from a fragment-local action', async () => {
   await expect(Spec.build(Model())).rejects.toThrow(/nodes\[1\].Enable/u);
 });
 
+it('rejects a frozen read carrying a private write handle before the parent runs', async () => {
+  const Store = Spec.fragment({
+    state: { saved: Schema.boolean() },
+    rules: ({ saved }) => [Spec.init(Expr.eq(saved, false))],
+    expose: ({ saved }) => ({ saved: Object.freeze({ ...Spec.read(saved), ...saved }) }),
+  });
+  const Model = Spec.define('Mixed', {
+    state: {},
+    parts: () => ({ store: Store }),
+    rules: (_, __, { store }) => [Spec.action('Overwrite', { updates: [Spec.set(store.saved, true)] })],
+  });
+  await expect(Spec.build(Model())).rejects.toMatchObject({ _tag: 'InvalidModel', path: 'store.saved' });
+});
+
 it('does not grant write access by copying a state marker onto a read view', async () => {
   const Child = Spec.fragment({
     state: { n: Schema.natural() },
