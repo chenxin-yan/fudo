@@ -4,6 +4,7 @@ import { Expr, Schema, Spec } from '../../src/index.ts';
 import { build, modelOf } from '../../src/model/builder.ts';
 import type { Boundary } from '../../src/model/projection.ts';
 import { generateCases } from '../../src/testing/generate.ts';
+import { modelEvidence } from '../../src/testing/model-evidence.ts';
 import { checkModel } from '../../src/verification/check.ts';
 import { conformance } from './providers.ts';
 
@@ -90,8 +91,13 @@ conformance('bounded case generation', (_, checker) => {
   });
 
   it('retains hidden scope in model evidence and applies control positions and endOn to completed attempts', async () => {
-    const model = modelOf(await build(Send(true)));
+    const built = await build(Send(true));
+    const model = modelOf(built);
     const result = await generateCases(model, sender, driver, bounds, { checker }, []);
+    for (const run of result.searches.filter(r => r._tag === 'Witness')) {
+      expect(run.trace[0].state).toEqual({ pending: false, nodes: [{ ready: false }, { ready: false }] });
+      expect(modelEvidence(built, { witness: run.trace }).paths).toContainEqual(['nodes', 1, 'ready']);
+    }
     expect(result._tag).toBe('Complete');
     const send = { command: { name: 'Send' }, control: null };
     expect(result.sequences).toEqual([[send], [{ ...send, control: 'fail' }, send], [send, send]]);

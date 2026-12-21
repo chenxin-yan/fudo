@@ -8,9 +8,11 @@ import { InputError } from '../Schema.ts';
 import { compile } from '../tla/compile.ts';
 import { checkQuery } from '../verification/check.ts';
 import type { RunOptions } from '../verification/check.ts';
-import type { History, Observation } from './types.ts';
+import { traceReader } from '../verification/traces.ts';
+import type { Trace } from '../verification/traces.ts';
+import type { History, Observation, Search } from './types.ts';
 
-type Query = Awaited<ReturnType<typeof checkQuery>>;
+type Query = Search;
 type Stop = Exclude<Query, { _tag: 'Passed' | 'Witness' }>;
 type Through = 'observation' | 'request';
 interface Diagnostic {
@@ -24,7 +26,7 @@ export type Validation = {
   readonly diagnostics: ReadonlyArray<Diagnostic>;
   readonly localization: number;
 } & (
-  | { readonly _tag: 'Matched'; readonly witness: ReadonlyArray<Step> }
+  | { readonly _tag: 'Matched'; readonly witness: Trace<unknown, string> }
   | { readonly _tag: 'Inconclusive'; readonly stop: Stop }
   | {
       readonly _tag: 'Mismatch';
@@ -35,7 +37,7 @@ export type Validation = {
   | ({
       readonly index: number;
       readonly observed: Observation;
-      readonly previous: ReadonlyArray<Step>;
+      readonly previous: Trace<unknown, string>;
     } & (
       | { readonly _tag: 'Mismatch'; readonly reason: 'outcome-or-observation' }
       | { readonly _tag: 'Unavailable'; readonly reason: 'request' }
@@ -148,6 +150,7 @@ export async function validateHistory(
   history: History,
   { checker, ...options }: RunOptions,
 ): Promise<Validation> {
+  const { trace } = traceReader(model);
   const diagnostics: Array<Diagnostic> = [];
   async function query(index: number, through: Through): Promise<Query> {
     const { artifacts, events } = monitor(model, boundary, history, index, through);
@@ -155,7 +158,7 @@ export async function validateHistory(
     if (result._tag === 'Violation' || result._tag === 'Deadlock') {
       throw new CheckerError({ message: 'Unexpected finding in history monitor: ' + result.reason });
     }
-    return result._tag === 'Witness' ? { ...result, trace: witness(result.trace, events, boundary) } : result;
+    return result._tag === 'Witness' ? { ...result, trace: trace(witness(result.trace, events, boundary)) } : result;
   }
 
   let high = history.attempts.length;
@@ -171,7 +174,7 @@ export async function validateHistory(
   // Every prefix of a match also matches. Search from Init each time: a witness for a
   // shorter prefix can make different hidden choices than the path we need later.
   let low = -1;
-  let previous: ReadonlyArray<Step> | undefined;
+  let previous: Trace<unknown, string> | undefined;
   while (high - low > 1) {
     const index = Math.ceil((low + high) / 2);
     const result = await query(index, 'observation');

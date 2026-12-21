@@ -30,10 +30,12 @@ export type Outcome<Name extends string, O> = O extends 'atomic'
   : O extends ReadonlyArray<string>
     ? O[number]
     : never;
-type Names<P extends Conformance> = keyof Outcomes<P> & string;
+type Names<P extends Conformance> = Command<P>['name'];
+// Computed names have no guaranteed outcome key. Binding and invocation still check them.
+type Reply<P extends Conformance, K extends string> = K extends keyof Outcomes<P> ? Outcome<K, Outcomes<P>[K]> : string;
 type Intervention<P extends Conformance> = Omit<Control, 'command' | 'aim'> &
   {
-    [K in Names<P>]: { readonly command: K; readonly aim?: Outcome<K, Outcomes<P>[K]> };
+    [K in Names<P>]: { readonly command: K; readonly aim?: Reply<P, K> };
   }[Names<P>];
 
 type Handler<C, Reply> = C extends { payload: infer Payload }
@@ -41,7 +43,7 @@ type Handler<C, Reply> = C extends { payload: infer Payload }
   : (context: Context) => Result<Reply>;
 
 type Handlers<P extends Conformance> = {
-  readonly [C in Command<P> as C['name']]: Handler<C, Outcome<C['name'], Outcomes<P>[C['name']]>>;
+  readonly [C in Command<P> as C['name']]: Handler<C, Reply<P, C['name']>>;
 };
 
 /** Setup owns partial acquisitions. Once it succeeds, we await in-flight work and close exactly once. */
@@ -177,7 +179,7 @@ export async function execute(
     }
   }
 
-  const primary = failure ?? cleanup;
+  const primary = failure ?? cleanup ?? (signal.aborted && initial ? new Error('Case cancelled') : undefined);
   if (primary) {
     throw Object.assign(new Error(primary.message, { cause: signal.aborted ? signal.reason : primary.cause }), {
       _tag: 'DriverError',

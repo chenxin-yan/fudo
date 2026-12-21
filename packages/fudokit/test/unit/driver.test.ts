@@ -231,6 +231,23 @@ it('stops before setup on cancellation and closes a session acquired during canc
   expect(opened.close).toHaveBeenCalledOnce();
 });
 
+it('preserves the observed prefix on mid-handler cancellation', async () => {
+  const controller = new AbortController();
+  const reason = new Error('stop');
+  const opened = session();
+  opened.commands.close.mockImplementation(() => {
+    controller.abort(reason);
+    return 'close';
+  });
+  await expect(run(() => opened, controller.signal)).rejects.toMatchObject({
+    cause: reason,
+    initial: { count: 0 },
+    attempts: [{ attempt: 1 }],
+    pending: { attempt: 2 },
+  });
+  expect(opened.close).toHaveBeenCalledOnce();
+});
+
 it('awaits in-flight work and teardown after cancellation without losing either error', async () => {
   const controller = new AbortController();
   const reason = new Error('stop');

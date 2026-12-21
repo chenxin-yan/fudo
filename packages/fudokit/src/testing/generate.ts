@@ -6,9 +6,10 @@ import { InputError } from '../Schema.ts';
 import { checkQuery } from '../verification/check.ts';
 import type { RunOptions } from '../verification/check.ts';
 import type { Reachability } from '../verification/report.ts';
+import { traceReader } from '../verification/traces.ts';
 import { generationQuery, selected } from './generation-query.ts';
 import type { Choice } from './generation-query.ts';
-import type { Bounds, Capabilities, Input } from './types.ts';
+import type { Bounds, Capabilities, Input, Search } from './types.ts';
 import { canonical } from './wire.ts';
 
 type Sequence = ReadonlyArray<Input>;
@@ -20,7 +21,7 @@ export interface Generation {
   readonly sequences: ReadonlyArray<Sequence>;
   readonly gaps: ReadonlyArray<string>;
   readonly seeds: ReadonlyArray<{ readonly target: string; readonly sequence: Sequence }>;
-  readonly searches: ReadonlyArray<Awaited<ReturnType<typeof checkQuery>>>;
+  readonly searches: ReadonlyArray<Search>;
   readonly controls: ReadonlyArray<{
     readonly name: string;
     readonly required: boolean;
@@ -142,7 +143,8 @@ export async function generateCases(
   const choices = domain(boundary, capabilities);
   const seen = new Map<string, ReadonlyArray<Choice>>();
   const seeds = [];
-  const searches = [];
+  const searches: Array<Search> = [];
+  const { trace } = traceReader(model);
   const gaps = [];
   for (const target of witnesses) {
     if (target._tag === 'Reached') {
@@ -162,8 +164,8 @@ export async function generateCases(
     if (result._tag === 'Violation' || result._tag === 'Deadlock') {
       throw new CheckerError({ message: 'Unexpected finding in generation monitor: ' + result.reason });
     }
-    searches.push(result);
     if (result._tag !== 'Witness') {
+      searches.push(result);
       break;
     }
     const projected = project(result.trace, boundary, choices, bounds, false);
@@ -171,6 +173,12 @@ export async function generateCases(
     if (!projected || !key || seen.has(key)) {
       throw new CheckerError({ message: 'Invalid or repeated generation witness' });
     }
+    // Keep the original query evidence but expose only the model's scoped state, not monitor registers.
+    const steps = result.trace.map(step => ({
+      ...step,
+      state: Object.fromEntries(Object.entries(step.state).filter(([key]) => !key.startsWith('.'))),
+    }));
+    searches.push({ ...result, trace: trace(steps) });
     seen.set(key, projected);
   }
 

@@ -1,4 +1,11 @@
+import type { QueryObservation } from '../Checker.ts';
 import type { Scalar } from '../model/nodes.ts';
+import type { Finding } from '../verification/report.ts';
+import type { Trace } from '../verification/traces.ts';
+
+export type Search =
+  | Extract<Finding, { _tag: 'Passed' | 'Inconclusive' }>
+  | (QueryObservation & { readonly _tag: 'Witness'; readonly trace: Trace<unknown, string> });
 
 export interface Identity {
   readonly instanceId: string;

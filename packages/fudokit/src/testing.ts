@@ -166,6 +166,9 @@ async function run<I extends Instance>(
     ) {
       throw new InputError([{ path: ['cases'], message: 'Supply generate or a nonempty cases list, not both' }]);
     }
+    if (options.kind === 'generate' && !options.generate) {
+      throw new InputError([{ path: ['generate'], message: 'Supply generation bounds' }]);
+    }
     const built = await build(instance, { signal });
     const model = modelOf(built);
     const boundary = await projection.bind(built);

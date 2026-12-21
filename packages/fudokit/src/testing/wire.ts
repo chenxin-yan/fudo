@@ -17,7 +17,7 @@ function header(data: unknown, id: Identity, format: string, fields: ReadonlyArr
   if (raw.format !== format) {
     invalid(['format'], `Expected ${format}`);
   }
-  for (const key of ['instanceId', 'projectionId', 'revision'] as const) {
+  for (const key of ['instanceId', 'revision', 'projectionId'] as const) {
     if (raw[key] !== id[key]) {
       invalid([key], 'Incompatible replay identity');
     }
