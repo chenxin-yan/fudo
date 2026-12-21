@@ -176,7 +176,8 @@ type Classified<C, R extends Roles> =
 // rules, computed lists and mounted scopes are checked against the snapshot.
 type CheckRoles<M extends Meta, C extends string, R extends Roles> = {
   readonly outcomes: Record<Exclude<keyof Known<R['outcomes']>, C>, never> &
-    Readonly<Record<string, Completion<Exclude<Root<M>, C>>>> &
+    // A computed request can widen C to string. Only subtract requests for fixed keys.
+    Readonly<Record<string, Completion<Root<M>>>> &
     (string extends keyof R['outcomes'] ? unknown : Record<C, Completion<Exclude<Root<M>, C>>>);
 } & (Exclude<M['commands'], Classified<C, R>> extends never
   ? unknown
