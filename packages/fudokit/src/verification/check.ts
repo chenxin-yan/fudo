@@ -18,25 +18,45 @@ async function checkQuery(artifacts: Artifacts, checker: Checker, options: Check
   options.signal?.throwIfAborted();
   const result = await checker.run(artifacts, options);
   options.signal?.throwIfAborted();
+  if (!result || typeof result !== 'object') {
+    throw new CheckerError({ message: 'Missing checker result' });
+  }
   if (result._tag === 'Completed' && result.initialStates === 0) {
     throw new InvalidModel({ path: 'init', message: 'Initial conditions admit no states' });
   }
+  // Only carry the fields for this outcome. Extra provider keys would break 'in' narrowing.
+  const common = observation(result);
   switch (result._tag) {
     case 'Inconclusive':
+      if (result.reason !== 'timeout') {
+        throw new CheckerError({ message: 'Unexpected checker stop reason' });
+      }
+      return { ...common, _tag: 'Inconclusive', reason: 'timeout' };
     case 'Deadlock':
-      return result;
+      if (result.reason !== 'deadlock') {
+        throw new CheckerError({ message: 'Unexpected deadlock reason' });
+      }
+      return { ...common, _tag: 'Deadlock', reason: 'deadlock', trace: result.trace };
     case 'Completed':
       if (!positiveCount(result.initialStates) || !positiveCount(result.distinctStates)) {
         throw new CheckerError({ message: 'Missing evidence of nonempty exploration' });
       }
-      return { ...result, _tag: 'Passed', reason: 'complete' };
+      return { ...common, _tag: 'Passed', reason: 'complete' };
     case 'ViolatedProgress':
       if (artifacts.temporal === undefined) {
         throw new CheckerError({ message: 'Unexpected temporal counterexample' });
       }
-      return { ...result, _tag: 'Violation', reason: 'temporal', property: artifacts.temporal };
+      return {
+        ...common,
+        _tag: 'Violation',
+        reason: 'temporal',
+        property: artifacts.temporal,
+        trace: result.trace,
+        loop: result.loop,
+      };
     case 'ViolatedInvariant': {
-      const { id, ...failure } = result;
+      const { id, trace } = result;
+      const failure = { ...common, trace };
       if (id === 'NoWitness' && artifacts.names.invariants.NoWitness !== undefined) {
         return { ...failure, _tag: 'Witness' };
       }
@@ -46,12 +66,17 @@ async function checkQuery(artifacts: Artifacts, checker: Checker, options: Check
       if (id === 'TypeOK') {
         return { ...failure, _tag: 'Violation', reason: 'schema', property: id };
       }
-      const property = artifacts.names.invariants[id];
+      const property =
+        typeof id === 'string' && Object.hasOwn(artifacts.names.invariants, id)
+          ? artifacts.names.invariants[id]
+          : undefined;
       if (typeof property !== 'string') {
         throw new CheckerError({ message: 'Unknown invariant: ' + id });
       }
       return { ...failure, _tag: 'Violation', reason: 'invariant', property };
     }
+    default:
+      throw new CheckerError({ message: 'Unknown checker outcome' });
   }
 }
 

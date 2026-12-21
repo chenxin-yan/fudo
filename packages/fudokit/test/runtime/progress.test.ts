@@ -44,8 +44,8 @@ conformance('progress under explicit scheduling assumptions', (check, checker) =
       },
       reachability: [{ _tag: 'Reached', name: 'CanRetry' }],
     });
-    expectTypeOf<'incomplete-obligation'>().not.toExtend<Spec.Report['progress'][number]['reason']>();
-    expectTypeOf<'incomplete-obligation'>().not.toExtend<Spec.Report['safety']['reason']>();
+    expectTypeOf<'incomplete-obligation'>().not.toExtend<Spec.Report<typeof Retry>['progress'][number]['reason']>();
+    expectTypeOf<'incomplete-obligation'>().not.toExtend<Spec.Report<typeof Retry>['safety']['reason']>();
     expect(unfair).not.toHaveProperty('name');
     expect(unfair).not.toHaveProperty('fairness');
     expect(unfair.evidence).toBe(unfair.progress[1]?.evidence);

@@ -80,7 +80,7 @@ conformance('reachability', (check, checker) => {
       ],
     });
     const report = await check(Early());
-    expectTypeOf<'witness'>().not.toExtend<Spec.Report['reason']>();
+    expectTypeOf<'witness'>().not.toExtend<Spec.Report<typeof Early>['reason']>();
     expect(report).toMatchObject({
       _tag: 'Violation',
       reason: 'terminal-overlap',
@@ -141,5 +141,91 @@ conformance('reachability', (check, checker) => {
     expect(incomplete).toMatchObject({ _tag: 'Inconclusive', reason: 'incomplete-obligation', name: 'slow' });
     expect(incomplete.evidence).toBe(incomplete.reachability[0]?.evidence);
     expect(incomplete.reachability[0]).toMatchObject({ stop: { _tag: 'Inconclusive', reason: 'timeout' } });
+  });
+
+  it('distinguishes a computed mount from a root scalar when iterating a witness', async () => {
+    const Store = Spec.fragment({
+      state: { saved: Schema.boolean() },
+      rules: ({ saved }) => [Spec.init(Expr.eq(saved, false))],
+    });
+    const Model = Spec.define('Mixed', {
+      input: Schema.literals('store', 'cache'),
+      state: { ready: Schema.boolean() },
+      parts: name => ({ [name]: Store }),
+      rules: ({ ready }) => [Spec.init(Expr.eq(ready, true)), Spec.terminal(ready), Spec.reachable('Ready', ready)],
+    });
+    const [target] = (await check(Model('store'))).reachability;
+    if (target?._tag !== 'Reached') {
+      throw new Error('Expected an initial witness');
+    }
+    const state = target.witness[0].state;
+    expectTypeOf(state.ready).toBeBoolean();
+    expect(state).toEqual({ ready: true, store: { saved: false } });
+    for (const key of Object.keys(state)) {
+      const value = state[key];
+      expectTypeOf(value).toEqualTypeOf<boolean | { readonly saved: boolean } | undefined>();
+      expect(typeof value === 'object' ? value.saved : value).toBe(key === 'ready');
+    }
+  });
+
+  it('does not invent an optional mount from the object prototype in a witness', async () => {
+    const Store = Spec.fragment({
+      state: { on: Schema.boolean() },
+      rules: ({ on }) => [Spec.init(Expr.eq(on, false))],
+    });
+    const Model = Spec.define('Optional', {
+      input: Schema.boolean(),
+      state: { ready: Schema.boolean() },
+      parts: enabled => ({ ...(enabled && { toString: Store }) }),
+      rules: ({ ready }) => [Spec.init(Expr.eq(ready, true)), Spec.terminal(ready), Spec.reachable('Ready', ready)],
+    });
+    for (const enabled of [false, true]) {
+      const [target] = (await check(Model(enabled))).reachability;
+      if (target?._tag !== 'Reached') {
+        throw new Error('Expected an initial witness');
+      }
+      const state = target.witness[0].state;
+      expect(Object.hasOwn(state, 'toString')).toBe(enabled);
+      expect(state.toString).toEqual(enabled ? { on: false } : undefined);
+      expect(Object.isFrozen(state)).toBe(true);
+    }
+  });
+
+  it('keeps repeated scopes distinct in witnesses, including unexposed state and incoming actions', async () => {
+    const Replica = Spec.fragment({
+      state: { saved: Schema.boolean() },
+      rules: ({ saved }) => [
+        Spec.init(Expr.eq(saved, false)),
+        Spec.action('Save', { updates: [Spec.set(saved, true)] }),
+        Spec.reachable('Saved', saved),
+      ],
+    });
+    const Cluster = Spec.define('Cluster', {
+      input: Schema.natural(),
+      state: {},
+      parts: count => ({ nodes: Spec.each(count, Replica) }),
+      rules: () => [],
+    });
+    const report = await check(Cluster(2));
+    expect(report).toMatchObject({ _tag: 'Passed', distinctStates: 4 });
+    const initial = { state: { nodes: [{ saved: false }, { saved: false }] } };
+    expect(report.reachability).toMatchObject([
+      {
+        name: 'nodes[0].Saved',
+        _tag: 'Reached',
+        witness: [initial, { action: 'nodes[0].Save', state: { nodes: [{ saved: true }, { saved: false }] } }],
+      },
+      {
+        name: 'nodes[1].Saved',
+        _tag: 'Reached',
+        witness: [initial, { action: 'nodes[1].Save', state: { nodes: [{ saved: false }, { saved: true }] } }],
+      },
+    ]);
+    const second = report.reachability[1];
+    if (second?._tag !== 'Reached') {
+      throw new Error('Expected a witness for the second replica');
+    }
+    expectTypeOf(second.witness[0].state.nodes[1]?.saved).toEqualTypeOf<boolean | undefined>();
+    expectTypeOf(second.witness[1]?.action).toEqualTypeOf<`nodes[${number}].Save` | undefined>();
   });
 });

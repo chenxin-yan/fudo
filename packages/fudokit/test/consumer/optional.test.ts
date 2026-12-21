@@ -26,6 +26,9 @@ it('retains possible private fields and actions without requiring a conditional 
     },
   });
   type State = Spec.StateOf<typeof Job>;
+  type Path = Spec.Trace<typeof Job>;
+  expectTypeOf<Path[0]['state']['store']>().toEqualTypeOf<{ readonly saved: boolean } | undefined>();
+  expectTypeOf<Path[1]['action']>().toEqualTypeOf<'Stay' | 'store.Save'>();
   expectTypeOf<State['store']>().toEqualTypeOf<{ readonly saved: boolean } | undefined>();
   expectTypeOf<Spec.ActionOf<typeof Job>>().toEqualTypeOf<'Stay' | 'store.Save'>();
   await Spec.build(Job(true));

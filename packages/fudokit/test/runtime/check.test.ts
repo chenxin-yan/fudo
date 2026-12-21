@@ -89,6 +89,7 @@ conformance('safety', (check, checker) => {
     if (fail._tag !== 'Violation' || fail.reason !== 'invariant') {
       throw new Error('Expected invariant violation');
     }
+    expectTypeOf(fail.trace[0].state['current count']).toEqualTypeOf<number>();
     expect(fail.trace.map(step => step.state['current count'])).toEqual([0, 3, 6, 9, 12]);
     expect(fail.trace[1]?.action).toBe('Add one step');
   });
@@ -99,6 +100,7 @@ conformance('safety', (check, checker) => {
     if (split._tag !== 'Violation' || split.reason !== 'invariant') {
       throw new Error('Expected invariant violation');
     }
+    expectTypeOf(split.trace).toEqualTypeOf<Spec.Trace<typeof Retry>>();
     expect(split.trace.map(step => step.action)).toEqual([undefined, 'Commit', 'Crash', 'Retry', 'Commit']);
     expect(split.trace.at(-1)?.state).toMatchObject({ commits: 2, receipt: false });
     expect(await check(Retry(true))).toMatchObject({ _tag: 'Passed', distinctStates: 4 });
@@ -145,6 +147,27 @@ conformance('safety', (check, checker) => {
       await expect(Spec.check(model, { checker: replay({ ...completed, initialStates }) })).rejects.toMatchObject({
         _tag: initialStates === 0 ? 'InvalidModel' : 'CheckerError',
       });
+    }
+  });
+
+  it('rejects malformed provider traces before assigning model types', async () => {
+    const model = await Spec.build(Retry(false));
+    const raw = await referenceQuery(model, checker);
+    if (raw._tag !== 'ViolatedInvariant') {
+      throw new Error('Expected a reference counterexample');
+    }
+    const [initial, next, ...rest] = raw.trace;
+    if (!initial || !next) {
+      throw new Error('Expected a transition');
+    }
+    for (const trace of [
+      [],
+      [{ ...initial, action: 'Commit' }, next, ...rest],
+      [initial, { state: next.state }, ...rest],
+      [initial, { ...next, action: 'Unknown' }, ...rest],
+      [initial, { ...next, state: { ...next.state, phase: 'unknown' } }, ...rest],
+    ]) {
+      await expect(Spec.check(model, { checker: replay({ ...raw, trace }) })).rejects.toBeInstanceOf(Spec.CheckerError);
     }
   });
 
