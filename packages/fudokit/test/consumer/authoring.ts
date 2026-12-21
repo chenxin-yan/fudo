@@ -1,20 +1,13 @@
-import type { Spec } from 'fudokit';
 import { eq } from 'fudokit/expr';
 import { boolean } from 'fudokit/schema';
-import { action, define, fragment, init, read, set } from 'fudokit/spec';
-
-// Emitting this helper's declaration must not require private symbols or dist paths.
-export function copiedAction(updates: ReadonlyArray<Spec.Update>) {
-  return { ...action('Copied', { updates }) };
-}
+import { define, fragment, init, read, set } from 'fudokit/spec';
 
 export const Gate = fragment({
   state: { ready: boolean() },
   rules: ({ ready }) => [init(eq(ready, false))],
   expose: ({ ready }) => ({
-    close(): Spec.Update & { when: Spec.Read<boolean> } {
-      return { ...set(ready, false), when: read(ready) };
-    },
+    ready: read(ready),
+    close: () => set(ready, false),
   }),
 });
 

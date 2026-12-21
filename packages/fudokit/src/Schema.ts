@@ -177,17 +177,8 @@ type StructFields = Record<PropertyKey, Validator | undefined>;
 type FieldInput<T> = T extends Validator ? In<T> : never;
 export type FieldOutput<T, K extends PropertyKey> = (T extends Validator ? Out<T> : never) | MissingKey<K>;
 
-// Gather required validators before checking the union. A branch that omits a
-// key must not mask another branch that explicitly assigns undefined to it.
-type RequiredValidators<F> = F extends unknown
-  ? { [K in keyof F]-?: Record<never, never> extends Pick<F, K> ? never : F[K] }[keyof F]
-  : never;
-// Validators share '~standard'. With undefined in the union there are no
-// shared keys, so this yields never even with exactOptionalPropertyTypes off.
-export type CheckedFields<F, V = RequiredValidators<F>> = F & Record<keyof V, F>[keyof V];
-
 export function struct<const F extends StructFields>(
-  fields: CheckedFields<F>,
+  fields: F & { [K in keyof F]: Validator },
 ): Validator<{ [K in keyof F]: FieldInput<F[K]> }, { [K in keyof F]: FieldOutput<F[K], K> }>;
 export function struct(fields: StructFields): Validator {
   const prototype: unknown = Object.getPrototypeOf(fields);
