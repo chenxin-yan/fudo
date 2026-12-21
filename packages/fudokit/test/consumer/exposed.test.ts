@@ -111,6 +111,56 @@ describe.skipIf(!jar)('exposed fragment operations', () => {
     await expect(Spec.check(Model(), { checker })).resolves.toMatchObject({ _tag: 'Violation', property: 'job.Ready' });
   });
 
+  it('captures callbacks before reusing the options object', async () => {
+    const options = {
+      state: { ready: Schema.boolean() },
+      rules: ({ ready }: { ready: Spec.State<boolean> }): ReadonlyArray<Spec.Rule> => [
+        Spec.init(Expr.eq(ready, false)),
+        Spec.invariant('Ready', ready),
+        Spec.action('Stay', { updates: [Spec.set(ready, ready)] }),
+      ],
+    };
+    const First = Spec.define('First', options);
+    const part = Spec.fragment(options);
+    const original = options.rules;
+    options.rules = state => original(state).filter(rule => rule.kind !== 'invariant');
+    const Second = Spec.define('Second', options);
+    const Mounted = Spec.define('Mounted', { state: {}, parts: () => ({ part }), rules: () => [] });
+    await expect(Spec.check(First(), { checker })).resolves.toMatchObject({ _tag: 'Violation', property: 'Ready' });
+    await expect(Spec.check(Mounted(), { checker })).resolves.toMatchObject({
+      _tag: 'Violation',
+      property: 'part.Ready',
+    });
+    await expect(Spec.check(Second(), { checker })).resolves.toMatchObject({ _tag: 'Passed' });
+  });
+
+  it('rejects a shadowed bind method rather than substituting a different set of rules', () => {
+    const rules = Object.assign(() => [], { bind: () => () => [] });
+    expect(() => Spec.define('Wrong', { state: { ok: Schema.boolean() }, rules })).toThrow(Spec.InvalidModel);
+  });
+
+  it('reads a getter-backed operation only once per mount', async () => {
+    let reads = 0;
+    const Child = Spec.fragment({
+      state: { ready: Schema.boolean() },
+      rules: ({ ready }) => [Spec.init(Expr.eq(ready, false)), Spec.invariant('Off', Expr.not(ready))],
+      expose: ({ ready }) =>
+        Object.freeze({
+          get enable() {
+            const value = ++reads === 1;
+            return () => Spec.set(ready, value);
+          },
+        }),
+    });
+    const Root = Spec.define('Root', {
+      state: {},
+      parts: () => ({ job: Child }),
+      rules: (_, __, { job }) => [Spec.action('Enable', { updates: [job.enable()] })],
+    });
+    await expect(Spec.check(Root(), { checker })).resolves.toMatchObject({ _tag: 'Violation', property: 'job.Off' });
+    expect(reads).toBe(1);
+  });
+
   it('owns the assignment even when a frozen update inherits it', async () => {
     let template: Spec.Update;
     let replacement: Spec.Update;
