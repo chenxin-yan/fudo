@@ -1,0 +1,107 @@
+import { assignment, node, proto, term } from './nodes.ts';
+import type { Expr, Fairness, Operand, Scalar, State, StateNode, Term, Update } from './nodes.ts';
+import { invalid } from './validate.ts';
+
+const writable = Symbol('writable');
+const view = Symbol('view');
+
+export function handle(state: StateNode) {
+  return Object.freeze(Object.assign({ [node]: state, [writable]: true }, proto));
+}
+
+function targetOf<A extends Scalar>(target: State<A>) {
+  if (typeof target !== 'object' || target === null || !(writable in target)) {
+    invalid('state', 'Expected a writable state handle');
+  }
+  return target[node];
+}
+
+/** A fragment can share a state expression without sharing its write capability. */
+export interface Read<A extends Scalar> extends Expr<A> {
+  readonly [view]: true;
+}
+
+export function read<A extends Scalar>(target: State<A>): Read<A> {
+  return Object.freeze(Object.assign({ [node]: targetOf(target), [view]: true as const }, proto));
+}
+
+export type Views = Readonly<Record<string, Read<Scalar> | ((...args: Array<never>) => Update)>>;
+
+export function isRead(value: unknown): value is Read<Scalar> {
+  return typeof value === 'object' && value !== null && view in value;
+}
+
+function update(target: StateNode, value: Term): Update {
+  return Object.freeze({ [assignment]: Object.freeze({ target, value }) });
+}
+
+export function set<A extends Scalar>(target: State<A>, value: Operand<NoInfer<A>>): Update {
+  return update(targetOf(target), term(value));
+}
+
+type Predicate = Expr<boolean>;
+
+export interface ActionOptions {
+  readonly fairness?: Fairness;
+  readonly when?: Predicate;
+  readonly updates: ReadonlyArray<Update>;
+}
+
+export function captureUpdates(name: string, updates: ReadonlyArray<Update>) {
+  if (!Array.isArray(updates) || updates.length === 0) {
+    invalid(`actions.${name}.updates`, 'Expected at least one update');
+  }
+  const writes = Array.from(updates, (write: Update, index) => {
+    const binding = write?.[assignment];
+    if (!binding) {
+      invalid(`actions.${name}.updates[${index}]`, 'Expected a state update');
+    }
+    return Object.isFrozen(write) && Object.isFrozen(binding) ? write : update(binding.target, binding.value);
+  });
+  return Object.freeze(writes);
+}
+
+export function action<Name extends string>(name: Name, { updates, when, fairness }: ActionOptions) {
+  // Capture now, not after rules() returns: callers may reuse a list or a copied update.
+  return Object.freeze({ kind: 'action', name, when, fairness, updates: captureUpdates(name, updates) } as const);
+}
+
+export function init(predicate: Predicate) {
+  return Object.freeze({ kind: 'init', predicate } as const);
+}
+
+/** Permit stuttering at the declared stop, without disabling any ordinary action. */
+export function terminal(predicate: Predicate) {
+  return Object.freeze({ kind: 'terminal', predicate } as const);
+}
+
+export function invariant(name: string, predicate: Predicate) {
+  return Object.freeze({ kind: 'invariant', name, predicate } as const);
+}
+
+export function reachable(name: string, predicate: Predicate) {
+  return Object.freeze({ kind: 'reachable', name, predicate } as const);
+}
+
+export function eventually(name: string, predicate: Predicate) {
+  return Object.freeze({ kind: 'eventually', name, predicate } as const);
+}
+
+export function stabilizes(name: string, predicate: Predicate) {
+  return Object.freeze({ kind: 'stabilizes', name, predicate } as const);
+}
+
+export function leadsTo(name: string, rule: { readonly when: Predicate; readonly eventually: Predicate }) {
+  return Object.freeze({ kind: 'leadsTo', name, when: rule.when, predicate: rule.eventually } as const);
+}
+
+export type Rule = ReturnType<
+  | typeof action
+  | typeof init
+  | typeof terminal
+  | typeof invariant
+  | typeof reachable
+  | typeof eventually
+  | typeof stabilizes
+  | typeof leadsTo
+>;

@@ -1,5 +1,3 @@
-import { Array as Arr } from 'effect';
-
 import type { Loop, QueryObservation, Step } from '../Checker.ts';
 import type { Artifacts } from '../tla/compile.ts';
 
@@ -50,7 +48,7 @@ type Summary =
         | {
             readonly _tag: 'Unreachable';
             readonly reason: 'unreachable';
-            readonly targets: Arr.NonEmptyReadonlyArray<string>;
+            readonly targets: readonly [string, ...Array<string>];
           }
         | {
             readonly _tag: 'Inconclusive';
@@ -97,13 +95,14 @@ export function makeReport(
     return { ...safety, ...runs };
   }
   const misses = reachability.filter(r => r._tag === 'Unreachable');
-  if (Arr.isArrayNonEmpty(misses)) {
+  const [first, ...rest] = misses;
+  if (first) {
     return {
-      ...observation(misses[0]),
+      ...observation(first),
       ...runs,
       _tag: 'Unreachable',
       reason: 'unreachable',
-      targets: Arr.map(misses, r => r.name),
+      targets: [first.name, ...rest.map(r => r.name)],
     };
   }
   for (const kind of ['reachability', 'progress'] as const) {

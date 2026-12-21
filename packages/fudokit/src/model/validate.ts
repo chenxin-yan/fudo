@@ -1,0 +1,66 @@
+import { InvalidModel, literalError } from './domain.ts';
+import { isObject } from './nodes.ts';
+import type { Expression, StateNode, Term } from './nodes.ts';
+
+export function invalid(path: string, message: string): never {
+  throw new InvalidModel({ path, message });
+}
+
+export function segment(name: string, path: string) {
+  if (typeof name !== 'string' || !name.trim() || /[.[\]]/u.test(name)) {
+    invalid(path, 'Expected a nonempty name without path delimiters (., [ or ])');
+  }
+  return name;
+}
+
+export function validateTerm(states: ReadonlyMap<string, StateNode>, root: Term, rootPath: string) {
+  const pending = [{ expr: root, path: rootPath }];
+  const seen = new Set<Expression>();
+  // Push right before left so a shared invalid reference reports its first use.
+  while (pending.length) {
+    const item = pending.pop();
+    if (!item) {
+      break;
+    }
+    const { expr, path } = item;
+    if (!isObject(expr)) {
+      if (typeof expr !== 'boolean' && typeof expr !== 'number' && typeof expr !== 'string') {
+        invalid(path, 'Expected a symbolic expression or scalar');
+      }
+      const error = literalError(expr, path);
+      if (error) {
+        throw error;
+      }
+      continue;
+    }
+    if (seen.has(expr)) {
+      continue;
+    }
+    seen.add(expr);
+    switch (expr._tag) {
+      case 'State':
+        if (states.get(expr.name) !== expr) {
+          invalid(path, `State "${expr.name}" belongs to a different build`);
+        }
+        break;
+      case 'Not':
+        pending.push({ expr: expr.operand, path: path + '.operand' });
+        break;
+      case 'InSet':
+        if (expr.set._tag === 'Range') {
+          pending.push({ expr: expr.set.to, path: path + '.to' }, { expr: expr.set.from, path: path + '.from' });
+        } else {
+          for (const value of expr.set.values) {
+            const error = literalError(value, path);
+            if (error) {
+              throw error;
+            }
+          }
+        }
+        pending.push({ expr: expr.operand, path: path + '.operand' });
+        break;
+      default:
+        pending.push({ expr: expr.right, path: path + '.right' }, { expr: expr.left, path: path + '.left' });
+    }
+  }
+}

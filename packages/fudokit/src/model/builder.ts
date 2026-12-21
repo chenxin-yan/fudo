@@ -1,180 +1,268 @@
-import { Context, Effect, Predicate, Schema } from 'effect';
+import { decode } from '../Schema.ts';
+import type { In, Out, Validator } from '../Schema.ts';
+import { Assembly } from './assembly.ts';
+import type { Fields, Handles, Scope, Snapshot } from './assembly.ts';
+import type { Scalar } from './nodes.ts';
+import type { Read, Rule, Views } from './rules.ts';
+import { invalid, segment } from './validate.ts';
 
-import { InvalidModel, literalError } from './domain.ts';
-import { validateInit } from './init.ts';
-import { actionNode, declarations, node } from './nodes.ts';
-import type { Action, Expression, Invariant, Model, StateNode, Temporal, Term } from './nodes.ts';
-import { decoders } from './projection.ts';
-import type { Projected, Projection } from './projection.ts';
+export { statePath } from './assembly.ts';
 
-/** Opaque requirement for reusable declaration effects, supplied by define. */
-export interface BuildScope {
-  readonly '~fudokit/Spec/BuildScope': unique symbol;
+type Rules = ReadonlyArray<Rule>;
+type Values<S extends Fields> = { readonly [K in keyof S]: S[K] extends Validator ? Out<S[K]> : never };
+type Actions<R extends Rules> = Extract<R[number], { kind: 'action' }>['name'];
+
+const mount = Symbol('mount');
+declare const partState: unique symbol;
+declare const partActions: unique symbol;
+
+export interface Part<E, S, A extends string> {
+  readonly [mount]: (assembly: Assembly, scope: Scope) => E;
+  readonly [partState]?: S;
+  readonly [partActions]?: A;
 }
 
-interface Builder {
-  readonly states: Map<string, StateNode>;
-  terminal?: Expression;
-  readonly init: Array<Expression>;
-  readonly actions: Array<Action>;
-  readonly temporal: Array<Temporal>;
-  readonly targets: Array<Invariant>;
-  readonly invariants: Array<Invariant>;
+type Empty = Record<never, never>;
+
+/** Mount fresh private fields and rules for each use, sharing only the explicit interface. */
+export function fragment<const S extends Fields, const R extends Rules, const E extends Views = Empty>(options: {
+  readonly state: S;
+  readonly rules: (state: Handles<S>) => R;
+  readonly expose?: (state: Handles<S>) => E;
+}): Part<E, Values<S>, Actions<R>>;
+export function fragment({
+  state,
+  rules,
+  expose,
+}: {
+  readonly state: Fields;
+  readonly rules: (state: Handles<Fields>) => Rules;
+  readonly expose?: (state: Handles<Fields>) => Views;
+}): Part<Views, object, string> {
+  const fields = Object.freeze({ ...state });
+  return Object.freeze({
+    [mount](assembly: Assembly, scope: Scope) {
+      const refs = assembly.allocate(scope, fields);
+      assembly.add(scope, rules(refs));
+      return assembly.expose(scope, expose?.(refs) ?? {});
+    },
+  });
 }
 
-export const Builder = Context.Service<BuildScope, Builder>('fudokit/Spec/Builder');
+export function each<E, S, A extends string>(
+  count: number,
+  part: Part<E, S, A>,
+): Part<ReadonlyArray<E>, ReadonlyArray<S>, A> {
+  return Object.freeze({
+    [mount](assembly: Assembly, scope: Scope) {
+      // The result is a real JavaScript array, not an unbounded iterable.
+      if (!Number.isSafeInteger(count) || count < 1 || count > 2 ** 32 - 1) {
+        invalid(scope.join('.'), 'Expected a positive integer representable as an array length');
+      }
+      return Object.freeze(Array.from({ length: count }, (_, i) => part[mount](assembly, [...scope, i])));
+    },
+  });
+}
 
-type Declaration = Effect.Effect<unknown, unknown, unknown>;
-type Body<S extends Schema.Constraint, Y extends Declaration, P> = (decoded: S['Type']) => Generator<Y, P, never>;
-type Definition<
-  S extends Schema.Constraint,
-  Y extends Declaration,
-  P extends Projection | void,
-  Args extends Array<unknown>,
-  Name extends string,
-> = {
-  readonly name: Name;
-  readonly inputSchema: S;
-  (
-    ...args: Args
-  ): Effect.Effect<
-    Projected<P> & { readonly name: Name },
-    InvalidModel | Schema.SchemaError | Effect.Error<Y>,
-    S['DecodingServices'] | Exclude<Effect.Services<Y>, BuildScope>
-  >;
+type Parts = Readonly<Record<string, Part<unknown, unknown, string>>>;
+type Exposed<P extends Parts> = { readonly [K in keyof P]: ReturnType<P[K][typeof mount]> };
+type PrivateState<P extends Parts> = {
+  readonly [K in keyof P]: P[K] extends Part<unknown, infer S, string> ? S : never;
+};
+type Qualified<K extends string, S, A extends string> =
+  S extends ReadonlyArray<infer Item> ? Qualified<`${K}[${number}]`, Item, A> : `${K}.${A}`;
+type PrivateActions<P extends Parts> = P extends unknown
+  ? {
+      [K in keyof P & string]: P[K] extends Part<unknown, infer S, infer A> ? Qualified<K, S, A> : never;
+    }[keyof P & string]
+  : never;
+
+// A command must occur in every possible rule list. Only required tuple slots
+// with a single literal action name can establish this, never an array element.
+type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never;
+type Fixed<K extends string> = Empty extends Record<K, 1> ? never : true extends IsUnion<K> ? never : K;
+type RequiredActions<R extends Rules> = {
+  [K in keyof R & `${number}`]: R[K] extends { kind: 'action'; name: infer N extends string } ? Fixed<N> : never;
+}[keyof R & `${number}`];
+type Missing<R extends Rules, K extends string> = R extends unknown ? Exclude<K, RequiredActions<R>> : never;
+type Candidates<R extends Rules> = R extends unknown ? RequiredActions<R> : never;
+type Commands<R extends Rules> = Exclude<Candidates<R>, Missing<R, Candidates<R>>>;
+
+type Intersect<T> = (T extends unknown ? (value: T) => void : never) extends (value: infer Result) => void
+  ? Result
+  : never;
+type Aliases<P extends Parts> = Intersect<
+  {
+    [K in keyof P & string]: {
+      readonly [
+        J in keyof Exposed<P>[K] & string as Exposed<P>[K][J] extends Read<Scalar> ? `${Fixed<K>}.${Fixed<J>}` : never
+      ]: Exposed<P>[K][J] extends Read<infer A> ? A : never;
+    };
+  }[keyof P & string]
+>;
+
+type Shape<S extends Fields, P extends Parts, R extends Rules> = {
+  state: Values<S> & PrivateState<P>;
+  actions: Actions<R> | PrivateActions<P>;
+  commands: Commands<R>;
+  observations: {
+    readonly [K in keyof S & string as S[K] extends Validator ? Fixed<K> : never]: Out<S[K]>;
+  } & Aliases<P>;
 };
 
-/** Decode the input and collect declarations afresh on each execution. */
-export function define<Y extends Declaration, const P extends Projection | void, Name extends string = string>(
-  name: Name,
-  body: Body<Schema.Void, Y, P>,
-): Definition<Schema.Void, Y, P, [], Name>;
+export interface Meta {
+  readonly state: unknown;
+  readonly actions: string;
+  readonly commands: string;
+  readonly observations: unknown;
+}
+
+declare const meta: unique symbol;
+const owner = Symbol('definition');
+const assemble = Symbol('assemble');
+const prepared = Symbol('prepared');
+
+export interface Typed<M extends Meta = Meta> {
+  readonly [meta]: M;
+}
+
+export interface Instance<N extends string = string, M extends Meta = Meta> extends Typed<M> {
+  readonly name: N;
+  readonly [owner]: object;
+  readonly [assemble]: (signal?: AbortSignal) => Promise<Snapshot>;
+}
+
+export interface Built<N extends string = string, M extends Meta = Meta> extends Instance<N, M> {
+  readonly [prepared]: Snapshot;
+}
+
+export interface Definition<
+  N extends string,
+  Args extends Array<unknown>,
+  M extends Meta,
+  I extends Validator | undefined,
+> extends Typed<M> {
+  readonly name: N;
+  readonly inputSchema: I;
+  (...args: Args): Instance<N, M>;
+}
+
+export type StateOf<D extends Typed> = D[typeof meta]['state'];
+export type ActionOf<D extends Typed> = D[typeof meta]['actions'];
+
+interface Body<S extends Fields, I, P extends Parts, R extends Rules> {
+  readonly state: S;
+  readonly parts?: (input: I) => P;
+  readonly rules: (state: Handles<S>, input: I, parts: Exposed<P>) => R;
+}
+
+// Standard Schema does not cancel a running validator. Stop waiting, remove
+// the listener and leave the race attached to any late rejection.
+async function decodeInput(schema: Validator, encoded: unknown, signal?: AbortSignal) {
+  if (!signal) {
+    return decode(schema, encoded);
+  }
+  const interrupted = Promise.withResolvers<never>();
+  const abort = () => interrupted.reject(signal.reason);
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    return await Promise.race([decode(schema, encoded), interrupted.promise]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}
+
+/** Describe a specification. Decoding, mounting and rule collection are deferred until build. */
+export function define<N extends string, const S extends Fields, const R extends Rules, const P extends Parts = Empty>(
+  name: N,
+  body: Body<S, undefined, P, R> & { readonly input?: never },
+): Definition<N, [], Shape<S, P, R>, undefined>;
 export function define<
-  S extends Schema.Constraint,
-  Y extends Declaration,
-  const P extends Projection | void,
-  Name extends string = string,
->(name: Name, input: S, body: Body<S, Y, P>): Definition<S, Y, P, [encoded: S['Encoded']], Name>;
-export function define<S extends Schema.Constraint, Y extends Declaration, P extends Projection | void>(
+  N extends string,
+  I extends Validator,
+  const S extends Fields,
+  const R extends Rules,
+  const P extends Parts = Empty,
+>(name: N, body: Body<S, Out<I>, P, R> & { readonly input: I }): Definition<N, [input: In<I>], Shape<S, P, R>, I>;
+export function define(
   name: string,
-  ...args: [Body<Schema.Void, Y, P>] | [S, Body<S, Y, P>]
-) {
-  return args.length === 1 ? definition(name, Schema.Void, args[0], true) : definition(name, args[0], args[1], false);
-}
-
-function definition<S extends Schema.Constraint, Y extends Declaration, P extends Projection | void>(
-  name: string,
-  input: S,
-  body: Body<S, Y, P>,
-  noInput: boolean,
-) {
-  const decode = Schema.decodeEffect(input);
-  const declare = Effect.fnUntraced(body);
-  const build = Effect.fnUntraced(function* (...inputs: [] | [S['Encoded']]) {
-    if (noInput && inputs.length !== 0) {
-      return yield* new InvalidModel({ path: 'input', message: 'This specification takes no arguments' });
-    }
-    const decoded = yield* decode(inputs[0]);
-    const builder: Builder = { states: new Map(), init: [], actions: [], targets: [], temporal: [], invariants: [] };
-    const projection = yield* Effect.provideService(declare(decoded), Builder, builder);
-    if (builder.states.size === 0) {
-      return yield* new InvalidModel({ path: 'states', message: 'Declare at least one state variable' });
-    }
-    const states = Object.freeze([...builder.states.values()]);
-    const initError = validateInit(states, builder.init);
-    if (initError) {
-      return yield* initError;
-    }
-    if (projection) {
-      const error = validateProjection(projection, builder);
-      if (error) {
-        return yield* error;
+  body:
+    | (Body<Fields, undefined, Parts, Rules> & { readonly input?: never })
+    | (Body<Fields, unknown, Parts, Rules> & { readonly input: Validator }),
+): object {
+  const options = { ...body };
+  const fields = Object.freeze({ ...options.state });
+  function collect<I>({ parts, rules }: Body<Fields, I, Parts, Rules>, decoded: I) {
+    const assembly = new Assembly();
+    const refs = assembly.allocate([], fields);
+    const views = Object.entries(parts?.(decoded) ?? {}).map(([key, part]) => {
+      segment(key, 'parts.' + key);
+      if (assembly.states.has(key)) {
+        invalid('parts.' + key, 'Duplicate scope: a part cannot share a name with a state variable');
       }
-    }
-    const data = Object.freeze({
-      states,
-      init: Object.freeze([...builder.init]),
-      ...(builder.terminal && { terminal: builder.terminal }),
-      actions: Object.freeze([...builder.actions]),
-      temporal: Object.freeze([...builder.temporal]),
-      targets: Object.freeze([...builder.targets]),
-      invariants: Object.freeze([...builder.invariants]),
+      return [key, part[mount](assembly, [key])] as const;
     });
-    return Object.freeze<Model>({ name, ...decoders(projection), [declarations]: data });
-  });
-  Object.defineProperty(build, 'name', { value: name });
-  return Object.freeze(Object.assign(build, { inputSchema: input } as const));
+    assembly.add([], rules(refs, decoded, Object.freeze(Object.fromEntries(views))));
+    return assembly.finish(name);
+  }
+  const describe = (...args: Array<unknown>) =>
+    Object.freeze({
+      name,
+      [owner]: describe,
+      async [assemble](signal?: AbortSignal) {
+        if (args.length !== (options.input === undefined ? 0 : 1)) {
+          invalid(
+            'input',
+            options.input === undefined ? 'This specification takes no arguments' : 'Expected one argument',
+          );
+        }
+        if (options.input === undefined) {
+          return collect(options, undefined);
+        }
+        const decoded = await decodeInput(options.input, args[0], signal);
+        signal?.throwIfAborted();
+        return collect(options, decoded);
+      },
+    });
+  Object.defineProperty(describe, 'name', { value: name });
+  return Object.freeze(Object.assign(describe, { inputSchema: options.input }));
 }
 
-function validateProjection(projection: Projection, builder: Builder) {
-  const seen = new Set<Action | StateNode>();
-  for (const [index, { action }] of projection.commands.entries()) {
-    const ref = action[actionNode];
-    if (seen.has(ref) || !builder.actions.includes(ref)) {
-      return new InvalidModel({
-        path: `commands[${index}]`,
-        message: `Expected a unique action from this build, got "${ref.name}"`,
-      });
-    }
-    seen.add(ref);
-  }
-  for (const [index, state] of projection.observations.entries()) {
-    const ref = state[node];
-    if (seen.has(ref) || builder.states.get(ref.name) !== ref) {
-      return new InvalidModel({
-        path: `observations[${index}]`,
-        message: `Expected a unique state from this build, got "${ref.name}"`,
-      });
-    }
-    seen.add(ref);
-  }
+function isBuilt(instance: Instance): instance is Built {
+  return prepared in instance;
 }
 
-export function validateTerm(builder: Builder, root: Term, rootPath: string): InvalidModel | undefined {
-  const pending = [{ expr: root, path: rootPath }];
-  const seen = new Set<Expression>();
-  // Push right before left so a shared invalid reference reports its first use.
-  while (pending.length) {
-    const item = pending.pop();
-    if (!item) {
-      break;
-    }
-    const { expr, path } = item;
-    if (!Predicate.isObjectKeyword(expr)) {
-      const error = literalError(expr, path);
-      if (error) {
-        return error;
-      }
-      continue;
-    }
-    if (seen.has(expr)) {
-      continue;
-    }
-    seen.add(expr);
-    switch (expr._tag) {
-      case 'State':
-        if (builder.states.get(expr.name) !== expr) {
-          return new InvalidModel({ path, message: `State "${expr.name}" belongs to a different build` });
-        }
-        break;
-      case 'Not':
-        pending.push({ expr: expr.operand, path: path + '.operand' });
-        break;
-      case 'InSet':
-        if (expr.set._tag === 'Range') {
-          pending.push({ expr: expr.set.to, path: path + '.to' }, { expr: expr.set.from, path: path + '.from' });
-        } else {
-          for (const value of expr.set.values) {
-            const error = literalError(value, path);
-            if (error) {
-              return error;
-            }
-          }
-        }
-        pending.push({ expr: expr.operand, path: path + '.operand' });
-        break;
-      default:
-        pending.push({ expr: expr.right, path: path + '.right' }, { expr: expr.left, path: path + '.left' });
-    }
+/** Build afresh unless explicitly given a reusable, immutable snapshot. */
+export function build<I extends Instance>(
+  instance: I,
+  options?: { readonly signal?: AbortSignal },
+): Promise<Built<I['name'], I[typeof meta]>>;
+export async function build(instance: Instance, options: { readonly signal?: AbortSignal } = {}): Promise<Built> {
+  const { signal } = options;
+  signal?.throwIfAborted();
+  if (typeof instance?.[assemble] !== 'function') {
+    invalid('instance', 'Expected a concrete specification instance');
   }
+  if (isBuilt(instance)) {
+    return instance;
+  }
+  const snapshot = await instance[assemble](signal);
+  signal?.throwIfAborted();
+  return Object.freeze({ ...instance, [prepared]: snapshot, [assemble]: () => Promise.resolve(snapshot) });
+}
+
+export function modelOf(built: Built) {
+  return built[prepared].model;
+}
+
+export function belongsTo(instance: Instance, definition: Typed) {
+  return instance?.[owner] === definition;
+}
+
+export function hasRootAction(built: Built, name: string) {
+  return built[prepared].hasRootAction(name);
+}
+
+export function selectableField(built: Built, name: string) {
+  return built[prepared].selectableField(name);
 }

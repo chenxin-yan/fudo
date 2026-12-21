@@ -41,8 +41,6 @@ export interface Options {
   readonly java: string;
 }
 
-type RunOptions = CheckOptions & { readonly signal?: AbortSignal };
-
 async function io<A>(message: string, task: () => Promise<A>): Promise<A> {
   try {
     return await task();
@@ -51,7 +49,7 @@ async function io<A>(message: string, task: () => Promise<A>): Promise<A> {
   }
 }
 
-async function launch(cwd: string, java: string, { signal, timeoutMs }: RunOptions) {
+async function launch(cwd: string, java: string, { signal, timeoutMs }: CheckOptions) {
   signal?.throwIfAborted();
   const output = Promise.withResolvers<{ error: ExecException | null; stdout: string; stderr: string }>();
   let child: ChildProcess;
@@ -97,7 +95,7 @@ async function launch(cwd: string, java: string, { signal, timeoutMs }: RunOptio
   return { status: child.exitCode, stdout, stderr, timedOut };
 }
 
-async function execute(cwd: string, artifacts: Artifacts, options: Options & RunOptions): Promise<TlcEvidence> {
+async function execute(cwd: string, artifacts: Artifacts, options: Options & CheckOptions): Promise<TlcEvidence> {
   const { jar, java: executable, signal } = options;
   const bytes = await io('Cannot read TLC v1.8.0 JAR at ' + jar, () => readFile(jar, { signal }));
   signal?.throwIfAborted();
@@ -160,7 +158,7 @@ async function execute(cwd: string, artifacts: Artifacts, options: Options & Run
   };
 }
 
-export async function run(artifacts: Artifacts, options: Options & RunOptions): Promise<TlcEvidence> {
+export async function run(artifacts: Artifacts, options: Options & CheckOptions): Promise<TlcEvidence> {
   const { timeoutMs, signal } = options;
   signal?.throwIfAborted();
   if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647)) {

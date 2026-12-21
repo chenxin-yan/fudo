@@ -11,6 +11,7 @@ export default defineConfig({
       'src/Checker.ts',
       'src/Expr.ts',
       'src/Spec.ts',
+      'src/schema-public.ts',
       'src/Tlc.ts',
       'src/model/builder.ts',
       'src/verification/check.ts',

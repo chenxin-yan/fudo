@@ -1,5 +1,4 @@
-import { Predicate } from 'effect';
-
+import { isObject } from '../model/nodes.ts';
 import type { BinaryOp, Expression, Scalar, StateNode, Term } from '../model/nodes.ts';
 
 const operators: Record<BinaryOp, string> = {
@@ -70,7 +69,7 @@ export function makeRenderer(variables: ReadonlyMap<StateNode, string>, stringNa
     const ordered: Array<Expression> = [];
     while (pending.length) {
       const item = pending.pop();
-      if (!item || !Predicate.isObjectKeyword(item.term)) {
+      if (!item || !isObject(item.term)) {
         continue;
       }
       const expr = item.term;
@@ -93,7 +92,7 @@ export function makeRenderer(variables: ReadonlyMap<StateNode, string>, stringNa
     }
     const rendered = new Map<Expression, string>();
     function reference(term: Term): string {
-      if (!Predicate.isObjectKeyword(term)) {
+      if (!isObject(term)) {
         return literal(term);
       }
       const value = rendered.get(term);

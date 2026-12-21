@@ -1,7 +1,5 @@
-import { Effect } from 'effect';
-
-import { Checker, CheckerError } from '../Checker.ts';
-import type { CheckOptions, QueryObservation, Step } from '../Checker.ts';
+import { CheckerError } from '../Checker.ts';
+import type { Checker, CheckOptions, QueryObservation, Step } from '../Checker.ts';
 import { InvalidModel } from '../model/domain.ts';
 import { declarations } from '../model/nodes.ts';
 import type { Model } from '../model/nodes.ts';
@@ -16,14 +14,12 @@ function positiveCount(value: number | undefined) {
   return value !== undefined && Number.isSafeInteger(value) && value > 0;
 }
 
-const checkQuery = Effect.fnUntraced(function* (
-  artifacts: Artifacts,
-  options: CheckOptions,
-): Effect.fn.Return<Finding | Witness, InvalidModel | CheckerError, Checker> {
-  const checker = yield* Checker;
-  const result = yield* checker.run(artifacts, options);
+async function checkQuery(artifacts: Artifacts, checker: Checker, options: CheckOptions): Promise<Finding | Witness> {
+  options.signal?.throwIfAborted();
+  const result = await checker.run(artifacts, options);
+  options.signal?.throwIfAborted();
   if (result._tag === 'Completed' && result.initialStates === 0) {
-    return yield* new InvalidModel({ path: 'init', message: 'Initial conditions admit no states' });
+    throw new InvalidModel({ path: 'init', message: 'Initial conditions admit no states' });
   }
   switch (result._tag) {
     case 'Inconclusive':
@@ -31,12 +27,12 @@ const checkQuery = Effect.fnUntraced(function* (
       return result;
     case 'Completed':
       if (!positiveCount(result.initialStates) || !positiveCount(result.distinctStates)) {
-        return yield* new CheckerError({ message: 'Missing evidence of nonempty exploration' });
+        throw new CheckerError({ message: 'Missing evidence of nonempty exploration' });
       }
       return { ...result, _tag: 'Passed', reason: 'complete' };
     case 'ViolatedProgress':
       if (artifacts.temporal === undefined) {
-        return yield* new CheckerError({ message: 'Unexpected temporal counterexample' });
+        throw new CheckerError({ message: 'Unexpected temporal counterexample' });
       }
       return { ...result, _tag: 'Violation', reason: 'temporal', property: artifacts.temporal };
     case 'ViolatedInvariant': {
@@ -52,25 +48,26 @@ const checkQuery = Effect.fnUntraced(function* (
       }
       const property = artifacts.names.invariants[id];
       if (typeof property !== 'string') {
-        return yield* new CheckerError({ message: 'Unknown invariant: ' + id });
+        throw new CheckerError({ message: 'Unknown invariant: ' + id });
       }
       return { ...failure, _tag: 'Violation', reason: 'invariant', property };
     }
   }
-});
+}
 
-export const checkModel = Effect.fnUntraced(function* (
-  model: Model,
-  options: CheckOptions,
-): Effect.fn.Return<Report, InvalidModel | CheckerError, Checker> {
-  const safety = yield* checkQuery(compile(model), options);
+export interface RunOptions extends CheckOptions {
+  readonly checker: Checker;
+}
+
+export async function checkModel(model: Model, { checker, ...options }: RunOptions): Promise<Report> {
+  const safety = await checkQuery(compile(model), checker, options);
   if (safety._tag === 'Witness') {
-    return yield* new CheckerError({ message: 'Unexpected witness during safety checking' });
+    throw new CheckerError({ message: 'Unexpected witness during safety checking' });
   }
   const reachability: Array<Reachability> = [];
   // A witness ends its own search early. It must never stop the safety run.
   for (const target of model[declarations].targets) {
-    const result = yield* checkQuery(compile(model, target), options);
+    const result = await checkQuery(compile(model, target), checker, options);
     const search = { name: target.name, ...observation(result) };
     if (result._tag === 'Witness') {
       reachability.push({ ...search, _tag: 'Reached', witness: result.trace });
@@ -83,11 +80,11 @@ export const checkModel = Effect.fnUntraced(function* (
   const progress: Array<Progress> = [];
   for (const property of model[declarations].temporal) {
     const artifacts = compile(model, property);
-    const result = yield* checkQuery(artifacts, options);
+    const result = await checkQuery(artifacts, checker, options);
     if (result._tag === 'Witness') {
-      return yield* new CheckerError({ message: 'Unexpected witness during progress checking' });
+      throw new CheckerError({ message: 'Unexpected witness during progress checking' });
     }
     progress.push({ ...result, name: property.name, fairness: artifacts.fairness });
   }
   return makeReport(safety, reachability, progress);
-});
+}

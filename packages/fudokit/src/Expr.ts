@@ -1,17 +1,19 @@
-import { Function } from 'effect';
-
 import { expression, node, term } from './model/nodes.ts';
 import type { BinaryOp, Expr, Operand, Range, Scalar } from './model/nodes.ts';
 
 export type { Expr, Operand, Range };
 
-type Binary<A extends Scalar, B extends Scalar> = {
-  (right: Operand<A>): (left: Operand<A>) => Expr<B>;
-  (left: Operand<A>, right: Operand<A>): Expr<B>;
-};
+function dual<L, R, V>(fn: (left: L, right: R) => V) {
+  function apply(right: R): (left: L) => V;
+  function apply(left: L, right: R): V;
+  function apply(...args: [R] | [L, R]) {
+    return args.length === 1 ? (left: L) => fn(left, args[0]) : fn(...args);
+  }
+  return apply;
+}
 
-function binary<A extends Scalar, B extends Scalar>(op: BinaryOp): Binary<A, B> {
-  return Function.dual(2, (left: Operand<A>, right: Operand<A>) =>
+function binary<A extends Scalar, B extends Scalar>(op: BinaryOp) {
+  return dual((left: Operand<A>, right: Operand<A>) =>
     expression<B>({ _tag: op, left: term(left), right: term(right) }),
   );
 }
@@ -55,7 +57,7 @@ export const inSet: {
   <A extends Scalar>(value: Expr<A>, set: ReadonlyArray<NoInfer<A>>): Expr<boolean>;
   (set: Range): (value: Operand<number>) => Expr<boolean>;
   (value: Operand<number>, set: Range): Expr<boolean>;
-} = /* @__PURE__ */ Function.dual(2, (value: Operand<Scalar>, set: Range | ReadonlyArray<Scalar>) =>
+} = /* @__PURE__ */ dual((value: Operand<Scalar>, set: Range | ReadonlyArray<Scalar>) =>
   expression<boolean>({
     _tag: 'InSet',
     operand: term(value),
