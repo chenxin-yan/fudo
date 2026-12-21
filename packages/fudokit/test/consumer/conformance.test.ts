@@ -63,6 +63,31 @@ it('keeps the wire input, handler argument and bare command distinct', async () 
   expect(await reader).not.toHaveProperty('outcomes');
 });
 
+it('checks a computed command and its non-atomic completion at binding', async () => {
+  const Job = Spec.define('Job', {
+    input: Schema.natural(),
+    state: { busy: Schema.boolean() },
+    rules: ({ busy }, id) => [
+      Spec.init(Expr.eq(busy, false)),
+      Spec.action('Start' + id, { updates: [Spec.set(busy, true)] }),
+      Spec.action('Done', { updates: [Spec.set(busy, false)] }),
+    ],
+  });
+  const worker = (id: number) => {
+    const name = 'Start' + id;
+    return Spec.project(Job, {
+      commands: [name],
+      observations: ['busy'],
+      outcomes: { [name]: ['Done'] },
+      hidden: [],
+      excluded: [],
+      observeAt: 'outcome',
+    });
+  };
+  expect((await worker(1).bind(Job(1))).outcomes).toEqual({ Start1: ['Done'] });
+  await expect(worker(2).bind(Job(1))).rejects.toThrow('Start2');
+});
+
 it('checks literal names and fixed coverage both statically and for untyped callers', async () => {
   // @ts-expect-error A renamed completion makes the old mapping stale.
   const stale = Spec.project(Reservation, { ...mapping, outcomes: { Reserve: ['Reserved'], Confirm: 'atomic' } });
