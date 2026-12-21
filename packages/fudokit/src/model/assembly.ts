@@ -8,7 +8,7 @@ import { captureOperation, captureUpdates, handle, isRead, unconditional, valida
 import type { Rule, Views } from './rules.ts';
 import { bindCallback, entriesOf, invalid, segment, validateTerm } from './validate.ts';
 
-export type Fields = Readonly<Record<string, Domain>>;
+export type Fields = Readonly<Record<string, Domain | undefined>>;
 export type Handles<S extends Fields> = {
   readonly [K in keyof S]: Handle<S[K], K> | MissingKey<K>;
 };

@@ -181,6 +181,59 @@ it('checks the selected replica before calling an operation', async () => {
   await expect(Spec.build(Model(1))).rejects.toThrow('Unknown replica');
 });
 
+it.each([false, true])('retains common input and state fields (debug: %s)', async flag => {
+  const limit = Schema.natural();
+  const debug = Schema.boolean();
+  const fields = flag ? { limit, debug } : { limit };
+  const Model = Spec.define('Limits', {
+    input: Schema.struct(fields),
+    state: fields,
+    rules: (state, input) => {
+      expectTypeOf(input.limit).toBeNumber();
+      expectTypeOf(input.debug).toEqualTypeOf<boolean | undefined>();
+      return [
+        Spec.init(Expr.eq(state.limit, input.limit)),
+        ...(state.debug ? [Spec.init(Expr.eq(state.debug, input.debug ?? false))] : []),
+      ];
+    },
+  });
+  expectTypeOf<{ limit: string; debug: true }>().not.toExtend<Parameters<typeof Model>[0]>();
+  expectTypeOf<Spec.StateOf<typeof Model>['limit']>().toBeNumber();
+  await Spec.build(Model(flag ? { limit: 10, debug: true } : { limit: 10 }));
+});
+
+it('preserves repeated scopes when the later parts callback has an explicit parameter type', async () => {
+  const Model = Spec.define('Annotated', {
+    input: Schema.natural(),
+    state: {},
+    rules: (_, __, { nodes }) => {
+      const first = nodes.at(0);
+      if (!first) {
+        throw new Error('Missing store');
+      }
+      return [Spec.action('Reset', { updates: [first.reset()] })];
+    },
+    parts: (count: number) => ({ nodes: Spec.each(count, Store) }),
+  });
+  expectTypeOf<Spec.ActionOf<typeof Model>>().toEqualTypeOf<'Reset' | `nodes[${number}].Save`>();
+  expectTypeOf<Spec.StateOf<typeof Model>['nodes']>().toEqualTypeOf<ReadonlyArray<{ readonly saved: boolean }>>();
+  await Spec.build(Model(1));
+});
+
+// Exercise declaration emit for a domain record with no explicit scalar parameter.
+export function dynamic(fields: Record<string, Schema.Domain>) {
+  return Spec.define('Dynamic', {
+    state: fields,
+    rules: ({ flag }) => (flag ? [Spec.init(Expr.eq(flag, false))] : []),
+  });
+}
+
+it('names the default scalar type through a public export', async () => {
+  const Dynamic = dynamic({ flag: Schema.boolean() });
+  expectTypeOf<Spec.StateOf<typeof Dynamic>[string]>().toEqualTypeOf<Schema.Scalar | undefined>();
+  await Spec.build(Dynamic());
+});
+
 it('does not unwrap a promise inside a Standard Schema success value', async () => {
   const pending = Promise.resolve(3);
   const input: Schema.Validator<string, Promise<number>> = {

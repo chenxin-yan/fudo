@@ -38,6 +38,8 @@ The root exports `Spec`, `Expr` and `Schema`. Named imports from `fudokit/spec`,
 
 `Counter.name` and `Counter.inputSchema` are available without a build. Calling the definition creates a lazy instance. Omit `input` and call the definition without arguments for a fixed model. `rules(state, input, parts)` receives symbolic state references, decoded input and any fragment views. Return the declarations in a list. They describe the model; their order does not schedule its actions.
 
+Put `parts` before `rules` so TypeScript infers the mounted views before typing the rules callback. If `rules` comes first, annotate the input of `parts`, for example `parts: (count: number) => ({ nodes: Spec.each(count, Store) })`. Otherwise TypeScript can widen the mounted state and action names.
+
 Use direct calls for simple expressions, e.g. `Expr.add(count, 1)`. For composition, `count.pipe(Expr.add(1), Expr.lte(limit))` means `Expr.lte(Expr.add(count, 1), limit)`. Pipes put the reference on the left: `count.pipe(Expr.sub(3))` means `count - 3`.
 
 Use `Expr.and(p, q)`, `Expr.or(p, q)` and `Expr.not(p)`. JavaScript sees truthy objects: `p && q` keeps only `q`, `p || q` keeps only `p` and `!p` produces a raw Boolean. TypeScript can reject the Boolean but cannot recover a discarded operand or a rule missing from the returned list.

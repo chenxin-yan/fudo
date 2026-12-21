@@ -61,6 +61,20 @@ it('preserves vendor paths and distinguishes a rejected decoder from invalid dat
   });
 });
 
+it('invokes an input getter with its receiver even if it shadows call', async () => {
+  const data = {};
+  const get = Object.assign(
+    function (this: unknown) {
+      expect(this).toBe(data);
+      return false;
+    },
+    { call: () => true },
+  );
+  Object.defineProperty(data, 'flag', { get });
+  const input = struct({ flag: boolean() });
+  expect((await decode(input, data)).value.flag).toBe(false);
+});
+
 it('keeps the field path when reading an input property fails', async () => {
   const failure = new Error('bad property');
   const input = struct({ count: natural() });

@@ -1,5 +1,5 @@
 import { decode } from '../Schema.ts';
-import type { In, MissingKey, Out, Validator } from '../Schema.ts';
+import type { FieldOutput, In, MissingKey, Out, Validator } from '../Schema.ts';
 import { Assembly } from './assembly.ts';
 import type { Fields, Handles, Scope, Snapshot } from './assembly.ts';
 import type { Scalar } from './nodes.ts';
@@ -9,8 +9,7 @@ import { bindCallback, entriesOf, invalid, segment } from './validate.ts';
 export { statePath } from './assembly.ts';
 
 type Rules = ReadonlyArray<Rule>;
-type Value<T> = T extends Validator ? Out<T> : never;
-type Values<S extends Fields> = { readonly [K in keyof S]: Value<S[K]> | MissingKey<K> };
+type Values<S extends Fields> = { readonly [K in keyof S]: FieldOutput<S[K]> | MissingKey<K> };
 type CheckedViews<E> = { readonly [K in keyof E]: E[K] | MissingKey<K> };
 type Actions<R extends Rules> = Extract<R[number], { kind: 'action' }>['name'];
 
@@ -128,7 +127,7 @@ type Shape<S extends Fields, P extends Parts, R extends Rules> = {
   actions: Actions<R> | PrivateActions<P>;
   commands: Commands<R>;
   observations: {
-    readonly [K in keyof S & (string | number) as S[K] extends Validator ? Fixed<`${K}`> : never]: Out<S[K]>;
+    readonly [K in keyof S & (string | number) as S[K] extends Validator ? Fixed<`${K}`> : never]: FieldOutput<S[K]>;
   } & Aliases<P>;
 };
 
