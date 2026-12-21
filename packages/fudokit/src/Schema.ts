@@ -158,7 +158,7 @@ export async function decode<O>(schema: Validator<unknown, O>, value: unknown): 
 export type MissingKey<K extends PropertyKey> = Record<never, never> extends Record<K, 1> ? undefined : never;
 
 // Read an own field exactly once, even if its getter shadows Function.prototype.call.
-function readField(data: unknown, key: PropertyKey): { value: unknown } | undefined {
+export function readField(data: unknown, key: PropertyKey): { value: unknown } | undefined {
   try {
     const field: TypedPropertyDescriptor<unknown> | undefined = Object.getOwnPropertyDescriptor(data, key);
     if (!field) {

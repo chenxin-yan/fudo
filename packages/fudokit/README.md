@@ -105,6 +105,50 @@ const counts = broken.trace.map(step => step.state.count); // 0, 3, 6, 9, 12
 
 A witness or counterexample starts with a state and no incoming action. Subsequent steps carry the action that produced the state. The full model trace preserves private fields: `step.state.store.saved` uses the original field, not its exposed alias `count`. State records are frozen dictionaries without inherited properties. Use `Object.hasOwn` to check for an optional field. Repeated fragments form arrays with runtime lengths. Use `Spec.StateOf<typeof Job>`, `Spec.ActionOf<typeof Job>` and `Spec.Report<typeof Job>` for the model types. Narrow a finding by reason: a schema counterexample preserves the offending scalar rather than claiming a valid domain value.
 
+## Choose a boundary for an implementation
+
+A model action describes a possible transition. A command selects what a caller can request. For the job above, a client can ask to start a job but not force a worker to finish. An inspector can read the store's exposed count without issuing commands.
+
+```ts
+const Client = Spec.project(Job, {
+  commands: ['Start'],
+  observations: ['phase'],
+});
+const Inspector = Spec.project(Job, {
+  commands: [],
+  observations: ['phase', 'store.count'],
+});
+
+const job = await Spec.build(Job());
+const client = await Client.bind(job);
+const inspector = await Inspector.bind(job);
+const command = await client.decodeCommand({ name: 'Start' });
+const observation = await inspector.decodeObservation({ phase: 'done', 'store.count': 1 });
+
+type Command = Spec.Command<typeof Client>; // name: 'Start'
+type Observation = Spec.Observation<typeof Client>; // phase: 'queued' | 'running' | 'done'
+```
+
+Use a string for a command without a payload. To require a payload, supply its name and a Standard Schema validator. Both forms can appear in the same list:
+
+```ts
+const Operator = Spec.project(Job, {
+  commands: [{ name: 'Start', payload: Schema.struct({ id: Schema.natural() }) }, 'Finish'],
+  observations: ['phase'],
+});
+const operator = await Operator.bind(job);
+await operator.decodeCommand({ name: 'Start', payload: { id: 3 } });
+await operator.decodeCommand({ name: 'Finish' });
+```
+
+The selection syntax changes only the projection. Requests are still objects with a `name`. A string selection rejects a `payload` field, even if its value is `undefined`. Payload schemas can decode asynchronously. They do not parameterize the model transition.
+
+Commands and observations reject extra envelope fields. Decoded observations are frozen records without inherited properties, like trace states. Use `Object.hasOwn(observation, 'phase')`, not `observation.hasOwnProperty('phase')`. Private state and fragment operations are not automatically observable.
+
+Binding checks that the selections belong to this instance. Decoding checks the data, not whether an action is currently enabled. Neither binding nor decoding runs the implementation or changes model checking.
+
+Use an inline literal list or a fixed tuple such as `const keys = ['phase'] as const` for precise observation types. With a variable array (`Array<'phase'>`) or a conditional list (`flag ? ['phase'] : []`), the decoder still checks the actual selection, but its result is `unknown`. Narrow it before reading a field, for example with `typeof data === 'object' && data !== null && 'phase' in data && typeof data.phase === 'string'`.
+
 ## Check a model
 
 Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) before running a check:
