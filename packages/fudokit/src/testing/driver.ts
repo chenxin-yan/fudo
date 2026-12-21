@@ -1,4 +1,5 @@
 import type { Boundary, Command, Conformance, Encoded, Observation, Outcomes } from '../model/projection.ts';
+import { bindCallback } from '../model/validate.ts';
 import type { Attempt, Capabilities, Control, History, Observation as Snapshot, Prepared, Request } from './types.ts';
 import { scenarioId } from './wire.ts';
 
@@ -121,10 +122,9 @@ async function invoke(
   }
   context.signal.throwIfAborted();
   const label = `Handler ${name} at attempt ${context.attempt}`;
+  const handler = bindCallback(run, commands, label);
   const outcome = await call(label, () => {
-    const result = Object.hasOwn(request, 'payload')
-      ? run.call(commands, request.payload, context)
-      : run.call(commands, context);
+    const result = Object.hasOwn(request, 'payload') ? handler(request.payload, context) : handler(context);
     // Close before yielding for a sync handler, or in our first reaction to its promise.
     if (typeof result === 'string') {
       complete();
