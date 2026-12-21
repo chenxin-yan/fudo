@@ -1,7 +1,7 @@
 import { decode } from '../Schema.ts';
 import type { In, Out, Validator } from '../Schema.ts';
 import { Assembly } from './assembly.ts';
-import type { Fields, Handles, Scope, Snapshot } from './assembly.ts';
+import type { Fields, Handles, MissingKey, Scope, Snapshot } from './assembly.ts';
 import type { Scalar } from './nodes.ts';
 import type { Read, Rule, Views } from './rules.ts';
 import { bindCallback, entriesOf, invalid, segment } from './validate.ts';
@@ -10,7 +10,8 @@ export { statePath } from './assembly.ts';
 
 type Rules = ReadonlyArray<Rule>;
 type Value<T> = T extends Validator ? Out<T> : never;
-type Values<S extends Fields> = { readonly [K in keyof S]: Value<S[K]> };
+type Values<S extends Fields> = { readonly [K in keyof S]: Value<S[K]> | MissingKey<K> };
+type CheckedViews<E> = { readonly [K in keyof E]: E[K] | MissingKey<K> };
 type Actions<R extends Rules> = Extract<R[number], { kind: 'action' }>['name'];
 
 const mount = Symbol('mount');
@@ -33,7 +34,7 @@ interface FragmentOptions<S extends Fields, R extends Rules> {
 /** Mount fresh private fields and rules for each use, sharing only the explicit interface. */
 export function fragment<const S extends Fields, const R extends Rules, const E extends Views>(
   options: FragmentOptions<S, R> & { readonly expose: (state: Handles<S>) => E },
-): Part<NoInfer<E>, Values<S>, Actions<R>>;
+): Part<CheckedViews<NoInfer<E>>, Values<S>, Actions<R>>;
 export function fragment<const S extends Fields, const R extends Rules, const E extends Views = Empty>(
   options: FragmentOptions<S, R> & { readonly expose?: (state: Handles<S>) => E },
 ): Part<Partial<NoInfer<E>>, Values<S>, Actions<R>>;
@@ -75,7 +76,7 @@ type Parts = Readonly<Record<string, Part<unknown, unknown, string> | undefined>
 // Distribute over the present part of an optional mount, preserving the optional key itself.
 type Exposure<T> = T extends Part<infer E, unknown, string> ? E : never;
 type LocalState<T> = T extends Part<unknown, infer S, string> ? S : never;
-type Exposed<P extends Parts> = { readonly [K in keyof P]: Exposure<P[K]> };
+type Exposed<P extends Parts> = { readonly [K in keyof P]: Exposure<P[K]> | MissingKey<K> };
 type PrivateState<P extends Parts> = { readonly [K in keyof P]: LocalState<P[K]> };
 type Qualified<K extends string, S, A extends string> =
   S extends ReadonlyArray<infer Item> ? Qualified<`${K}[${number}]`, Item, A> : `${K}.${A}`;
@@ -111,10 +112,14 @@ type Aliases<P extends Parts> = Intersect<
 >;
 
 // A computed key can also select an entry from the other half of the snapshot.
-// Widen index signatures only; a known field or mount keeps its declared type.
+// An optional named key can be occupied by the other half only when absent.
+// Required named entries are precise: assembly rejects duplicate identities.
 type Entries<T> = T extends unknown ? T[keyof T] : never;
+type At<T, K> = T extends unknown ? T[K & keyof T] : never;
 type Indexed<T, Other> = {
-  readonly [K in keyof T]: T[K] | (Empty extends Record<K, 1> ? Entries<Other> | undefined : never);
+  readonly [K in keyof T]:
+    | T[K]
+    | (Empty extends Record<K, 1> ? Entries<Other> | undefined : Empty extends Pick<T, K> ? At<Other, K> : never);
 };
 type SnapshotState<Root, Mounted> = Indexed<Root, Mounted> & Indexed<Mounted, Root>;
 
