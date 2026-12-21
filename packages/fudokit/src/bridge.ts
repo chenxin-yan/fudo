@@ -1,8 +1,10 @@
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
-import { CaseError, parse, scenarioId } from './testing.ts';
-import type { ExternalSuite } from './testing.ts';
+import { CheckerError } from './Checker.ts';
+import { InputError } from './Schema.ts';
+import { parse, scenarioId } from './testing.ts';
+import type { ExternalSuite, Report } from './testing.ts';
 
 function isSuite(value: unknown): value is { default: ExternalSuite } {
   return typeof value === 'object' && value !== null && 'default' in value && typeof value.default === 'function';
@@ -30,6 +32,39 @@ function start(line: string) {
   return cases;
 }
 
+// The full report stays in Node. Never serialize arbitrary exceptions, native evidence
+// or private model traces into the adapter's diagnostics.
+function diagnostic(report: Report) {
+  if (report._tag === 'Passed') {
+    return null;
+  }
+  if (report.cause instanceof InputError || report.cause instanceof CheckerError) {
+    return report.cause.message;
+  }
+  const model = report.model;
+  if (model && model._tag !== 'Passed') {
+    const obligation =
+      'property' in model
+        ? model.property
+        : 'targets' in model
+          ? model.targets.join(', ')
+          : 'name' in model
+            ? model.name
+            : model.reason;
+    return `Model ${model._tag}: ${obligation}`;
+  }
+  const index = report.cases.findIndex(c => c.status === report._tag);
+  const validation = report.cases[index]?.validation;
+  if (validation?._tag === 'Mismatch') {
+    const step = report.cases[index]?.scenario.steps[validation.index - 1];
+    return `Case ${index + 1}: ${step?.command.name ?? 'initial state'} mismatch at observation ${validation.index}. Replay report.executions[${index}].scenario`;
+  }
+  if (report.gaps.length) {
+    return report.gaps.join('; ');
+  }
+  return index >= 0 ? `Case ${index + 1}: ${report._tag}` : `External suite: ${report._tag}`;
+}
+
 // One trusted module per invocation. Neither wire artifacts nor stdin choose code to load.
 export async function run(path: string): Promise<void> {
   const input = createInterface({ input: process.stdin, terminal: false, crlfDelay: Infinity });
@@ -55,9 +90,18 @@ export async function run(path: string): Promise<void> {
         process.stdout.write(scenario + '\n');
         return receive();
       },
-      { ...(replay && { cases: replay }), signal: controller.signal },
+      {
+        ...(replay && { cases: replay }),
+        signal: controller.signal,
+        preflight(scenarios) {
+          process.stdout.write(JSON.stringify({ format: 'plan/1', scenarios }) + '\n');
+        },
+      },
     );
-    const message = report._tag === 'Passed' ? null : new CaseError(report).message;
+    if (controller.signal.aborted) {
+      return;
+    }
+    const message = diagnostic(report);
     const results = report.cases.map(({ scenario, status, validation }) => ({
       scenarioId: scenarioId(scenario),
       status,

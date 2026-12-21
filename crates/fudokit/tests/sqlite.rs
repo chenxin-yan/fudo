@@ -155,6 +155,7 @@ async fn reproduce_the_same_failure_and_verify_the_fix() -> Result<()> {
     assert_eq!(report.executions.len(), 2);
     assert_eq!(report.cases[1].index, Some(1));
     assert_eq!(report.cases[2].status, fudokit::Status::Unattempted);
+    assert!(report.to_string().contains("report.executions[1].scenario"));
     let failed = &report.executions[1];
     let counts = |run: &fudokit::Execution| {
         run.history

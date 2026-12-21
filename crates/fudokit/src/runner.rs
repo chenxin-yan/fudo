@@ -1,6 +1,6 @@
-use crate::{Driver, History, Result, execute, wire};
+use crate::{Driver, DriverError, Error, History, Result, execute, plan, wire};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     ffi::OsString,
     fmt,
@@ -150,7 +150,14 @@ impl Runner {
             .kill_on_drop(true)
             .spawn()?;
         let result = self.exchange::<D>(&mut child, replay).await;
-        if result.is_err() {
+        // exchange dropped stdin. Let Node abort TLC, await the JVM and remove its
+        // working directory before falling back to a hard stop on an unresponsive bridge.
+        if result.is_err()
+            && !matches!(
+                timeout(Duration::from_secs(3), child.wait()).await,
+                Ok(Ok(_))
+            )
+        {
             let _ = child.kill().await;
         }
         result
@@ -162,35 +169,68 @@ impl Runner {
         let request = json!({"format":"run/1","cases":replay.map(|s| [s])});
         timeout(self.wait, send(&mut input, &request)).await??;
         let mut executions = Vec::new();
-        let mut report: Report = loop {
-            let mut line = Vec::new();
-            let mut reader = (&mut output).take(FRAME_LIMIT);
-            timeout(self.wait, reader.read_until(b'\n', &mut line)).await??;
-            if line.last() != Some(&b'\n') {
-                return Err("truncated or oversized bridge output; check the spec and installed fudokit version".into());
+        let mut frame = receive(&mut output, self.wait).await?;
+        let batch = if frame["format"] == "plan/1" {
+            let lines = frame["scenarios"]
+                .as_array()
+                .filter(|items| !items.is_empty())
+                .ok_or("empty or malformed plan")?;
+            let mut values = Vec::with_capacity(lines.len());
+            for item in lines {
+                let scenario = item.as_str().ok_or("expected scenario text")?;
+                values.push((scenario.to_owned(), wire::parse(scenario.as_bytes())?));
             }
-            let frame = wire::parse(&line)?;
-            match frame["format"].as_str() {
-                Some("scenario/1") => {
-                    // The core has already checked model and mapping identities and authorized
-                    // these inputs. The Rust driver independently checks revision and commands.
-                    if let Some(saved) = replay
-                        && (!executions.is_empty() || wire::parse(saved.as_bytes())? != frame)
-                    {
-                        return Err("bridge attempted a different replay".into());
-                    }
-                    let history = execute::<D>(&frame, None).await?;
-                    timeout(self.wait, send(&mut input, &history)).await??;
-                    line.pop();
-                    executions.push(Execution {
-                        scenario: String::from_utf8(line)?,
-                        history,
-                    });
-                }
-                Some("report/1") => break serde_json::from_value(frame)?,
-                _ => return Err("unexpected bridge frame".into()),
+            if let Some(saved) = replay
+                && (values.len() != 1 || values[0].1 != wire::parse(saved.as_bytes())?)
+            {
+                return Err("bridge attempted a different replay".into());
             }
+            frame = receive(&mut output, self.wait).await?;
+            values
+        } else {
+            Vec::new()
         };
+
+        // Decode every selected command once before any setup, even when a later
+        // scenario requires a capability this Rust implementation does not support.
+        let mut plans = batch
+            .iter()
+            .enumerate()
+            .map(|(case_index, (text, value))| {
+                plan::<D>(text, value, None).map_err(|cause| {
+                    Box::new(DriverError {
+                        case_index,
+                        scenario: text.clone(),
+                        executions: Vec::new(),
+                        history: None,
+                        cause,
+                    }) as Error
+                })
+            })
+            .collect::<Result<Vec<_>>>()?
+            .into_iter();
+        while frame["format"] == "scenario/1" {
+            let case = plans.next().ok_or("unplanned scenario")?;
+            if case.scenario_id != wire::digest(&frame)? {
+                return Err("bridge changed scenario after preflight".into());
+            }
+            let scenario = case.scenario.to_owned();
+            let history = match execute::<D>(case).await {
+                Ok(history) => history,
+                Err(mut error) => {
+                    error.case_index = executions.len();
+                    error.executions = executions;
+                    return Err(error);
+                }
+            };
+            timeout(self.wait, send(&mut input, &history)).await??;
+            executions.push(Execution { scenario, history });
+            frame = receive(&mut output, self.wait).await?;
+        }
+        let mut report: Report = serde_json::from_value(frame)?;
+        if report.verdict == Verdict::Passed && !plans.as_slice().is_empty() {
+            return Err("bridge skipped planned scenarios".into());
+        }
         drop(input);
         let mut trailing = [0];
         if timeout(self.wait, output.read(&mut trailing)).await?? != 0 {
@@ -203,6 +243,22 @@ impl Runner {
         report.executions = executions;
         Ok(report)
     }
+}
+
+async fn receive(
+    output: &mut BufReader<tokio::process::ChildStdout>,
+    wait: Duration,
+) -> Result<Value> {
+    let mut line = Vec::new();
+    let mut reader = output.take(FRAME_LIMIT);
+    timeout(wait, reader.read_until(b'\n', &mut line)).await??;
+    if line.last() != Some(&b'\n') {
+        return Err(
+            "truncated or oversized bridge output; check the spec and installed fudokit version"
+                .into(),
+        );
+    }
+    wire::parse(&line)
 }
 
 async fn send(input: &mut tokio::process::ChildStdin, frame: &impl serde::Serialize) -> Result<()> {

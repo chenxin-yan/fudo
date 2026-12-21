@@ -118,11 +118,20 @@ function authorize(scenario: Scenario, driver: Capabilities, gaps: Array<string>
 export type Exchange = (scenario: string, signal: AbortSignal) => Promise<string | Uint8Array>;
 export type ExternalSuite<I extends Instance = Instance> = (
   exchange: Exchange,
-  options?: { readonly cases?: ReadonlyArray<string>; readonly signal?: AbortSignal },
+  options?: {
+    readonly cases?: ReadonlyArray<string>;
+    readonly signal?: AbortSignal;
+    readonly preflight?: (scenarios: ReadonlyArray<string>) => void;
+  },
 ) => Promise<Report<I>>;
 
 type Operation =
-  | ({ readonly kind: 'external'; readonly driver: Capabilities; readonly exchange: Exchange } & Select)
+  | ({
+      readonly kind: 'external';
+      readonly driver: Capabilities;
+      readonly exchange: Exchange;
+      readonly preflight: ((scenarios: ReadonlyArray<string>) => void) | undefined;
+    } & Select)
   | ({ readonly kind: 'check'; readonly driver: RuntimeDriver } & Select)
   | { readonly kind: 'generate'; readonly driver: Capabilities; readonly generate: Bounds }
   | ({ readonly kind: 'validate'; readonly driver: Capabilities } & External);
@@ -227,6 +236,9 @@ async function run<I extends Instance>(
       return report('Passed');
     }
 
+    if (options.kind === 'external') {
+      options.preflight?.(plans.map(plan => canonical(plan.scenario)));
+    }
     for (const plan of plans) {
       signal.throwIfAborted();
       const { scenario } = plan;
@@ -299,6 +311,7 @@ export function external<I extends Instance, P extends For<I>>(
       signal,
       kind: 'external',
       exchange,
+      preflight: request?.preflight,
       ...(replay === undefined ? { generate } : { cases: replay }),
     });
   };

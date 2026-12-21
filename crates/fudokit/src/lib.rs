@@ -245,23 +245,92 @@ impl std::error::Error for CleanupError {
     }
 }
 
-pub async fn run<D: Driver>(bytes: &[u8], expected: &Identity) -> Result<History> {
-    let scenario = wire::parse(bytes)?;
-    execute::<D>(&scenario, Some(expected)).await
+// Runtime failures retain replay inputs separately from the cause. In particular,
+// a failed close does not invalidate observations already read from the driver.
+pub struct DriverError {
+    pub case_index: usize,
+    pub scenario: String,
+    pub executions: Vec<Execution>,
+    pub history: Option<History>,
+    pub cause: Error,
 }
 
-async fn execute<D: Driver>(scenario: &Value, expected: Option<&Identity>) -> Result<History> {
-    let id = identity(scenario)?;
+impl fmt::Display for DriverError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "Driver failed in case {}: {}",
+            self.case_index + 1,
+            self.cause
+        )
+    }
+}
+
+impl fmt::Debug for DriverError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DriverError")
+            .field("case", &(self.case_index + 1))
+            .field("has_history", &self.history.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::error::Error for DriverError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(self.cause.as_ref())
+    }
+}
+
+struct Plan<'a, C> {
+    scenario: &'a str,
+    scenario_id: String,
+    id: Identity,
+    steps: Vec<Step<'a, C>>,
+}
+
+fn plan<'a, D: Driver>(
+    scenario: &'a str,
+    value: &'a Value,
+    expected: Option<&Identity>,
+) -> Result<Plan<'a, D::Command>> {
+    let id = identity(value)?;
     if expected.is_some_and(|expected| expected != &id) || id.revision != D::REVISION {
         return Err("incompatible scenario identity or driver revision".into());
     }
-    let scenario_id = wire::digest(scenario)?;
-    let steps = prepare::<D>(scenario)?;
-    let mut driver = D::setup().await?;
-    let result = drive(&mut driver, steps, id, scenario_id).await;
+    Ok(Plan {
+        scenario,
+        scenario_id: wire::digest(value)?,
+        id,
+        steps: prepare::<D>(value)?,
+    })
+}
+
+pub async fn run<D: Driver>(bytes: &[u8], expected: &Identity) -> Result<History> {
+    let value = wire::parse(bytes)?;
+    let case = plan::<D>(std::str::from_utf8(bytes)?, &value, Some(expected))?;
+    execute::<D>(case).await.map_err(|error| error as Error)
+}
+
+async fn execute<D: Driver>(
+    case: Plan<'_, D::Command>,
+) -> std::result::Result<History, Box<DriverError>> {
+    let failed = |cause, history| {
+        Box::new(DriverError {
+            case_index: 0,
+            scenario: case.scenario.to_owned(),
+            executions: Vec::new(),
+            history,
+            cause,
+        })
+    };
+    let mut driver = D::setup().await.map_err(|cause| failed(cause, None))?;
+    let result = drive(&mut driver, case.steps, case.id, case.scenario_id).await;
     match (result, driver.close().await) {
         (Ok(history), Ok(())) => Ok(history),
-        (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
-        (Err(failure), Err(cleanup)) => Err(Box::new(CleanupError { failure, cleanup })),
+        (Err(cause), Ok(())) => Err(failed(cause, None)),
+        (Ok(history), Err(cause)) => Err(failed(cause, Some(history))),
+        (Err(failure), Err(cleanup)) => {
+            Err(failed(Box::new(CleanupError { failure, cleanup }), None))
+        }
     }
 }

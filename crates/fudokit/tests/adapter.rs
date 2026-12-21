@@ -1,4 +1,4 @@
-use fudokit::{Context, Driver, Identity, Request, Result, run};
+use fudokit::{Context, Driver, DriverError, Identity, Request, Result, run};
 use serde_json::{Value, json};
 use std::cell::Cell;
 
@@ -24,6 +24,9 @@ impl<const FAULT: u8> Driver for Adapter<FAULT> {
     type Observation = Value;
 
     fn decode(request: Request<'_>) -> Result<u64> {
+        if FAULT == 4 && request.control == Some("afterMutation") {
+            return Ok(42);
+        }
         if request.name != "Pay"
             || request.payload.and_then(Value::as_str) != Some("42")
             || !matches!(
@@ -44,6 +47,9 @@ impl<const FAULT: u8> Driver for Adapter<FAULT> {
     }
     async fn execute(&mut self, id: u64, context: &mut Context<'_>) -> Result<Self::Outcome> {
         assert_eq!(id, 42);
+        if FAULT == 4 && context.control() == Some("afterMutation") {
+            return Err("application error".into());
+        }
         self.paid = true;
         if context.control().is_some() {
             if FAULT != 1 {
@@ -62,6 +68,9 @@ impl<const FAULT: u8> Driver for Adapter<FAULT> {
         }
     }
     async fn observe(&mut self) -> Result<Value> {
+        if FAULT == 6 {
+            return Ok(json!({"receipt":"none","reply":"none"}));
+        }
         Ok(json!({ "commits":u8::from(self.paid),
             "receipt": if self.paid {"r1"} else {"none"},
             "reply": if self.acknowledged {"r1"} else {"none"}
@@ -69,7 +78,7 @@ impl<const FAULT: u8> Driver for Adapter<FAULT> {
     }
     async fn close(self) -> Result<()> {
         CLOSED.set(CLOSED.get() + 1);
-        if FAULT == 3 {
+        if matches!(FAULT, 3 | 5) {
             return Err("cleanup error".into());
         }
         Ok(())
@@ -105,7 +114,44 @@ async fn saved_cases_round_trip_through_the_bridge() -> Result<()> {
         .await?;
     assert_eq!(stale.verdict, fudokit::Verdict::InvalidInput);
     assert!(stale.executions.is_empty());
+    assert!(stale.to_string().contains("input.revision"));
     assert_eq!(OPENED.get(), 1);
+    let invalid = runner.replay::<Adapter<6>>(text).await?;
+    assert_eq!(invalid.verdict, fudokit::Verdict::InvalidInput);
+    assert!(
+        invalid.to_string().contains("input.initial.commits"),
+        "{invalid}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires the built TypeScript package, Node, Java and TLA2TOOLS_JAR"]
+async fn preflights_the_whole_suite_and_keeps_replay_evidence_on_driver_failure() -> Result<()> {
+    let runner = fudokit::Runner::new("../../packages/fudokit/test/consumer/payment.external.ts");
+    let preflight = runner.check::<Adapter<0>>().await.unwrap_err();
+    let rejected = preflight.downcast_ref::<DriverError>().unwrap();
+    assert_eq!(rejected.case_index, 1);
+    assert_eq!(OPENED.get(), 0);
+    let error = runner.check::<Adapter<4>>().await.unwrap_err();
+    let failure = error.downcast_ref::<DriverError>().unwrap();
+    assert_eq!(failure.case_index, 1);
+    assert_eq!(failure.executions.len(), 1);
+    assert_eq!(failure.executions[0].history.attempts[0].outcome, "Respond");
+    assert_eq!(failure.cause.to_string(), "application error");
+    assert!(!format!("{failure:?}").contains("afterMutation"));
+    assert_eq!(failure.scenario, rejected.scenario);
+    assert_eq!(OPENED.get(), 2);
+    assert_eq!(CLOSED.get(), 2);
+    let replay = runner
+        .replay::<Adapter<4>>(&failure.scenario)
+        .await
+        .unwrap_err();
+    let repeat = replay.downcast_ref::<DriverError>().unwrap();
+    assert_eq!(repeat.case_index, 0);
+    assert!(repeat.executions.is_empty());
+    assert_eq!(repeat.scenario, failure.scenario);
+    assert_eq!(OPENED.get(), 3);
     Ok(())
 }
 
@@ -138,9 +184,17 @@ async fn closes_after_every_failure_and_preserves_both_errors() -> Result<()> {
     assert!(run::<Adapter<1>>(SCENARIO, &expected).await.is_err());
     assert!(run::<Adapter<2>>(SCENARIO, &expected).await.is_err());
     let error = run::<Adapter<3>>(SCENARIO, &expected).await.err().unwrap();
-    let combined = error.downcast_ref::<fudokit::CleanupError>().unwrap();
+    let failure = error.downcast_ref::<DriverError>().unwrap();
+    let combined = failure
+        .cause
+        .downcast_ref::<fudokit::CleanupError>()
+        .unwrap();
     assert_eq!(combined.failure.to_string(), "application error");
     assert_eq!(combined.cleanup.to_string(), "cleanup error");
-    assert_eq!(CLOSED.get(), 3);
+    let error = run::<Adapter<5>>(SCENARIO, &expected).await.err().unwrap();
+    let failure = error.downcast_ref::<DriverError>().unwrap();
+    assert_eq!(failure.history.as_ref().unwrap().attempts.len(), 2);
+    assert_eq!(failure.cause.to_string(), "cleanup error");
+    assert_eq!(CLOSED.get(), 4);
     Ok(())
 }

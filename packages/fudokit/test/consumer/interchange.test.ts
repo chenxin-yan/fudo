@@ -1,5 +1,7 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { Tlc } from 'fudokit/checker/tlc';
 import { parse, validate } from 'fudokit/testing';
@@ -24,6 +26,35 @@ function exchange(input: string) {
   // Keep process failures outside Cases.validate and let it decode the original bytes.
   return execFileSync(fixture, { input, stdio: 'pipe', timeout: 5000 });
 }
+
+it('gives the Rust caller the checker configuration error without a private trace', async () => {
+  const spec = fileURLToPath(new URL('./payment.external.ts', import.meta.url));
+  const child = spawn(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      "import { run } from 'fudokit/testing/bridge'; await run(process.argv[1]);",
+      '--',
+      spec,
+    ],
+    { env: { ...process.env, TLA2TOOLS_JAR: '' }, timeout: 5000 },
+  );
+  let output = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    output += chunk;
+  });
+  child.stdin.write('{"format":"run/1","cases":null}\n');
+  const [code] = await once(child, 'close');
+  expect(code).toBe(0);
+  expect(parse(output)).toMatchObject({
+    format: 'report/1',
+    verdict: 'Error',
+    message: expect.stringContaining('TLC v1.8.0 jar'),
+    cases: [],
+  });
+  expect(output).not.toContain('see report');
+});
 
 describe.skipIf(!fixture)('Stage A: Rust input boundary', () => {
   const input = JSON.stringify(parse(scenario));
