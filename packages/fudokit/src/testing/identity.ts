@@ -7,7 +7,6 @@ import type { Built } from '../model/builder.ts';
 import { assignment, declarations } from '../model/nodes.ts';
 import type { Expression, Term } from '../model/nodes.ts';
 import type { Boundary } from '../model/projection.ts';
-import { parse } from './json.ts';
 import type { Identity, Scenario } from './types.ts';
 
 function digest(value: unknown) {
@@ -77,7 +76,7 @@ export function instanceId(built: Built): string {
   return digest({
     format: 'instance/1',
     name: model.name,
-    arguments: parse(inputOf(built)),
+    arguments: inputOf(built),
     states: named(data.states, state => ({ path: statePath(state), domain: state.domain })),
     init: data.init.map(term),
     actions: named(data.actions, action => ({

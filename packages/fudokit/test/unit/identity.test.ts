@@ -35,6 +35,38 @@ it('binds the original argument even if decoding mutates it and rules ignore it'
   expect(() => instanceId(opaque)).toThrow(Spec.InputError);
 });
 
+it('snapshots shared model inputs once before decoding, without expanding the JSON tree', async () => {
+  const input: Schema.Validator = {
+    '~standard': { version: 1, vendor: 'test', validate: () => ({ value: true }) },
+  };
+  const Shared = Spec.define('Shared', {
+    input,
+    state: { count: Schema.natural() },
+    rules: ({ count }) => [Spec.init(Expr.eq(count, 0))],
+  });
+  let visits = 0;
+  const leaf = new Proxy(
+    { id: 1 },
+    {
+      ownKeys(target) {
+        visits++;
+        return Reflect.ownKeys(target);
+      },
+    },
+  );
+  type Tree = typeof leaf | [Tree, Tree];
+  let graph: Tree = leaf;
+  for (let i = 0; i < 10; i++) {
+    graph = [graph, graph];
+  }
+  const built = await Spec.build(Shared(graph));
+  expect(visits).toBe(1);
+  const pair = await Spec.build(Shared([leaf, leaf]));
+  const separate = await Spec.build(Shared([{ id: 1 }, { id: 1 }]));
+  expect(instanceId(pair)).toBe(instanceId(separate));
+  expect(built.name).toBe('Shared');
+});
+
 async function counter({
   cap = 5,
   initial = 0,
