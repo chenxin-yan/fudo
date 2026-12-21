@@ -1,5 +1,5 @@
 import { decode } from '../Schema.ts';
-import type { CheckedFields, FieldOutput, In, MissingKey, Out, Validator } from '../Schema.ts';
+import type { Domain, FieldOutput, In, MissingKey, Out, Validator } from '../Schema.ts';
 import { Assembly } from './assembly.ts';
 import type { Fields, Handles, Scope, Snapshot } from './assembly.ts';
 import type { Scalar } from './nodes.ts';
@@ -25,8 +25,12 @@ export interface Part<E, S, A extends string> {
 
 type Empty = Record<never, never>;
 
+// Retain optional keys in a conditional record without accepting a missing
+// validator for a required field.
+type StateFields<S extends Fields> = S & { [K in keyof S]: Domain };
+
 interface FragmentOptions<S extends Fields, R extends Rules> {
-  readonly state: CheckedFields<S>;
+  readonly state: StateFields<S>;
   readonly rules: (state: Handles<S>) => R;
 }
 
@@ -172,7 +176,7 @@ export type StateOf<D extends Typed> = D[typeof meta]['state'];
 export type ActionOf<D extends Typed> = D[typeof meta]['actions'];
 
 interface Body<S extends Fields, I, P extends Parts, R extends Rules> {
-  readonly state: CheckedFields<S>;
+  readonly state: StateFields<S>;
   readonly parts?: (input: I) => P;
   readonly rules: (state: Handles<S>, input: I, parts: NoInfer<Exposed<P>>) => R;
 }

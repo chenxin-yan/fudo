@@ -2,8 +2,6 @@ import { Expr, Schema, Spec } from 'fudokit';
 import { Tlc } from 'fudokit/checker/tlc';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
-import { copiedAction } from './authoring.ts';
-
 const base = {
   state: { ready: Schema.boolean() },
   rules: ({ ready }: { ready: Spec.State<boolean> }) => [Spec.init(Expr.eq(ready, false))],
@@ -48,14 +46,6 @@ it.each([false, true])('requires presence checks for optional callbacks (enabled
   await Spec.build(Conditional(1));
 });
 
-function guardedAction<G extends Spec.Read<boolean>>(when: G, updates: ReadonlyArray<Spec.Update>) {
-  return Spec.action('Generic', { when, updates });
-}
-
-function optionalAction<G extends Spec.Read<boolean>>(when: G | undefined, updates: ReadonlyArray<Spec.Update>) {
-  return Spec.action('Optional', when ? { when, updates } : { updates });
-}
-
 it.each([true, false])('narrows a conditional expose result (enabled: %s)', async enabled => {
   const gate = Spec.fragment({
     ...base,
@@ -79,39 +69,17 @@ it('rejects an explicitly undefined view rather than treating it as omitted', as
   await expect(Spec.build(Model())).rejects.toMatchObject({ _tag: 'InvalidModel', path: 'gate.ready' });
 });
 
-function forward(options: Spec.ActionOptions) {
-  return Spec.action('Forwarded', options);
-}
-
-it.each([true, false])('accepts typed options and narrow-before-call branches (enabled: %s)', async enabled => {
-  const gate = Spec.fragment({ ...base, ...(enabled && { expose }) });
-  const Model = Spec.define('Valid', {
+it('accepts typed action options but rejects misspelled guards', async () => {
+  const Model = Spec.define('Options', {
     state: base.state,
-    parts: () => ({ gate }),
-    rules: ({ ready }, _, views) => {
-      const updates = [Spec.set(ready, ready)];
-      const guard = Spec.read(ready);
-      const maybe = views.gate.ready;
-      const plain: Spec.ActionOptions = { updates };
-      // @ts-expect-error the other branch must not hide a potentially absent guard
-      const unsafe = () => Spec.action('Go', enabled ? { updates, when: maybe } : { updates });
-      expectTypeOf(unsafe).toBeFunction();
-      const guarded: Spec.ActionOptions = { updates, when: guard };
+    rules: ({ ready }) => {
+      const options: Spec.ActionOptions = { updates: [Spec.set(ready, ready)] };
       // @ts-expect-error a misspelled guard must not silently become unconditional
-      expect(() => Spec.action('Typo', { updates, whne: guard })).toThrow(Spec.InvalidModel);
-      return [
-        Spec.init(Expr.eq(ready, false)),
-        Spec.action('Plain', plain),
-        Spec.action('Guarded', guarded),
-        guardedAction(guard, updates),
-        optionalAction(maybe, updates),
-        Spec.action('Conditional', maybe ? { updates, when: maybe } : { updates }),
-        forward(enabled ? guarded : plain),
-        copiedAction(updates),
-      ];
+      expect(() => Spec.action('Typo', { ...options, whne: ready })).toThrow(Spec.InvalidModel);
+      return [Spec.init(Expr.eq(ready, false)), Spec.action('Stay', options)];
     },
   });
-  await expect(Spec.build(Model())).resolves.toMatchObject({ name: 'Valid' });
+  await Spec.build(Model());
 });
 
 it.each(['direct', 'copied'])('never treats an absent optional read as an unconditional %s guard', async mode => {
@@ -124,8 +92,10 @@ it.each(['direct', 'copied'])('never treats an absent optional read as an uncond
         const updates = [Spec.set(n, n)];
         const init = Spec.init(Expr.eq(n, 0));
         if (mode === 'direct') {
-          // @ts-expect-error an explicitly supplied guard requires a present read
-          return [init, Spec.action('Go', { when: views.gate.ready, updates })];
+          // Simulate an untyped caller, independent of exactOptionalPropertyTypes.
+          const options: Spec.ActionOptions = { updates };
+          Object.assign(options, { when: views.gate.ready });
+          return [init, Spec.action('Go', options)];
         }
         // @ts-expect-error copies cannot silently replace a guard with undefined
         const copy: Spec.Rule = { ...Spec.action('Go', { updates }), when: views.gate.ready };

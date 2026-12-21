@@ -90,22 +90,46 @@ it('rejects a sibling read hidden inside a fragment predicate', async () => {
   await expect(Spec.build(M())).rejects.toThrow(/another fragment/u);
 });
 
-it('captures a copied exposed update before the caller can redirect it', async () => {
-  const Store = Spec.fragment({
-    state: { on: Schema.boolean() },
-    rules: ({ on }) => [Spec.init(Expr.eq(on, true))],
-    expose: ({ on }) => ({ reset: () => ({ ...Spec.set(on, false) }) }),
-  });
-  const M = Spec.define('Model', {
-    state: { n: Schema.natural() },
-    parts: () => ({ store: Store }),
-    rules: ({ n }, _, { store }) => {
-      const reset = store.reset();
-      expect(() => Object.assign(reset, Spec.set(n, 1))).toThrow(TypeError);
-      return [Spec.init(Expr.eq(n, 0)), Spec.action('Reset', { updates: [reset] })];
+it('rejects operations and updates with attached guards instead of dropping them', async () => {
+  for (const decorate of ['operation', 'update']) {
+    const Gate = Spec.fragment({
+      state: { ready: Schema.boolean() },
+      rules: ({ ready }) => [Spec.init(Expr.eq(ready, false))],
+      expose: ({ ready }) => ({
+        close:
+          decorate === 'operation'
+            ? Object.assign(() => Spec.set(ready, false), { when: ready })
+            : () => ({ ...Spec.set(ready, false), when: Spec.read(ready) }),
+      }),
+    });
+    const Model = Spec.define('Gate', {
+      state: {},
+      parts: () => ({ gate: Gate }),
+      rules: (_, __, { gate }) => [Spec.action('Close', { updates: [gate.close()] })],
+    });
+    await expect(Spec.build(Model())).rejects.toMatchObject({ _tag: 'InvalidModel', path: 'gate.close' });
+  }
+});
+
+it('rejects a parent write made directly with a leaked private handle', async () => {
+  let leaked: Spec.State<boolean>;
+  const Gate = Spec.fragment({
+    state: { ready: Schema.boolean() },
+    rules: ({ ready }) => {
+      leaked = ready;
+      return [Spec.init(Expr.eq(ready, false))];
     },
+    expose: ({ ready }) => ({ close: () => Spec.set(ready, false) }),
   });
-  await Spec.build(M());
+  const Model = Spec.define('Gate', {
+    state: {},
+    parts: () => ({ gate: Gate }),
+    rules: (_, __, { gate }) => [
+      Spec.action('Close', { updates: [gate.close()] }),
+      Spec.action('Open', { updates: [Spec.set(leaked, true)] }),
+    ],
+  });
+  await expect(Spec.build(Model())).rejects.toThrow(/Open.*private state/u);
 });
 
 it('rejects unknown rule kinds instead of compiling stabilization', async () => {
