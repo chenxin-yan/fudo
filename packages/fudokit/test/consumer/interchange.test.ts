@@ -2,11 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 import { Tlc } from 'fudokit/checker/tlc';
-import { generate, parse, validate } from 'fudokit/testing';
+import { parse, validate } from 'fudokit/testing';
 import { describe, expect, it } from 'vite-plus/test';
 
 import recorded from '../fixtures/payment/history.json' with { type: 'json' };
-import { bounds, capabilities, Client, Payment } from './payment.ts';
+import paymentSuite from './payment.external.ts';
+import { capabilities, Client, Payment } from './payment.ts';
 
 const scenario = readFileSync(new URL('../fixtures/payment/scenario.json', import.meta.url), 'utf8');
 const history = JSON.stringify(recorded);
@@ -109,17 +110,15 @@ describe.skipIf(!jar)('payment interchange', () => {
   });
 
   it.skipIf(!fixture)('Stage B: checks all four generated inputs in Rust', { timeout: 60_000 }, async ({ signal }) => {
-    const generated = await generate(Payment(), { ...options, generate: bounds, signal });
-    expect(generated._tag).toBe('Passed');
-    const controls = generated.scenarios.map(input => input.steps.map(step => step.control));
-    expect(controls).toHaveLength(4);
-    expect(controls).toEqual(
-      expect.arrayContaining([[null], [null, null], ['afterMutation', null], ['dropReply', null]]),
-    );
-    for (const input of generated.scenarios) {
-      const output = exchange(JSON.stringify(input));
-      const result = await validate(Payment(), { ...options, scenario: input, history: output, signal });
-      expect(result, JSON.stringify(input.steps)).toMatchObject({ _tag: 'Passed' });
-    }
+    const report = await paymentSuite(async input => exchange(input), { signal });
+    expect(report._tag).toBe('Passed');
+    expect(report.generation?._tag).toBe('Complete');
+    expect(report.queries).toMatchObject({ model: 1, history: 4, localization: 0 });
+    expect(report.scenarios.map(input => input.steps.map(step => step.control))).toEqual([
+      [null],
+      ['afterMutation', null],
+      ['dropReply', null],
+      [null, null],
+    ]);
   });
 });
