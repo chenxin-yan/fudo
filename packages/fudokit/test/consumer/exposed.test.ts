@@ -33,6 +33,60 @@ describe.skipIf(!jar)('exposed fragment operations', () => {
     await expect(Spec.check(Model(), { checker })).resolves.toMatchObject({ _tag: 'Deadlock' });
   });
 
+  it('preserves guards on an operation and on a class-backed result', async () => {
+    class Guarded {
+      readonly #ready: Spec.Read<boolean>;
+      constructor(ready: Spec.Read<boolean>) {
+        this.#ready = ready;
+      }
+      get when() {
+        return this.#ready;
+      }
+    }
+    const Job = Spec.fragment({
+      state: { ready: Schema.boolean() },
+      rules: ({ ready }) => [Spec.init(Expr.eq(ready, false))],
+      expose: ({ ready }) => ({
+        reset: Object.assign(() => Spec.set(ready, false), { when: Spec.read(ready) }),
+        finish: () => Object.freeze(Object.assign(new Guarded(Spec.read(ready)), Spec.set(ready, false))),
+      }),
+    });
+    const Model = Spec.define('Workflow', {
+      input: Schema.literals('operation', 'result'),
+      state: {},
+      parts: () => ({ job: Job }),
+      rules: (_, mode, { job }) => {
+        if (mode === 'operation') {
+          return [Spec.action('Reset', { when: job.reset.when, updates: [job.reset()] })];
+        }
+        const done = job.finish();
+        return [Spec.action('Finish', { when: done.when, updates: [done] })];
+      },
+    });
+    for (const mode of ['operation', 'result'] as const) {
+      await expect(Spec.check(Model(mode), { checker })).resolves.toMatchObject({ _tag: 'Deadlock' });
+    }
+  });
+
+  it('keeps prototype methods and their receiver when capturing a definition', async () => {
+    const Part = Spec.fragment({
+      state: { ready: Schema.boolean() },
+      rules: ({ ready }) => [Spec.init(Expr.eq(ready, false)), Spec.invariant('Ready', ready)],
+    });
+    class Definition {
+      readonly #part = Part;
+      readonly state = { on: Schema.boolean() };
+      parts() {
+        return { job: this.#part };
+      }
+      rules({ on }: { on: Spec.State<boolean> }) {
+        return [Spec.init(Expr.eq(on, true)), Spec.action('Stay', { updates: [Spec.set(on, on)] })];
+      }
+    }
+    const Model = Spec.define('Methods', new Definition());
+    await expect(Spec.check(Model(), { checker })).resolves.toMatchObject({ _tag: 'Violation', property: 'job.Ready' });
+  });
+
   it('owns the assignment even when a frozen update inherits it', async () => {
     let template: Spec.Update;
     let replacement: Spec.Update;
