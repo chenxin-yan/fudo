@@ -120,6 +120,67 @@ it('requires narrowing for branch-selected and numeric mounts', async () => {
   await Spec.build(Model(false));
 });
 
+it.each([true, false])('preserves mutually exclusive views and mounts (enabled: %s)', async enabled => {
+  const Switch = Spec.fragment({
+    state: { on: Schema.boolean() },
+    rules: ({ on }) => [Spec.init(Expr.eq(on, false))],
+    expose: ({ on }) => (enabled ? { enable: () => Spec.set(on, true) } : { disable: () => Spec.set(on, false) }),
+  });
+  const left = { left: Switch };
+  const right = { right: Switch };
+  const Model = Spec.define('Alternatives', {
+    state: {},
+    parts: () => (enabled ? left : right),
+    rules: (_, __, parts) => {
+      const view = 'left' in parts ? parts.left : parts.right;
+      const update = view.enable ? view.enable() : view.disable();
+      return [Spec.action('Flip', { updates: [update] })];
+    },
+  });
+  type Snapshot = Spec.StateOf<typeof Model>;
+  expectTypeOf<Snapshot>().toExtend<{ left: { on: boolean } } | { right: { on: boolean } }>();
+  await Spec.build(Model());
+});
+
+it('checks computed input and state keys without inheriting undeclared fields', async () => {
+  const name: string = 'flag';
+  const Model = Spec.define('Dynamic', {
+    input: Schema.struct({ [name]: Schema.boolean(), fixed: Schema.boolean() }),
+    state: { [name]: Schema.boolean() },
+    rules: (state, input) => {
+      expectTypeOf<(typeof input)['missing']>().toEqualTypeOf<boolean | undefined>();
+      expectTypeOf(input.fixed).toBeBoolean();
+      const key: string = 'toString';
+      expect(input[key]).toBeUndefined();
+      expect(state[key]).toBeUndefined();
+      const flag = state[name];
+      if (!flag) {
+        throw new Error('Missing flag');
+      }
+      return [Spec.init(Expr.eq(flag, input.fixed))];
+    },
+  });
+  await Spec.build(Model({ flag: true, fixed: false }));
+});
+
+it('checks the selected replica before calling an operation', async () => {
+  const Model = Spec.define('Replicas', {
+    input: Schema.natural(),
+    state: {},
+    parts: () => ({ nodes: Spec.each(1, Store) }),
+    rules: (_, selected, { nodes }) => {
+      const node = nodes.at(selected);
+      expectTypeOf<undefined>().toExtend<typeof node>();
+      if (!node) {
+        throw new RangeError('Unknown replica');
+      }
+      return [Spec.action('Reset', { updates: [node.reset()] })];
+    },
+  });
+  await Spec.build(Model(0));
+  await expect(Spec.build(Model(1))).rejects.toThrow('Unknown replica');
+});
+
 it('does not unwrap a promise inside a Standard Schema success value', async () => {
   const pending = Promise.resolve(3);
   const input: Schema.Validator<string, Promise<number>> = {

@@ -1,7 +1,7 @@
 import { decode } from '../Schema.ts';
-import type { In, Out, Validator } from '../Schema.ts';
+import type { In, MissingKey, Out, Validator } from '../Schema.ts';
 import { Assembly } from './assembly.ts';
-import type { Fields, Handles, MissingKey, Scope, Snapshot } from './assembly.ts';
+import type { Fields, Handles, Scope, Snapshot } from './assembly.ts';
 import type { Scalar } from './nodes.ts';
 import type { Read, Rule, Views } from './rules.ts';
 import { bindCallback, entriesOf, invalid, segment } from './validate.ts';
@@ -34,10 +34,10 @@ interface FragmentOptions<S extends Fields, R extends Rules> {
 /** Mount fresh private fields and rules for each use, sharing only the explicit interface. */
 export function fragment<const S extends Fields, const R extends Rules, const E extends Views>(
   options: FragmentOptions<S, R> & { readonly expose: (state: Handles<S>) => E },
-): Part<CheckedViews<NoInfer<E>>, Values<S>, Actions<R>>;
+): Part<NoInfer<CheckedViews<E>>, Values<S>, Actions<R>>;
 export function fragment<const S extends Fields, const R extends Rules, const E extends Views = Empty>(
   options: FragmentOptions<S, R> & { readonly expose?: (state: Handles<S>) => E },
-): Part<Partial<NoInfer<E>>, Values<S>, Actions<R>>;
+): Part<NoInfer<Partial<E>>, Values<S>, Actions<R>>;
 export function fragment(options: {
   readonly state: Fields;
   readonly rules: (state: Handles<Fields>) => Rules;
@@ -175,7 +175,7 @@ export type ActionOf<D extends Typed> = D[typeof meta]['actions'];
 interface Body<S extends Fields, I, P extends Parts, R extends Rules> {
   readonly state: S;
   readonly parts?: (input: I) => P;
-  readonly rules: (state: Handles<S>, input: I, parts: Exposed<NoInfer<P>>) => R;
+  readonly rules: (state: Handles<S>, input: I, parts: NoInfer<Exposed<P>>) => R;
 }
 
 // Standard Schema does not cancel a running validator. Stop waiting, remove
@@ -211,11 +211,11 @@ type Mounted<S extends Fields, I, P extends Parts, R extends Rules> = Body<S, I,
 export function define<N extends string, const S extends Fields, const R extends Rules, const P extends Parts>(
   name: N,
   body: Mounted<S, undefined, P, R> & { readonly input?: never },
-): Definition<N, [], Shape<S, NoInfer<P>, R>, undefined>;
+): Definition<N, [], NoInfer<Shape<S, P, R>>, undefined>;
 export function define<N extends string, const S extends Fields, const R extends Rules, const P extends Parts = Empty>(
   name: N,
   body: Body<S, undefined, Partial<P>, R> & { readonly input?: never },
-): Definition<N, [], Shape<S, Partial<NoInfer<P>>, R>, undefined>;
+): Definition<N, [], NoInfer<Shape<S, Partial<P>, R>>, undefined>;
 export function define<
   N extends string,
   I extends Validator,
@@ -225,7 +225,7 @@ export function define<
 >(
   name: N,
   body: Mounted<S, Out<I>, P, R> & { readonly input: I },
-): Definition<N, [input: In<I>], Shape<S, NoInfer<P>, R>, I>;
+): Definition<N, [input: In<I>], NoInfer<Shape<S, P, R>>, I>;
 export function define<
   N extends string,
   I extends Validator,
@@ -235,7 +235,7 @@ export function define<
 >(
   name: N,
   body: Body<S, Out<I>, Partial<P>, R> & { readonly input: I },
-): Definition<N, [input: In<I>], Shape<S, Partial<NoInfer<P>>, R>, I>;
+): Definition<N, [input: In<I>], NoInfer<Shape<S, Partial<P>, R>>, I>;
 export function define(
   name: string,
   body:
