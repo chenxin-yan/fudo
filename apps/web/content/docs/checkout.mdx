@@ -1,0 +1,120 @@
+---
+title: One discount per order
+description: Find a race between two checkout requests and test a conditional database update.
+---
+
+Two servers receive requests to apply `SAVE10` to the same $50 order. Each request checks that the code is unused, then subtracts $10. What if both checks finish before either server writes?
+
+## Specify the rule
+
+Count how many requests have permission to write (`pending`) and how many discounts the order has received (`uses`). Model at most two pending requests. Keep the read (`Redeem`) and write (`Apply`) separate so that another request can arrive between them.
+
+```ts title="coupon.ts"
+import { Expr, Schema, Spec } from 'fudokit';
+
+const Coupon = Spec.define('Coupon', {
+  state: {
+    pending: Schema.natural(),
+    uses: Schema.natural(),
+  },
+  rules: ({ pending, uses }) => {
+    const unused = Expr.eq(uses, 0);
+    const ready = Expr.gt(pending, 0);
+    const applied = Expr.gt(uses, 0);
+
+    return [
+      Spec.init(Expr.eq(pending, 0)),
+      Spec.init(Expr.eq(uses, 0)),
+
+      Spec.action('Redeem', {
+        when: Expr.and(unused, Expr.lt(pending, 2)),
+        updates: [Spec.set(pending, Expr.add(pending, 1))],
+      }),
+
+      Spec.action('Apply', {
+        when: ready,
+        updates: [Spec.set(uses, Expr.add(uses, 1)), Spec.set(pending, Expr.sub(pending, 1))],
+      }),
+
+      Spec.action('Retry', {
+        when: applied,
+        updates: [Spec.set(uses, uses)],
+      }),
+      Spec.invariant('UseOnce', Expr.lte(uses, 1)),
+    ];
+  },
+});
+```
+
+## Find the race
+
+This example uses the [TypeScript API](https://github.com/chenxin-yan/fudo/pull/55). To use the official checker, install Java 21 and put [TLC v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) in your working directory as `tla2tools.jar`.
+
+```ts title="coupon.ts"
+import { Tlc } from 'fudokit/checker/tlc';
+
+const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const report = await Spec.check(Coupon(), { checker });
+console.log(report._tag);
+```
+
+TLC reports a violation of `UseOnce`. Both requests have permission to write before the first discount is applied.
+
+| Step     | Pending | Uses | Order total |
+| -------- | ------- | ---- | ----------- |
+| Start    | 0       | 0    | $50         |
+| A reads  | 1       | 0    | $50         |
+| B reads  | 2       | 0    | $50         |
+| A writes | 1       | 1    | $40         |
+| B writes | 0       | 2    | $30         |
+
+## Check again at write time
+
+Keep the invariant. Replace the `Apply` action with these two actions. If the code is already used, discard the pending request without changing the order.
+
+```ts title="coupon.ts"
+Spec.action('Apply', {
+  when: Expr.and(ready, unused),
+  updates: [
+    Spec.set(uses, Expr.add(uses, 1)),
+    Spec.set(pending, Expr.sub(pending, 1)),
+  ],
+}),
+
+Spec.action('Reject', {
+  when: Expr.and(ready, applied),
+  updates: [Spec.set(pending, Expr.sub(pending, 1))],
+}),
+```
+
+Run the same check again. This model passes. That tells you the rule holds in this model, not that your database enforces it.
+
+## Test your own API
+
+Use a fresh $50 order for each test. Send one request, then try a retry after success, then try two overlapping requests. In all three cases, expect **one discount and a $40 balance**.
+
+To reproduce the race reliably, have your test pause both requests after they read the unused code. Let A write, then let B write. Starting two requests together does not guarantee that both reads happen first.
+
+The [projection API](https://github.com/chenxin-yan/fudo/pull/57) describes what the test can request and observe:
+
+```ts title="coupon.ts"
+const Checkout = Spec.project(Coupon, {
+  commands: [Spec.command('Redeem'), Spec.command('Retry')],
+  observations: ['uses'],
+});
+```
+
+Map the commands to your checkout endpoint. Measure `uses` from the recorded discounts or the change in total, not just a Boolean flag. A flag can be true even when two discounts were applied. The test must not call the internal `Apply` or `Reject` actions directly.
+
+In the handler, put the check in the same statement as the write:
+
+```sql title="checkout.sql"
+UPDATE orders
+SET total = total - 10,
+    promo_used = TRUE
+WHERE id = 42 AND promo_used = FALSE;
+```
+
+The first write updates one row. The second updates none. Check that the handler treats zero updated rows as no new discount. Run all three tests again. Passing these tests covers the executions you ran, not every possible order of requests.
+
+[Compare the two writes in the interactive example](/#tests).
