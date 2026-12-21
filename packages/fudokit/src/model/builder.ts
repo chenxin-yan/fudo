@@ -1,5 +1,5 @@
 import { decode } from '../Schema.ts';
-import type { FieldOutput, In, MissingKey, Out, Validator } from '../Schema.ts';
+import type { CheckedFields, FieldOutput, In, MissingKey, Out, Validator } from '../Schema.ts';
 import { Assembly } from './assembly.ts';
 import type { Fields, Handles, Scope, Snapshot } from './assembly.ts';
 import type { Scalar } from './nodes.ts';
@@ -9,7 +9,7 @@ import { bindCallback, entriesOf, invalid, segment } from './validate.ts';
 export { statePath } from './assembly.ts';
 
 type Rules = ReadonlyArray<Rule>;
-type Values<S extends Fields> = { readonly [K in keyof S]: FieldOutput<S[K]> | MissingKey<K> };
+type Values<S extends Fields> = { readonly [K in keyof S]: FieldOutput<S[K], K> };
 type CheckedViews<E> = { readonly [K in keyof E]: E[K] | MissingKey<K> };
 type Actions<R extends Rules> = Extract<R[number], { kind: 'action' }>['name'];
 
@@ -26,7 +26,7 @@ export interface Part<E, S, A extends string> {
 type Empty = Record<never, never>;
 
 interface FragmentOptions<S extends Fields, R extends Rules> {
-  readonly state: S;
+  readonly state: CheckedFields<S>;
   readonly rules: (state: Handles<S>) => R;
 }
 
@@ -127,7 +127,7 @@ type Shape<S extends Fields, P extends Parts, R extends Rules> = {
   actions: Actions<R> | PrivateActions<P>;
   commands: Commands<R>;
   observations: {
-    readonly [K in keyof S & (string | number) as S[K] extends Validator ? Fixed<`${K}`> : never]: FieldOutput<S[K]>;
+    readonly [K in keyof S & (string | number) as S[K] extends Validator ? Fixed<`${K}`> : never]: FieldOutput<S[K], K>;
   } & Aliases<P>;
 };
 
@@ -172,7 +172,7 @@ export type StateOf<D extends Typed> = D[typeof meta]['state'];
 export type ActionOf<D extends Typed> = D[typeof meta]['actions'];
 
 interface Body<S extends Fields, I, P extends Parts, R extends Rules> {
-  readonly state: S;
+  readonly state: CheckedFields<S>;
   readonly parts?: (input: I) => P;
   readonly rules: (state: Handles<S>, input: I, parts: NoInfer<Exposed<P>>) => R;
 }
