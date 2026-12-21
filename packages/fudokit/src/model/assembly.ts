@@ -4,7 +4,7 @@ import { checkWrite } from './domain.ts';
 import { checkInitialLiterals, validateInit } from './init.ts';
 import { assignment, declarations, node } from './nodes.ts';
 import type { Action, Expr, Expression, Invariant, Model, State, StateNode, Temporal } from './nodes.ts';
-import { captureUpdate, captureUpdates, handle, isRead } from './rules.ts';
+import { captureOperation, captureUpdates, handle, isRead } from './rules.ts';
 import type { Rule, Views } from './rules.ts';
 import { entriesOf, invalid, segment, validateTerm } from './validate.ts';
 
@@ -86,7 +86,7 @@ export class Assembly {
       if (typeof value === 'function') {
         // A captured operation can refer to a sibling mount even within the same build.
         const invoke = (...args: Array<never>) => {
-          const write = captureUpdate(name, value.apply(views, args));
+          const write = captureOperation(name, value.apply(views, args));
           local(name, write?.[assignment]?.target);
           return write;
         };
