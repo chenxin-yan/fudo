@@ -47,7 +47,7 @@ jobs:
           cargo build --locked
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/payment-fixture
-      - name: Test with both integrations required
+      - name: Run TypeScript and Rust with both integrations required
         run: |
           export TLC_JAVA="${JAVA_HOME_21_X64:?}/bin/java"
           test -x "$TLC_JAVA" && test -s "$TLA2TOOLS_JAR" && test -x "$FUDOKIT_PAYMENT_FIXTURE" || exit 1
@@ -90,28 +90,17 @@ jobs:
           npm test -- run
 
   rust:
-    name: Rust adapter (Linux)
+    name: Rust package (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup
-      - run: pnpm build:pkgs
-      - name: Provision official TLC v1.8.0
-        run: curl -fsSL --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o "$RUNNER_TEMP/tla2tools.jar"
-      - name: Verify driver, native replay and crate packaging
+      # pnpm check/build/test run both languages. Publication stays independent.
+      - name: Verify crates.io package
         working-directory: crates/fudokit
-        env:
-          TLA2TOOLS_JAR: ${{ runner.temp }}/tla2tools.jar
-        run: |
-          export TLC_JAVA="${JAVA_HOME_21_X64:?}/bin/java"
-          cargo fmt --check
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked -- --include-ignored --test-threads=1
-          cargo test --locked --lib --features serde_json/arbitrary_precision
-          cargo publish --registry crates-io --locked --dry-run
+        run: cargo publish --registry crates-io --locked --dry-run
 
   passed:
     name: CI passed
