@@ -85,12 +85,16 @@ export class Assembly {
       const name = prefix + segment(key, 'expose.' + key);
       if (typeof value === 'function') {
         // A captured operation can refer to a sibling mount even within the same build.
-        const invoke = (...args: Array<never>) => {
-          const write = captureOperation(name, value.apply(views, args));
-          local(name, write?.[assignment]?.target);
-          return write;
-        };
-        return [key, invoke];
+        // Intercept only invocation. A callable can also carry a guard or other data
+        // that the parent reads when constructing an action.
+        const operation = new Proxy(value, {
+          apply(target, _receiver, args: Array<never>) {
+            const write = captureOperation(name, target.apply(views, args));
+            local(name, write[assignment].target);
+            return write;
+          },
+        });
+        return [key, operation];
       }
       if (!isRead(value)) {
         invalid(name, 'Expose a read view or an operation, not a writable handle');
