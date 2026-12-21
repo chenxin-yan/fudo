@@ -205,6 +205,35 @@ it.each([false, true])('retains common input and state fields (debug: %s)', asyn
   await Spec.build(Model(flag ? { limit: 10, debug: true } : { limit: 10 }));
 });
 
+// Declaration emit must not depend on private helpers for generic field types.
+export function wrap<V extends Schema.Validator>(value: V) {
+  return Schema.struct({ value });
+}
+
+export function record<F extends Record<string, Schema.Validator>>(fields: F) {
+  return Schema.struct(fields);
+}
+
+it('keeps generic struct validators portable and rejects undefined required fields', () => {
+  const limit = Schema.natural();
+  const single = wrap(limit);
+  const pair = record({ limit, debug: Schema.boolean() });
+  expectTypeOf<Schema.Output<typeof single>['value']>().toBeNumber();
+  expectTypeOf<Schema.Output<typeof pair>['debug']>().toBeBoolean();
+  const invalid = (enabled: boolean, debug: Schema.Domain<boolean> | undefined) => {
+    const fields = enabled ? { limit, debug } : { limit };
+    // @ts-expect-error a required field cannot be undefined
+    Schema.struct({ debug });
+    // @ts-expect-error omission in one branch cannot hide a missing validator in the other
+    Schema.struct(fields);
+    // @ts-expect-error a field must have a domain whenever present
+    Spec.define('Missing', { state: fields, rules: () => [] });
+    // @ts-expect-error private fields require domains too
+    Spec.fragment({ state: { debug }, rules: () => [] });
+  };
+  expect(() => invalid(true, undefined)).toThrow('Expected a validator for debug');
+});
+
 it('preserves repeated scopes when the later parts callback has an explicit parameter type', async () => {
   const Model = Spec.define('Annotated', {
     input: Schema.natural(),
