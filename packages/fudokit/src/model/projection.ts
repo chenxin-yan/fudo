@@ -6,27 +6,16 @@ import { accepts } from './domain.ts';
 import type { Scalar, StateNode } from './nodes.ts';
 import { invalid } from './validate.ts';
 
-export interface Binding<Name extends string = string, Payload extends Validator | undefined = Validator | undefined> {
-  readonly name: Name;
-  // Keeping this key in both variants prevents conditional bindings from erasing the payload.
-  readonly payload: Payload;
-}
+/** A bare action name rejects payloads. An object requires a payload schema. */
+export type Binding<Name extends string = string> = Name | { readonly name: Name; readonly payload: Validator };
 
-export function command<Name extends string>(name: Name): Binding<Name, undefined>;
-export function command<Name extends string, Payload extends Validator>(
-  name: Name,
-  payload: Payload,
-): Binding<Name, Payload>;
-export function command(name: string, payload?: Validator) {
-  return Object.freeze({ name, payload });
+type Decoded<B extends Binding> = B extends {
+  readonly name: infer Name;
+  readonly payload: infer Payload extends Validator;
 }
+  ? { readonly name: Name; readonly payload: Out<Payload> }
+  : { readonly name: B; readonly payload?: never };
 
-type Decoded<B> =
-  B extends Binding<infer Name, infer Payload>
-    ? Payload extends Validator
-      ? { readonly name: Name; readonly payload: Out<Payload> }
-      : { readonly name: Name; readonly payload?: never }
-    : never;
 type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never;
 type Varies<K extends string> = Record<never, never> extends Record<K, true> ? true : IsUnion<K>;
 
@@ -68,25 +57,22 @@ function issue(path: Array<PropertyKey>, message: string): never {
   throw new InputError([{ path, message }]);
 }
 
-async function decodeCommand(commands: ReadonlyMap<string, Binding>, data: unknown) {
+async function decodeCommand(commands: ReadonlyMap<string, Validator | undefined>, data: unknown) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return issue([], 'Expected a command');
   }
-  const requested = readField(data, 'name')?.value;
-  if (typeof requested !== 'string') {
+  const name = readField(data, 'name')?.value;
+  if (typeof name !== 'string') {
     return issue(['name'], 'Expected a command name');
   }
-  const selected = commands.get(requested);
-  if (!selected) {
+  if (!commands.has(name)) {
     return issue(['name'], 'Unknown command');
   }
-  const extra = Reflect.ownKeys(data).find(
-    key => key !== 'name' && (key !== 'payload' || selected.payload === undefined),
-  );
+  const payload = commands.get(name);
+  const extra = Reflect.ownKeys(data).find(key => key !== 'name' && (key !== 'payload' || payload === undefined));
   if (extra !== undefined) {
     return issue([extra], 'Unexpected field');
   }
-  const { name, payload } = selected;
   if (payload === undefined) {
     return { name };
   }
@@ -152,12 +138,24 @@ export function project<N extends string, M extends Meta, Args extends Array<unk
   definition: Definition<N, Args, M, I>,
   options: { readonly commands: ReadonlyArray<Binding>; readonly observations: ReadonlyArray<string> },
 ): Projection<N, M, unknown, unknown> {
-  const commands = new Map<string, Binding>();
-  for (const { name, payload } of options.commands) {
+  const commands = new Map<string, Validator | undefined>();
+  for (const selection of options.commands) {
+    const name = typeof selection === 'string' ? selection : selection?.name;
+    if (typeof name !== 'string') {
+      invalid('commands', 'Expected an action name or a command with a payload schema');
+    }
     if (commands.has(name)) {
       invalid('commands.' + name, 'Duplicate command');
     }
-    commands.set(name, { name, payload });
+    if (typeof selection === 'string') {
+      commands.set(name, undefined);
+    } else {
+      const { payload } = selection;
+      if (typeof payload?.['~standard']?.validate !== 'function') {
+        invalid(`commands.${name}.payload`, 'Expected a payload schema; use a string for a command without a payload');
+      }
+      commands.set(name, payload);
+    }
   }
   const keys = new Set(options.observations);
   if (keys.size !== options.observations.length) {

@@ -11,7 +11,7 @@ export { InputError } from './Schema.ts';
 export { build, define, each, fragment } from './model/builder.ts';
 export type { ActionOf, Built, Definition, Instance, Part, StateOf } from './model/builder.ts';
 export { InvalidModel } from './model/domain.ts';
-export { command, project } from './model/projection.ts';
+export { project } from './model/projection.ts';
 export type { Command, Observation, Projection, Binding } from './model/projection.ts';
 export type { Fairness, State, Update } from './model/nodes.ts';
 export {

@@ -111,7 +111,7 @@ A model action describes a possible transition. A command selects what a caller 
 
 ```ts
 const Client = Spec.project(Job, {
-  commands: [Spec.command('Start')],
+  commands: ['Start'],
   observations: ['phase'],
 });
 const Inspector = Spec.project(Job, {
@@ -129,7 +129,21 @@ type Command = Spec.Command<typeof Client>; // name: 'Start'
 type Observation = Spec.Observation<typeof Client>; // phase: 'queued' | 'running' | 'done'
 ```
 
-Use `Spec.command('Start', Schema.struct({ id: Schema.natural() }))` when the request must carry a payload such as `{ name: 'Start', payload: { id: 3 } }`. Payload schemas can decode asynchronously. They do not parameterize the model transition. Omit the second argument to reject payloads. Commands and observations reject extra envelope fields. Decoded observations are frozen records without inherited properties, like trace states. Private state and fragment operations are not automatically observable.
+Use a string for a command without a payload. To require a payload, supply its name and a Standard Schema validator. Both forms can appear in the same list:
+
+```ts
+const Operator = Spec.project(Job, {
+  commands: [{ name: 'Start', payload: Schema.struct({ id: Schema.natural() }) }, 'Finish'],
+  observations: ['phase'],
+});
+const operator = await Operator.bind(job);
+await operator.decodeCommand({ name: 'Start', payload: { id: 3 } });
+await operator.decodeCommand({ name: 'Finish' });
+```
+
+The selection syntax changes only the projection. Requests are still objects with a `name`. A string selection rejects a `payload` field, even if its value is `undefined`. Payload schemas can decode asynchronously. They do not parameterize the model transition.
+
+Commands and observations reject extra envelope fields. Decoded observations are frozen records without inherited properties, like trace states. Use `Object.hasOwn(observation, 'phase')`, not `observation.hasOwnProperty('phase')`. Private state and fragment operations are not automatically observable.
 
 Binding checks that the selections belong to this instance. Decoding checks the data, not whether an action is currently enabled. Neither binding nor decoding runs the implementation or changes model checking.
 

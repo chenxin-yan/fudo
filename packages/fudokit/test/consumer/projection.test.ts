@@ -17,7 +17,7 @@ const Job = Spec.define('Job', {
     Spec.reachable('Finished', Expr.eq(phase, 'done')),
   ],
 });
-const Client = Spec.project(Job, { commands: [Spec.command('Start')], observations: ['phase'] });
+const Client = Spec.project(Job, { commands: ['Start'], observations: ['phase'] });
 const Inspector = Spec.project(Job, { commands: [], observations: ['phase', 'store.count'] });
 
 it('selects two independent boundaries without exposing private fields or operations', async () => {
@@ -48,9 +48,15 @@ it('selects two independent boundaries without exposing private fields or operat
 
 it('requires a matching model, not just a matching display name', async () => {
   // @ts-expect-error misspelled action
-  const stale = Spec.project(Job, { commands: [Spec.command('Strat')], observations: [] });
+  const stale = Spec.project(Job, { commands: ['Strat'], observations: [] });
   // @ts-expect-error a private action is not a root command
-  const privateAction = Spec.project(Job, { commands: [Spec.command('store.Clear')], observations: [] });
+  const privateAction = Spec.project(Job, { commands: ['store.Clear'], observations: [] });
+  const stalePayload = Spec.project(Job, {
+    // @ts-expect-error a payload cannot make an unknown action selectable
+    commands: [{ name: 'Strat', payload: Schema.natural() }],
+    observations: [],
+  });
+  await expect(stalePayload.bind(Job())).rejects.toThrow('Strat');
   // @ts-expect-error private field, not the read alias
   const hidden = Spec.project(Job, { commands: [], observations: ['store.saved'] });
   // @ts-expect-error an operation is not an observation
@@ -65,10 +71,15 @@ it('requires a matching model, not just a matching display name', async () => {
   });
   // @ts-expect-error incompatible definitions
   await expect(Client.bind(Other())).rejects.toBeInstanceOf(Spec.InvalidModel);
-  expect(() =>
-    Spec.project(Job, { commands: [Spec.command('Start'), Spec.command('Start')], observations: [] }),
-  ).toThrow('Start');
+  expect(() => Spec.project(Job, { commands: ['Start', 'Start'], observations: [] })).toThrow('Start');
   expect(() => Spec.project(Job, { commands: [], observations: ['phase', 'phase'] })).toThrow('Duplicate');
+});
+
+it('requires a payload schema for object selections and checks duplicates across forms', () => {
+  // @ts-expect-error use a string for a command without a payload
+  expect(() => Spec.project(Job, { commands: [{ name: 'Start' }], observations: [] })).toThrow('payload');
+  const start = { name: 'Start', payload: Schema.natural() } as const;
+  expect(() => Spec.project(Job, { commands: ['Start', start], observations: [] })).toThrow('Duplicate');
 });
 
 type Dispatch<C extends { readonly name: string }> = { [B in C as B['name']]: (command: B) => void };
@@ -92,7 +103,7 @@ it('keeps async decoding at the command boundary and preserves a branded payload
     },
   };
   const Api = Spec.project(Job, {
-    commands: [Spec.command('Start', payload), Spec.command('Finish')],
+    commands: [{ name: 'Start', payload }, 'Finish'],
     observations: [],
   });
   type Command = Spec.Command<typeof Api>;
@@ -109,6 +120,8 @@ it('keeps async decoding at the command boundary and preserves a branded payload
   await expect(api.decodeCommand({ name: 'Start', payload: 'no' })).rejects.toMatchObject({
     issues: [{ path: ['payload'] }],
   });
+  await expect(api.decodeCommand({ name: 'Finish' })).resolves.toEqual({ name: 'Finish' });
+  await expect(api.decodeCommand({ name: 'Finish', payload: '3' })).rejects.toThrow('payload');
   await expect(api.decodeCommand({ name: 'Finish', unexpected: true })).rejects.toThrow('unexpected');
   await expect(api.decodeObservation({ phase: 'done' })).rejects.toThrow('phase');
   await expect(api.decodeObservation({})).resolves.toEqual({});
@@ -123,7 +136,7 @@ it('preserves non-enumerable issue messages and does not assimilate thenable pay
       validate: value => (value === 'valid' ? { value: id } : { issues: [new Error('Bad ID')] }),
     },
   };
-  const Api = Spec.project(Job, { commands: [Spec.command('Start', payload)], observations: [] });
+  const Api = Spec.project(Job, { commands: [{ name: 'Start', payload }], observations: [] });
   const client = await Api.bind(Job());
   const command = await client.decodeCommand({ name: 'Start', payload: 'valid' });
   expectTypeOf(command.payload).toEqualTypeOf<Promise<number>>();
@@ -132,7 +145,7 @@ it('preserves non-enumerable issue messages and does not assimilate thenable pay
 });
 
 it('requires narrowing when choosing between a fixed and an empty projection', async () => {
-  const empty = Spec.project(Job, { commands: [Spec.command('Start')], observations: [] });
+  const empty = Spec.project(Job, { commands: ['Start'], observations: [] });
   const select = (show: boolean) => (show ? Client : empty);
   const obs = await (await select(false).bind(Job())).decodeObservation({});
   expectTypeOf(obs.phase).toEqualTypeOf<'queued' | 'running' | 'done' | undefined>();
@@ -237,12 +250,12 @@ it('does not promise a conditional action or observation', async () => {
     },
   });
   // @ts-expect-error Flip can be absent; still validate untyped callers at binding
-  const choose = Spec.project(Switch, { commands: [Spec.command('Flip')], observations: ['on'] });
+  const choose = Spec.project(Switch, { commands: ['Flip'], observations: ['on'] });
   await expect(choose.bind(Switch(false))).rejects.toThrow('Flip');
   await expect((await choose.bind(Switch(true))).decodeCommand({ name: 'Flip' })).resolves.toEqual({ name: 'Flip' });
   const maybe = (flag: boolean) =>
     Spec.project(Job, {
-      commands: [flag ? Spec.command('Start', Schema.natural()) : Spec.command('Start')],
+      commands: [flag ? { name: 'Start', payload: Schema.natural() } : 'Start'],
       observations: flag ? ['phase'] : [],
     });
   type Possible = Spec.Command<ReturnType<typeof maybe>>;
