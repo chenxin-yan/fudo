@@ -26,29 +26,28 @@ const tools = [
 export function Architecture() {
   const [ref, visible] = useInView(0.35);
   const reduced = useReducedMotion();
-  const [turn, setTurn] = useState(0);
-  const [hover, setHover] = useState<number>();
-  const [focus, setFocus] = useState<number>();
-  const [slots, setSlots] = useState(() => tools.map(() => ({ roll: 0, pinned: false })));
-
-  function swap(index: number, manual: boolean) {
-    setSlots(previous =>
-      previous.map((slot, i) => (i === index ? { roll: slot.roll + 1, pinned: manual && !slot.pinned } : slot)),
-    );
-    setTurn(1 - index);
-  }
+  const [rolls, setRolls] = useState(() => tools.map(() => 0));
 
   useEffect(() => {
     if (!visible || reduced) {
       return;
     }
-    const next = [turn, 1 - turn].find(i => i !== hover && i !== focus && !slots[i].pinned);
-    if (next === undefined) {
+    const wheels = ref.current?.querySelectorAll('.wheel');
+    if (!wheels) {
       return;
     }
-    const timer = setTimeout(() => swap(next, false), 2900);
-    return () => clearTimeout(timer);
-  }, [turn, slots, hover, focus, visible, reduced]);
+    const pointer = window.matchMedia('(hover: hover)');
+    let turn = 0;
+    const timer = setInterval(() => {
+      const paused = pointer.matches ? ':hover, :focus' : ':focus';
+      const next = [turn, 1 - turn].find(i => !wheels[i].matches(paused));
+      if (next !== undefined) {
+        setRolls(previous => previous.map((roll, i) => (i === next ? roll + 1 : roll)));
+        turn = 1 - next;
+      }
+    }, 2900);
+    return () => clearInterval(timer);
+  }, [ref, visible, reduced]);
 
   return (
     <section id="architecture">
@@ -81,65 +80,29 @@ export function Architecture() {
             {tools.map(({ wire, role }, i) => (
               <g key={role}>
                 <path d={wire} />
-                {slots[i].roll > 0 && <path key={slots[i].roll} className="pulse-line" d={wire} pathLength="1" />}
+                {rolls[i] > 0 && <path key={rolls[i]} className="pulse-line" d={wire} pathLength="1" />}
               </g>
             ))}
           </svg>
           <div className="slots">
-            {tools.map(({ role, heading, choices }, i) => {
-              const { roll, pinned } = slots[i];
-              const [name, description] = choices[roll % 2];
-              const [next, detail] = choices[(roll + 1) % 2];
-              const action = 'Switch to ' + next + (reduced ? '' : pinned ? ' and resume rotation' : ' and hold');
-              return (
-                <div className="slot" key={role}>
-                  <h3>{heading}</h3>
-                  <button
-                    type="button"
-                    className="roller"
-                    aria-label={name + ', ' + role + '. ' + description + '. ' + action}
-                    title={action}
-                    data-alt={roll % 2 === 1}
-                    onPointerEnter={e => {
-                      if (e.pointerType === 'mouse') {
-                        setHover(i);
-                      }
-                    }}
-                    onPointerLeave={() => setHover(undefined)}
-                    onFocus={() => setFocus(i)}
-                    onBlur={() => setFocus(undefined)}
-                    onClick={() => swap(i, !reduced)}
-                  >
-                    <span className="wheel" key={roll}>
-                      {roll > 0 && (
-                        <span aria-hidden="true" className="option exit">
-                          <strong>{next}</strong>
-                          <small>{detail}</small>
-                        </span>
-                      )}
-                      <span className={roll ? 'option enter' : 'option'}>
-                        <strong>{name}</strong>
-                        <small>{description}</small>
-                      </span>
-                    </span>
-                    <svg
-                      className="swap-icon"
-                      aria-hidden="true"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.65"
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
-                    >
-                      <path d="M3 8h17l-4-4M21 16H4l4 4" />
-                    </svg>
-                  </button>
-                </div>
-              );
-            })}
+            {tools.map(({ role, heading, choices }, i) => (
+              <div className="slot" key={role}>
+                <h3>{heading}</h3>
+                <ul
+                  className="wheel"
+                  data-rolling={rolls[i] > 0}
+                  aria-label={role + ' options'}
+                  tabIndex={reduced ? undefined : 0}
+                >
+                  {choices.map(([name, description], j) => (
+                    <li key={name} className="option" data-current={j === rolls[i] % choices.length}>
+                      <strong>{name}</strong>
+                      <small>{description}</small>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
         </div>
       </div>

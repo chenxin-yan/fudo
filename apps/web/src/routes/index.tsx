@@ -29,15 +29,35 @@ function Brand() {
   );
 }
 
+function ExternalLink({ href, children }: { href: string; children: string }) {
+  return (
+    <a className="external-link" href={href} target="_blank" rel="noreferrer">
+      {children}
+      <svg
+        aria-hidden="true"
+        width="1em"
+        height="1em"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M11.5 3.5h5v5M16.5 3.5 9 11M8 5H5a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 5 16h8a1.5 1.5 0 0 0 1.5-1.5v-3" />
+      </svg>
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
 function Resources() {
   return (
     <>
       <Link to="/docs/$" params={{ _splat: '' }}>
         Documentation
       </Link>
-      <a href={github} target="_blank" rel="noreferrer">
-        GitHub ↗
-      </a>
+      <ExternalLink href={github}>GitHub</ExternalLink>
     </>
   );
 }
@@ -121,15 +141,11 @@ function Home() {
             </nav>
             <nav aria-label="Resources">
               <Resources />
-              <a href="https://www.npmjs.com/package/fudokit" target="_blank" rel="noreferrer">
-                npm ↗
-              </a>
+              <ExternalLink href="https://www.npmjs.com/package/fudokit">npm</ExternalLink>
             </nav>
           </div>
           <div className="base-row">
-            <a href={github + '/blob/' + gitConfig.branch + '/LICENSE'} target="_blank" rel="noreferrer">
-              MIT License
-            </a>
+            <ExternalLink href={github + '/blob/' + gitConfig.branch + '/LICENSE'}>MIT License</ExternalLink>
             <a href="#hero">Back to top ↑</a>
           </div>
         </div>

@@ -53,17 +53,11 @@
 }
 
 .docs-wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
   font-size: 1.55rem;
-  font-weight: 700;
-  letter-spacing: -0.052em;
   color: var(--color-fd-foreground);
 }
 
 .docs-wordmark svg {
-  width: 1.55rem;
   color: var(--accent);
 }
 

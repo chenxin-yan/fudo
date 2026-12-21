@@ -1,19 +1,28 @@
 .landing {
   #example .section {
-    padding-top: clamp(52px, 5vw, 80px);
+    padding-top: clamp(34px, 3.3vw, 54px);
   }
-  #example .intro {
-    max-width: none;
+  #example h2 {
+    font-size: clamp(25px, 7.8vw, 50px);
   }
-  .intro code {
-    color: inherit;
+  /* Reserve the taller caption so the controls stay put when the fix changes. */
+  #example .intro p {
+    display: grid;
+    margin-top: 12px;
+  }
+  #example .intro p span {
+    grid-area: 1 / 1;
+  }
+  #example .intro p span[aria-hidden='true'] {
+    visibility: hidden;
   }
   .race {
+    --server-width: 21.3333%;
     --signal: #c14116;
     --tint: #fff0e7;
     --stroke: #f6a385;
-    max-width: 920px;
-    margin: 45px auto 0;
+    max-width: 860px;
+    margin: 34px auto 0;
   }
   .correct .race {
     --signal: #087352;
@@ -22,15 +31,16 @@
   }
   .lanes {
     display: grid;
-    grid-template-columns: 21.3333% 1fr 21.3333%;
+    grid-template-columns: var(--server-width) 1fr var(--server-width);
     align-items: center;
   }
   .lanes > div {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 12px;
-    font-size: 21px;
+    gap: 6px;
+    font-size: 20px;
     font-weight: 500;
     letter-spacing: -0.025em;
   }
@@ -43,7 +53,7 @@
     grid-template-columns: 1fr 140px 1fr;
     grid-template-rows: repeat(3, 95px);
     align-items: center;
-    width: 78.6667%;
+    width: calc(100% - var(--server-width));
     margin: 14px auto 23px;
     isolation: isolate;
   }
@@ -117,21 +127,16 @@
     background: currentColor;
     margin: 0 5px;
   }
-  .read span:before {
-    content: 'Code ';
-  }
-  .read span {
-    text-transform: lowercase;
-  }
-  .read span:first-letter {
-    text-transform: uppercase;
-  }
   .transfer span {
     position: absolute;
     left: 50%;
-    transform: translateX(-50%);
-    bottom: 10px;
-    font: 400 16px var(--mono);
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    background: white;
+    padding-inline: 0.6em;
+    text-align: center;
+    font: 400 16px/1.2 var(--mono);
     white-space: nowrap;
   }
   .transfer.a {
@@ -158,7 +163,8 @@
     content: '';
     position: absolute;
     right: 0;
-    top: -4px;
+    top: 50%;
+    margin-top: -4.5px;
     width: 9px;
     height: 9px;
     transform: rotate(45deg);
@@ -176,7 +182,8 @@
     background: currentColor;
     width: 10px;
     height: 10px;
-    top: -4px;
+    top: 50%;
+    transform: translateY(-50%);
     left: 0;
     border-radius: 50%;
     opacity: 0;
@@ -192,10 +199,6 @@
     border-top: 1px solid var(--rule);
     padding-top: 19px;
     gap: 22px;
-  }
-  .outcome .row {
-    flex-wrap: nowrap;
-    flex: none;
   }
   @media (prefers-reduced-motion: no-preference) {
     .running .transfer i {
@@ -348,11 +351,8 @@
     }
   }
   @media (max-width: 970px) {
-    .lanes {
-      grid-template-columns: 29.3333% 1fr 29.3333%;
-    }
-    .events {
-      width: 70.6667%;
+    .race {
+      --server-width: 29.3333%;
     }
     .lanes > div {
       font-size: 19px;
@@ -363,7 +363,6 @@
   }
   @media (max-width: 780px) {
     .lanes > div {
-      flex-direction: column;
       gap: 5px;
       font-size: 17px;
     }
@@ -378,26 +377,19 @@
       padding-block: 13px;
       font-size: 24px;
     }
-    .logo {
-      font-size: 25px;
-    }
     header nav {
       gap: 17px;
       font-size: 14px;
-    }
-    .logo svg {
-      width: 25px;
     }
     .section {
       padding-block: 58px;
     }
   }
   @media (max-width: 520px) {
-    .lanes {
-      grid-template-columns: 22.6667% 1fr 22.6667%;
+    .race {
+      --server-width: 22.6667%;
     }
     .events {
-      width: 77.33%;
       grid-template-columns: 1fr 84px 1fr;
       grid-template-rows: repeat(3, 78px);
       margin-bottom: 16px;
@@ -415,26 +407,18 @@
     .transfer {
       height: 1.5px;
     }
-    .read span:before {
-      content: '';
-    }
     .transfer span {
       font-size: 12px;
+      padding-inline: 0.35em;
     }
     .transfer:after {
       height: 7px;
       width: 7px;
-      top: -3.5px;
+      margin-top: -3.5px;
     }
     header nav {
       font-size: 13px;
       gap: 14px;
-    }
-    .logo svg {
-      width: 23px;
-    }
-    #example .section {
-      padding-top: 38px;
     }
   }
   @media (max-width: 365px) {
@@ -444,10 +428,16 @@
     }
     .logo {
       font-size: 22px;
-      gap: 4px;
     }
     .transfer span {
       font-size: 11px;
+      padding-inline: 0.2em;
+    }
+    .transfer {
+      margin-inline: 3px;
+    }
+    .race {
+      --server-width: 20%;
     }
     .events {
       grid-template-columns: 1fr 72px 1fr;
@@ -483,27 +473,10 @@
     background: var(--tint);
     color: var(--signal);
   }
-  .outcome button {
-    font-size: 15px;
-    letter-spacing: -0.01em;
-    font-weight: 500;
-  }
-  .repeat {
-    color: var(--sub);
-    display: grid;
-    place-items: center;
-    min-width: 34px;
-    border-radius: 50%;
-  }
-  .repeat:hover {
-    color: var(--ink);
-    background: var(--soft);
-  }
-  .outcome .row {
-    gap: 7px;
-  }
   .pair {
-    display: inline-flex;
+    flex: none;
+    display: inline-grid;
+    grid-template-columns: 1fr 1fr;
     align-items: center;
     gap: 2px;
     border: 1px solid var(--rule);
@@ -513,6 +486,7 @@
   }
   .pair button {
     font-size: 14px;
+    letter-spacing: -0.01em;
     padding: 0 17px;
     min-height: 33px;
     border-radius: 7px;
@@ -540,7 +514,7 @@
       font-size: 15px;
     }
     .race {
-      margin-top: 35px;
+      margin-top: 26px;
     }
   }
   @media (max-width: 540px) {
@@ -768,8 +742,7 @@
 }
 @keyframes change {
   from {
-    transform: translateY(3px);
-    opacity: 0;
+    opacity: 0.55;
   }
 }
 @keyframes lineIn {

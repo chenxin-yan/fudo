@@ -192,7 +192,8 @@ function Race({ fixed, onSelect }: { fixed: boolean; onSelect: (value: boolean) 
   const [ref, entered] = useInView(0.45, { once: true });
   const [play, setPlay] = useState(0);
 
-  function replay() {
+  function replay(withFix: boolean) {
+    onSelect(withFix);
     setPlay(n => n + 1);
   }
   return (
@@ -200,10 +201,12 @@ function Race({ fixed, onSelect }: { fixed: boolean; onSelect: (value: boolean) 
       <div className="section">
         <div className="intro">
           <h2>
-            Can a $10 promo code take off $20<i>?</i>
+            One coupon, applied {fixed ? 'once' : 'twice'}
+            <i>.</i>
           </h2>
           <p>
-            Two servers try to apply <code>SAVE10</code> to the same order. Only one should succeed.
+            <span aria-hidden={fixed}>Both servers see SAVE10 as unused. Each takes $10 off.</span>
+            <span aria-hidden={!fixed}>The database applies SAVE10 only if it’s still unused.</span>
           </p>
         </div>
         <div className="race">
@@ -229,8 +232,8 @@ function Race({ fixed, onSelect }: { fixed: boolean; onSelect: (value: boolean) 
           <div ref={ref}>
             <p className="sr-only">
               {fixed
-                ? 'Both servers see an unused code. A writes first. The database blocks B, so the order stays at $40.'
-                : 'Both servers read the same $50 order. Each takes $10 off. The order drops to $30.'}
+                ? 'Both servers see SAVE10 as unused. A takes $10 off. The database blocks B, so the order stays at $40.'
+                : 'Both servers see SAVE10 as unused on the same $50 order. Each takes $10 off. The total drops to $30.'}
             </p>
             <div key={play} aria-hidden="true" className={entered || play ? 'events running' : 'events'}>
               <div className="transfer read a">
@@ -269,47 +272,16 @@ function Race({ fixed, onSelect }: { fixed: boolean; onSelect: (value: boolean) 
           <div className="outcome">
             <output className="summary" aria-atomic="true">
               <span aria-hidden="true">{fixed ? '✓' : '×'}</span>
-              {fixed ? 'The second discount is blocked.' : 'Both servers take $10 off.'}
+              {fixed ? 'Order total: $40 as expected.' : 'Order total: $30 instead of $40.'}
             </output>
-            <div className="row">
-              <fieldset className="pair" aria-label="Compare the database write">
-                <button
-                  type="button"
-                  aria-pressed={!fixed}
-                  onClick={() => {
-                    onSelect(false);
-                    replay();
-                  }}
-                >
-                  Before
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={fixed}
-                  onClick={() => {
-                    onSelect(true);
-                    replay();
-                  }}
-                >
-                  After
-                </button>
-              </fieldset>
-              <button type="button" className="repeat" aria-label="Replay race diagram" title="Replay" onClick={replay}>
-                <svg
-                  viewBox="0 0 24 24"
-                  width="17"
-                  height="17"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M3 4v6h6M3.5 10a8.6 8.6 0 1 1 .5 6" />
-                </svg>
+            <fieldset className="pair" aria-label="Compare the database write">
+              <button type="button" aria-pressed={!fixed} onClick={() => replay(false)}>
+                Before fix
               </button>
-            </div>
+              <button type="button" aria-pressed={fixed} onClick={() => replay(true)}>
+                After fix
+              </button>
+            </fieldset>
           </div>
         </div>
       </div>

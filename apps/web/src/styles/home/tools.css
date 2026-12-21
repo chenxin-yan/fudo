@@ -154,41 +154,19 @@
     background: white;
   }
 
-  .roller {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    min-width: 0;
-    position: relative;
-    height: 67px;
-    text-align: left;
-    border-left: 1px solid var(--rule);
-    padding-left: 12%;
-    outline-offset: 5px;
-    border-radius: 0;
-  }
-  .swap-icon {
-    flex: none;
-    color: var(--sub);
-  }
-  .roller:is(:hover, :focus-visible) .swap-icon,
-  .roller:is(:hover, :focus-visible) strong {
-    color: var(--hot);
-  }
   .wheel {
     display: grid;
     min-width: 0;
-    position: relative;
-    height: 100%;
-    overflow: hidden;
+    min-height: 67px;
     align-items: center;
+    overflow: hidden;
+    border-left: 1px solid var(--rule);
+    padding-left: 12%;
+    outline-offset: 5px;
   }
   .option {
-    grid-area: 1/1;
     display: flex;
     flex-direction: column;
-    justify-content: center;
     gap: 2px;
     min-width: 0;
   }
@@ -226,9 +204,7 @@
     width: fit-content;
   }
   footer .logo svg {
-    flex-shrink: 0;
     color: #ff6230;
-    width: 35px;
   }
   .signature p {
     max-width: 26ch;
@@ -308,28 +284,34 @@
   .guideLink {
     font-size: 17px;
   }
-  .option.exit {
-    display: none;
-  }
   @media (prefers-reduced-motion: no-preference) {
-    .swap-icon {
-      transition:
-        transform 0.35s ease,
-        color 0.2s;
+    .option {
+      grid-area: 1/1;
     }
-    .roller[data-alt='true'] .swap-icon {
-      transform: rotate(180deg);
+    .option[data-current='false'] {
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
     }
-    .option.exit {
-      display: flex;
-      animation: exit-up 0.32s cubic-bezier(0.45, 0, 0.2, 1) forwards;
+    .wheel[data-rolling='true'] .option[data-current='false'] {
+      animation: exit-up 0.32s cubic-bezier(0.45, 0, 0.2, 1) both;
     }
-    .option.enter {
+    .wheel[data-rolling='true'] .option[data-current='true'] {
       animation: enter-up 0.38s cubic-bezier(0.22, 0.82, 0.24, 1) both;
     }
-
     .pulse-line {
       animation: send-wire 0.88s ease both;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wheel {
+      gap: 12px;
+    }
+    .slot .option strong {
+      font-size: 1.125rem;
+    }
+    .fork {
+      height: 200px;
     }
   }
   @media (max-width: 900px) {
@@ -343,7 +325,7 @@
     .root-spec strong {
       font-size: 20px;
     }
-    .roller {
+    .wheel {
       padding-left: 10%;
     }
   }
@@ -397,10 +379,9 @@
     .slot h3 {
       font-size: 18px;
     }
-    .roller {
+    .wheel {
       padding-left: 9%;
-      height: 81px;
-      gap: 4px;
+      min-height: 81px;
     }
     .option strong {
       font-size: clamp(18px, 4.6vw, 22px);
@@ -408,12 +389,12 @@
     .option small {
       font-size: 12px;
     }
-    .swap-icon {
-      width: 16px;
-    }
   }
 }
 @keyframes exit-up {
+  from {
+    opacity: 1;
+  }
   to {
     transform: translateY(-90px);
     opacity: 0;

@@ -16,6 +16,15 @@ html:has(.landing) {
   a:hover {
     color: var(--hot);
   }
+  .external-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28em;
+    white-space: nowrap;
+  }
+  .external-link svg {
+    flex: none;
+  }
   button {
     font: inherit;
     color: inherit;
@@ -50,8 +59,7 @@ html:has(.landing) {
   .row,
   header,
   nav,
-  .primary,
-  .logo {
+  .primary {
     display: flex;
     align-items: center;
     gap: 14px;
@@ -142,17 +150,15 @@ html:has(.landing) {
     font-weight: 500;
   }
   .logo {
-    font-weight: 700;
-    letter-spacing: -0.052em;
+    display: flex;
     font-size: 31px;
-    gap: 8px;
   }
   .mast {
     display: grid;
     grid-template-columns: 55% 45%;
     align-items: center;
-    min-height: clamp(460px, 63svh, 655px);
-    padding: 12px 0 38px;
+    min-height: clamp(405px, 56svh, 590px);
+    padding: 4px 0 10px;
   }
   h1 {
     font-size: clamp(47px, min(5.55vw, 10.8svh), 82px);
@@ -181,7 +187,7 @@ html:has(.landing) {
   }
   .art svg {
     width: 100%;
-    max-height: clamp(407px, 57svh, 610px);
+    max-height: min(55svh, 600px);
     height: auto;
   }
   .art text {
@@ -197,10 +203,10 @@ html:has(.landing) {
       width: 90%;
     }
     .mast {
-      min-height: 445px;
+      min-height: 405px;
     }
     .art svg {
-      max-height: 48vw;
+      max-height: min(48vw, 55svh);
     }
   }
   @media (max-width: 780px) {
@@ -216,18 +222,14 @@ html:has(.landing) {
       gap: 18px;
     }
     .logo {
-      font-size: 26px;
-      gap: 6px;
-    }
-    .logo svg {
-      width: 26px;
+      font-size: 25px;
     }
     .mast {
       display: flex;
       flex-direction: column;
       text-align: center;
       min-height: 0;
-      padding: 28px 0 15px;
+      padding: 28px 0 6px;
       gap: 7px;
     }
     h1 {
@@ -301,10 +303,7 @@ html:has(.landing) {
     }
     .mast {
       min-height: 0;
-      padding: 10px 0 20px;
-    }
-    .art svg {
-      max-height: 55svh;
+      padding: 10px 0;
     }
     .pitch p {
       margin-top: 16px;
