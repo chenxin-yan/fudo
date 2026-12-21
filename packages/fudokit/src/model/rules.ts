@@ -111,12 +111,12 @@ export interface ActionRule<Name extends string> {
 type ExtraKeys<O> = O extends unknown ? Exclude<keyof O, keyof ActionOptions> : never;
 type ExplicitGuards<O> = O extends { readonly when: infer W } ? W : never;
 
-// A constrained generic predicate can satisfy the first branch directly.
-// Otherwise check all explicit guards together, not optional forwarded fields.
-// Without strict null checks only the runtime can distinguish undefined.
-type GuardCheck<O> =
-  | { readonly when: Predicate }
-  | (undefined extends Predicate ? unknown : undefined extends ExplicitGuards<O> ? never : unknown);
+// All predicates share keys, even generic subtypes. A union including undefined
+// has no common keys, so indexing yields never. With no explicit guards, G is
+// never and keyof never includes all keys. Unlike an undefined extends G test,
+// this also resolves for a narrowed generic guard in a conditional argument.
+// ReturnType<typeof action> instantiates the guard as unknown.
+type GuardCheck<G> = unknown extends G ? ActionOptions : Record<keyof G, ActionOptions>[keyof G];
 
 export function validateActionKeys(
   name: string,
@@ -135,7 +135,7 @@ export function validateActionKeys(
 
 export function action<Name extends string, const Options extends ActionOptions>(
   name: Name,
-  options: Options & Record<ExtraKeys<Options>, never> & GuardCheck<Options>,
+  options: Options & Record<ExtraKeys<Options>, never> & GuardCheck<ExplicitGuards<Options>>,
 ): ActionRule<Name> {
   validateActionKeys(name, options, 'options');
   const { updates, when, fairness } = options;
