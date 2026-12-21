@@ -71,13 +71,13 @@ async function launch(cwd: string, java: string, { signal, timeoutMs }: RunOptio
     addAbortListener(signal, () => {
       child.kill('SIGKILL');
     });
-  let timedOut = false;
+  let deadlineSent = false;
   const timer =
     timeoutMs === undefined
       ? undefined
       : setTimeout(() => {
           if (child.pid && !child.killed && child.exitCode === null && child.signalCode === null) {
-            timedOut = child.kill('SIGKILL');
+            deadlineSent = child.kill('SIGKILL');
           }
         }, timeoutMs);
 
@@ -89,6 +89,8 @@ async function launch(cwd: string, java: string, { signal, timeoutMs }: RunOptio
   abort?.[Symbol.dispose]();
   signal?.throwIfAborted();
   const { error, stdout, stderr } = await output.promise;
+  // A signal accepted by kill() can race with an already completed numeric exit.
+  const timedOut = deadlineSent && child.signalCode === 'SIGKILL';
   if (error && typeof error.code !== 'number' && !(timedOut && error.signal === 'SIGKILL')) {
     // execFile's message may include the full stderr, including Java option values.
     const reason = error.signal ?? error.code ?? 'process error';

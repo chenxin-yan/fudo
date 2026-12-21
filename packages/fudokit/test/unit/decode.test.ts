@@ -44,6 +44,7 @@ it.each([
   ['empty path', trace([], [])],
   ['out of order', trace([last], [])],
   ['missing field', trace([[1, {}]], [])],
+  ['extra field', trace([[1, { v: 's0', unknown: 1 }]], [])],
   ['unknown string', trace([[1, { v: 'constructor' }]], [])],
   ['unsafe integer', trace([[1, { v: Number.MAX_SAFE_INTEGER + 1 }]], [])],
   ['nested value', trace([[1, { v: [] }]], [])],
@@ -54,6 +55,34 @@ it.each([
   ['mismatched endpoint', trace([first, last], [[first, { name: 'a0' }, [2, { v: 's0' }]]])],
 ])('rejects a malformed counterexample: %s', (_, invalid) => {
   expect(() => decode({ ...deadlock, trace: invalid })).toThrow(CheckerError);
+});
+
+const progress = (markers: typeof deadlock.messages) =>
+  decode({
+    ...deadlock,
+    status: 13,
+    artifacts: { ...deadlock.artifacts, temporal: 'Opens' },
+    messages: [
+      { code: 2116, severity: 1, text: 'Temporal properties were violated.' },
+      ...markers,
+      { code: 2186, severity: 0, text: 'Finished' },
+    ],
+    trace: trace([first, last], [edge, [last, { name: 'a0' }, last]]),
+  });
+
+it('requires exactly one liveness marker consistent with the reported state count', () => {
+  const stutter = { code: 2218, severity: 4, text: '3: Stuttering' };
+  const back = { code: 2122, severity: 4, text: '2: Back to state: <a0 line 1>' };
+  expect(progress([stutter])).toMatchObject({ loop: { _tag: 'Stuttering' } });
+  for (const markers of [
+    [],
+    [stutter, back],
+    [back, back],
+    [stutter, stutter],
+    [{ ...stutter, text: '8: Stuttering' }],
+  ]) {
+    expect(() => progress(markers)).toThrow(CheckerError);
+  }
 });
 
 it.each([
