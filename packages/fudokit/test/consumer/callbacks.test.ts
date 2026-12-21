@@ -48,6 +48,10 @@ it.each([false, true])('requires presence checks for optional callbacks (enabled
   await Spec.build(Conditional(1));
 });
 
+function guardedAction<G extends Spec.Read<boolean>>(when: G, updates: ReadonlyArray<Spec.Update>) {
+  return Spec.action('Generic', { when, updates });
+}
+
 function forward(options: Spec.ActionOptions) {
   return Spec.action('Forwarded', options);
 }
@@ -72,6 +76,7 @@ it.each([true, false])('accepts typed options and narrow-before-call branches (e
         Spec.init(Expr.eq(ready, false)),
         Spec.action('Plain', plain),
         Spec.action('Guarded', guarded),
+        guardedAction(guard, updates),
         Spec.action('Conditional', maybe ? { updates, when: maybe } : { updates }),
         forward(enabled ? guarded : plain),
         copiedAction(updates),

@@ -108,12 +108,15 @@ export interface ActionRule<Name extends string> {
   readonly updates: ReadonlyArray<Update>;
 }
 
-// Check each branch, then reject the entire argument if even one branch
-// explicitly supplies an absent guard. Forwarded optional properties remain valid.
-type InvalidOptions<O> = O extends unknown
-  ? | Exclude<keyof O, keyof ActionOptions>
-    | (O extends { readonly when: infer W } ? (undefined extends W ? 'when' : never) : never)
-  : never;
+type ExtraKeys<O> = O extends unknown ? Exclude<keyof O, keyof ActionOptions> : never;
+type ExplicitGuards<O> = O extends { readonly when: infer W } ? W : never;
+
+// A constrained generic predicate can satisfy the first branch directly.
+// Otherwise check all explicit guards together, not optional forwarded fields.
+// Without strict null checks only the runtime can distinguish undefined.
+type GuardCheck<O> =
+  | { readonly when: Predicate }
+  | (undefined extends Predicate ? unknown : undefined extends ExplicitGuards<O> ? never : unknown);
 
 export function validateActionKeys(
   name: string,
@@ -132,7 +135,7 @@ export function validateActionKeys(
 
 export function action<Name extends string, const Options extends ActionOptions>(
   name: Name,
-  options: Options & Record<InvalidOptions<Options>, never>,
+  options: Options & Record<ExtraKeys<Options>, never> & GuardCheck<Options>,
 ): ActionRule<Name> {
   validateActionKeys(name, options, 'options');
   const { updates, when, fairness } = options;
