@@ -507,7 +507,6 @@
       gap: 10px;
       flex-direction: row;
       flex-wrap: wrap;
-      justify-content: center;
       padding-top: 13px;
     }
     .outcome .summary {
@@ -520,6 +519,7 @@
   @media (max-width: 540px) {
     #example .outcome {
       display: grid;
+      justify-content: center;
       justify-items: center;
     }
     .pair button {
