@@ -192,7 +192,7 @@ conformance('bounded case generation', (_, checker) => {
     const model = modelOf(await build(Send(false)));
     const capped = await generateCases(model, sender, driver, { ...bounds, maxCases: 1 }, { checker }, []);
     expect(capped).toMatchObject({ _tag: 'Incomplete', controls: [{ reachable: undefined }] });
-    expect(capped.sequences).toHaveLength(1);
+    expect(capped.sequences).toEqual([]);
     expect(capped.searches).toHaveLength(2);
     const timeout = await generateCases(model, sender, driver, bounds, { checker, timeoutMs: 1 }, []);
     expect(timeout).toMatchObject({

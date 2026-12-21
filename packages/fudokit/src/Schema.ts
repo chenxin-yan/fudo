@@ -145,6 +145,23 @@ async function validate<O>(schema: Validator<unknown, O>, value: unknown, key?: 
   }
 }
 
+// Standard Schema does not cancel a running validator. Stop waiting, remove
+// the listener and leave the race attached to any late rejection.
+export async function decodeWithSignal<T>(run: () => Promise<T>, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  if (!signal) {
+    return run();
+  }
+  const interrupted = Promise.withResolvers<never>();
+  const abort = () => interrupted.reject(signal.reason);
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    return await Promise.race([run(), interrupted.promise]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}
+
 // Return the envelope: resolving directly to a thenable output would change its type.
 export async function decode<O>(schema: Validator<unknown, O>, value: unknown): Promise<{ readonly value: O }> {
   const result = await validate(schema, value);

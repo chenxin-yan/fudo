@@ -1,7 +1,7 @@
 import { canonical, invalid } from '../canonical.ts';
 import type { Path } from '../canonical.ts';
 import type { Boundary } from '../model/projection.ts';
-import { InputError } from '../Schema.ts';
+import { decodeWithSignal, InputError } from '../Schema.ts';
 import { scenarioId } from './identity.ts';
 import { array, document, record } from './json.ts';
 import type { Attempt, History, Identity, Input, Observation, Prepared, Request, Scenario } from './types.ts';
@@ -44,7 +44,12 @@ export function makeScenario({ instanceId, projectionId, revision }: Identity, s
 }
 
 /** Decode a separate copy once. A transform may modify its input or return a non-JSON object. */
-export async function prepare(data: unknown, id: Identity, boundary: Boundary): Promise<Prepared> {
+export async function prepare(
+  data: unknown,
+  id: Identity,
+  boundary: Boundary,
+  signal?: AbortSignal,
+): Promise<Prepared> {
   const raw = header(data, id, 'scenario/1', ['steps']);
   if (!array(raw.steps) || !raw.steps.length) {
     invalid(['steps'], 'Expected one or more steps');
@@ -57,7 +62,10 @@ export async function prepare(data: unknown, id: Identity, boundary: Boundary): 
     if (control !== null && (typeof control !== 'string' || !control.trim())) {
       invalid([...path, 'control'], 'Expected a control name or null');
     }
-    const decoded = await at([...path, 'command'], () => boundary.decodeCommand(structuredClone(command)));
+    const decoded = await decodeWithSignal(
+      () => at([...path, 'command'], () => boundary.decodeCommand(structuredClone(command))),
+      signal,
+    );
     if (!command || typeof command !== 'object' || array(command) || command.name !== decoded.name) {
       invalid([...path, 'command', 'name'], 'Expected the original command name');
     }

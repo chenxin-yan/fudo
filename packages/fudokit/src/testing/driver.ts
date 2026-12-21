@@ -104,14 +104,19 @@ function isHandler(value: unknown): value is (...args: Array<unknown>) => Result
 
 async function invoke(commands: Session['commands'], request: Request, boundary: Boundary, context: Context) {
   const { name } = request;
-  const run = Object.hasOwn(commands, name) ? commands[name] : undefined;
+  // Class methods live on the prototype. Never supply a default Object method as a handler.
+  let owner: object | null = commands;
+  while (owner && owner !== Object.prototype && !Object.hasOwn(owner, name)) {
+    owner = Reflect.getPrototypeOf(owner);
+  }
+  const run = owner && owner !== Object.prototype ? commands[name] : undefined;
   if (!isHandler(run)) {
     throw new Error(`Missing command handler: ${name}`);
   }
   context.signal.throwIfAborted();
   const label = `Handler ${name} at attempt ${context.attempt}`;
   const outcome = await call(label, () =>
-    Object.hasOwn(request, 'payload') ? run(request.payload, context) : run(context),
+    Object.hasOwn(request, 'payload') ? run.call(commands, request.payload, context) : run.call(commands, context),
   );
   const allowed = boundary.outcomes[name];
   if (typeof outcome !== 'string' || !(allowed === 'atomic' ? outcome === name : allowed?.includes(outcome))) {
@@ -148,20 +153,28 @@ export async function execute(
       }
       const hook = { attempt, control, calls: 0 };
       pending = hook;
+      let completed = false;
       const context: Context = {
         signal,
         attempt,
         control,
         fired: () => {
           hook.calls++;
+          if (completed) {
+            failure ??= new Error(`Late control at attempt ${attempt}`);
+          }
         },
       };
       const outcome = await invoke(session.commands, decoded, boundary, context);
+      completed = true;
       signal.throwIfAborted();
       if (hook.calls !== (control === null ? 0 : 1)) {
         throw new Error(`Expected ${control ?? 'no control'} at attempt ${attempt}, fired ${hook.calls} times`);
       }
       const observed = await observe(session, boundary, signal, { outcome, attempt });
+      if (failure) {
+        throw failure;
+      }
       attempts.push({ attempt, command, outcome, fired: control, observed });
       pending = undefined;
     }
