@@ -9,8 +9,10 @@ import type { Rule, Views } from './rules.ts';
 import { bindCallback, entriesOf, invalid, segment, validateTerm } from './validate.ts';
 
 export type Fields = Readonly<Record<string, Domain>>;
+// A computed key is not guaranteed to exist, even without noUncheckedIndexedAccess.
+export type MissingKey<K extends PropertyKey> = Record<never, never> extends Record<K, 1> ? undefined : never;
 export type Handles<S extends Fields> = {
-  readonly [K in keyof S]: Handle<S[K], K>;
+  readonly [K in keyof S]: Handle<S[K], K> | MissingKey<K>;
 };
 type Handle<D, K> = D extends Domain ? State<Out<D>, `${K & (string | number)}`> : never;
 export type Scope = ReadonlyArray<string | number>;
