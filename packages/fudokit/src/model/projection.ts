@@ -34,9 +34,16 @@ type Varies<K extends string> = Record<never, never> extends Record<K, true> ? t
 // a choice of projections to just Object's constructor or just the scalar.
 type Prototype = typeof Object.prototype;
 type LegacyKey = '__proto__' | '__defineGetter__' | '__defineSetter__' | '__lookupGetter__' | '__lookupSetter__';
-type EmptyObservation<Fields> = {
-  readonly [K in keyof Fields]?: K extends keyof Prototype ? Prototype[K] : K extends LegacyKey ? unknown : never;
-};
+// Only an empty selection needs negative properties for ordinary keys.
+// Otherwise it would behave like {} and absorb a more specific object type.
+type AbsentKeys<Fields, Selected> = Exclude<keyof Fields, Selected | keyof Prototype> &
+  ([Selected] extends [never] ? string : LegacyKey);
+type FixedObservation<Fields, Selected extends keyof Fields> = Readonly<
+  Pick<Fields, Selected> &
+    Pick<Prototype, Exclude<keyof Fields & keyof Prototype, Selected>> & {
+      [K in AbsentKeys<Fields, Selected>]?: K extends LegacyKey ? unknown : never;
+    }
+>;
 
 // A variable list or even one computed key cannot guarantee a fixed object shape.
 type Observed<Fields, Keys extends ReadonlyArray<keyof Fields & string>> =
@@ -46,9 +53,7 @@ type Observed<Fields, Keys extends ReadonlyArray<keyof Fields & string>> =
       ? unknown
       : true extends { [I in keyof Keys]: Varies<Keys[I]> }[number]
         ? unknown
-        : Keys extends readonly []
-          ? EmptyObservation<Fields>
-          : Readonly<Pick<Fields, Keys[number]>>;
+        : FixedObservation<Fields, Keys[number]>;
 
 interface Decoders<C, O> {
   readonly decodeCommand: (data: unknown) => Promise<C>;
