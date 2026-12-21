@@ -25,7 +25,9 @@ export function read<A extends Scalar>(target: State<A>): Read<A> {
   return Object.freeze(Object.assign({ [node]: targetOf(target), [view]: true as const }, proto));
 }
 
-export type Views = Readonly<Record<string, Read<Scalar> | ((...args: Array<never>) => Update)>>;
+// Plain --strict can infer an omitted view as an optional undefined key.
+// Assembly still rejects an explicitly present undefined value.
+export type Views = Readonly<Record<string, Read<Scalar> | ((...args: Array<never>) => Update) | undefined>>;
 
 export function isRead(value: unknown): value is Read<Scalar> {
   return typeof value === 'object' && value !== null && view in value;
