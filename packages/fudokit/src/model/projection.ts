@@ -172,16 +172,26 @@ type Classified<C, R extends Roles> =
   | R['excluded'][number]
   | Named<R['outcomes'][keyof R['outcomes']]>;
 
-// Only literal commands are definitely unavailable as completions. Excluding an
-// entire string or template pattern would also exclude distinct computed actions.
-type Replies<M extends Meta, C extends string> = Completion<Exclude<Root<M>, keyof Known<Record<C, true>>>>;
-type CheckRoles<M extends Meta, C extends string, R extends Roles> = {
-  readonly outcomes: Record<Exclude<keyof Known<R['outcomes']>, C>, never> &
-    Readonly<Record<string, Replies<M, C>>> &
-    (string extends keyof R['outcomes'] ? unknown : Record<C, Replies<M, C>>);
-} & (Exclude<M['commands'], Classified<C, R>> extends never
+// A tuple slot selects one request, not every member of its possible name union.
+// Exclude only names that are guaranteed to be commands in this selection.
+type FixedRequests<C extends ReadonlyArray<Binding>> = {
+  [K in keyof C & `${number}`]: true extends Varies<Request<C[K]>['name']> ? never : Request<C[K]>['name'];
+}[keyof C & `${number}`];
+
+type CheckRoles<
+  M extends Meta,
+  C extends ReadonlyArray<Binding>,
+  R extends Roles,
+  Possible extends string = Request<C[number]>['name'],
+  Fixed extends string = FixedRequests<C>,
+  Reply = Completion<Exclude<Root<M>, Fixed>>,
+> = {
+  readonly outcomes: Record<Exclude<keyof Known<R['outcomes']>, Possible>, never> &
+    Readonly<Record<string, Reply>> &
+    (string extends keyof R['outcomes'] ? unknown : Record<Fixed, Reply>);
+} & (Exclude<M['commands'], Classified<Possible, R>> extends never
   ? unknown
-  : { readonly missingActions: Exclude<M['commands'], Classified<C, R>> });
+  : { readonly missingActions: Exclude<M['commands'], Classified<Possible, R>> });
 
 function names(values: unknown, path: string) {
   if (!Array.isArray(values)) {
@@ -280,7 +290,7 @@ export function project<
   const R extends Roles<NoInfer<M>['actions']>,
 >(
   definition: Definition<N, Args, M, I>,
-  options: Selection<C, O> & R & CheckRoles<NoInfer<M>, Request<NoInfer<C>[number]>['name'], R>,
+  options: Selection<C, O> & R & CheckRoles<NoInfer<M>, NoInfer<C>, R>,
 ): Conformance<
   Instance<N, M>,
   Request<C[number]>,
