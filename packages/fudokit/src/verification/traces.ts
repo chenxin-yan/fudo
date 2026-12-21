@@ -79,8 +79,12 @@ function decoder(fields: Array<Field>, depth = 0): Decoder {
   if (items.length) {
     return (values, unchecked) => Object.freeze(items.map(read => read(values, unchecked)));
   }
-  return (values, unchecked) =>
-    Object.freeze(Object.fromEntries(entries.map(([key, read]) => [key, read(values, unchecked)])));
+  return (values, unchecked) => {
+    const state = Object.fromEntries(entries.map(([key, read]) => [key, read(values, unchecked)] as const));
+    // An absent optional mount must read as absent even if named toString or constructor.
+    Object.setPrototypeOf(state, null);
+    return Object.freeze(state);
+  };
 }
 
 function nonempty(steps: ReadonlyArray<Step>): steps is readonly [Step, ...Array<Step>] {
