@@ -52,6 +52,10 @@ function guardedAction<G extends Spec.Read<boolean>>(when: G, updates: ReadonlyA
   return Spec.action('Generic', { when, updates });
 }
 
+function optionalAction<G extends Spec.Read<boolean>>(when: G | undefined, updates: ReadonlyArray<Spec.Update>) {
+  return Spec.action('Optional', when ? { when, updates } : { updates });
+}
+
 function forward(options: Spec.ActionOptions) {
   return Spec.action('Forwarded', options);
 }
@@ -77,6 +81,7 @@ it.each([true, false])('accepts typed options and narrow-before-call branches (e
         Spec.action('Plain', plain),
         Spec.action('Guarded', guarded),
         guardedAction(guard, updates),
+        optionalAction(maybe, updates),
         Spec.action('Conditional', maybe ? { updates, when: maybe } : { updates }),
         forward(enabled ? guarded : plain),
         copiedAction(updates),
