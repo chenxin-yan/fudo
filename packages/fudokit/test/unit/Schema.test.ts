@@ -61,6 +61,22 @@ it('preserves vendor paths and distinguishes a rejected decoder from invalid dat
   });
 });
 
+it('keeps the field path when reading an input property fails', async () => {
+  const failure = new Error('bad property');
+  const input = struct({ count: natural() });
+  await expect(
+    decode(input, {
+      get count() {
+        throw failure;
+      },
+    }),
+  ).rejects.toMatchObject({
+    _tag: 'InputError',
+    issues: [{ path: ['count'] }],
+    cause: failure,
+  });
+});
+
 it('requires exact own fields and treats prototype names as data', async () => {
   const input = struct({ ['__proto__']: boolean() });
   const data = { ['__proto__']: false };

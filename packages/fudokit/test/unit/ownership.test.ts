@@ -20,6 +20,74 @@ it('rejects symbol declarations instead of skipping a fragment or field', async 
   expect(() => Spec.fragment({ state: hidden, rules: () => [] })).toThrow(/hidden/u);
 });
 
+it('rejects inherited mounts and explicitly undefined entries rather than dropping a rule', async () => {
+  const Part = Spec.fragment({ state: { on: Schema.boolean() }, rules: ({ on }) => [Spec.init(Expr.eq(on, true))] });
+  for (const entry of [{ __proto__: Part }, { store: undefined }]) {
+    const M = Spec.define('Model', {
+      state: { flag: Schema.boolean() },
+      parts: () => entry,
+      rules: ({ flag }) => [Spec.init(Expr.eq(flag, false))],
+    });
+    await expect(Spec.build(M())).rejects.toThrow(/parts/u);
+  }
+});
+
+it('does not treat inherited properties as present optional mounts', async () => {
+  const Part = Spec.fragment({
+    state: { on: Schema.boolean() },
+    rules: ({ on }) => [Spec.init(Expr.eq(on, true))],
+    expose: ({ on }) => ({ reset: () => Spec.set(on, false) }),
+  });
+  const M = Spec.define('Model', {
+    input: Schema.boolean(),
+    state: { flag: Schema.boolean() },
+    parts: enabled => ({ ...(enabled && { toString: Part }) }),
+    rules: ({ flag }, _, { toString: store }) => [
+      Spec.init(Expr.eq(flag, false)),
+      ...(store ? [Spec.action('Reset', { updates: [store.reset()] })] : []),
+    ],
+  });
+  await expect(Spec.build(M(false))).resolves.toMatchObject({ name: 'Model' });
+  await expect(Spec.build(M(true))).resolves.toMatchObject({ name: 'Model' });
+});
+
+it('rejects a sibling read hidden inside a fragment predicate', async () => {
+  let first: Spec.State<boolean> | undefined;
+  const Child = Spec.fragment({
+    state: { on: Schema.boolean() },
+    rules: ({ on }) => [Spec.init(Expr.eq(on, true)), Spec.invariant('Own', Expr.not((first ??= on)))],
+  });
+  const M = Spec.define('M', { state: {}, parts: () => ({ nodes: Spec.each(2, Child) }), rules: () => [] });
+  await expect(Spec.build(M())).rejects.toThrow(/another fragment/u);
+});
+
+it('captures a copied exposed update before the caller can redirect it', async () => {
+  const Store = Spec.fragment({
+    state: { on: Schema.boolean() },
+    rules: ({ on }) => [Spec.init(Expr.eq(on, true))],
+    expose: ({ on }) => ({ reset: () => ({ ...Spec.set(on, false) }) }),
+  });
+  const M = Spec.define('Model', {
+    state: { n: Schema.natural() },
+    parts: () => ({ store: Store }),
+    rules: ({ n }, _, { store }) => {
+      const reset = store.reset();
+      expect(() => Object.assign(reset, Spec.set(n, 1))).toThrow(TypeError);
+      return [Spec.init(Expr.eq(n, 0)), Spec.action('Reset', { updates: [reset] })];
+    },
+  });
+  await Spec.build(M());
+});
+
+it('rejects unknown rule kinds instead of compiling stabilization', async () => {
+  const M = Spec.define('Model', {
+    state: { on: Schema.boolean() },
+    // @ts-expect-error unknown rule from JavaScript
+    rules: ({ on }) => [Spec.init(Expr.eq(on, true)), { kind: 'other', name: 'Other', predicate: on }],
+  });
+  await expect(Spec.build(M())).rejects.toThrow(/Unknown rule/u);
+});
+
 it('rejects sibling writes from a fragment-local action', async () => {
   let first: Spec.State<boolean> | undefined;
   const Node = Spec.fragment({
