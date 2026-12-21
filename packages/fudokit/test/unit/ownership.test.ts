@@ -51,6 +51,35 @@ it('does not treat inherited properties as present optional mounts', async () =>
   await expect(Spec.build(M(true))).resolves.toMatchObject({ name: 'Model' });
 });
 
+it('rejects a misspelled guard even on a spread copy of an action', async () => {
+  const Model = Spec.define('Typo', {
+    state: { on: Schema.boolean() },
+    rules: ({ on }) => [
+      Spec.init(Expr.eq(on, false)),
+      { ...Spec.action('Go', { updates: [Spec.set(on, on)] }), whne: on },
+    ],
+  });
+  await expect(Spec.build(Model())).rejects.toMatchObject({ _tag: 'InvalidModel', path: 'actions.Go.whne' });
+});
+
+it('cannot redirect a read by reusing a mutable copy for another mount', async () => {
+  let shared: Spec.Read<boolean> | undefined;
+  const Child = Spec.fragment({
+    state: { on: Schema.boolean() },
+    rules: ({ on }) => [Spec.init(Expr.eq(on, false))],
+    expose: ({ on }) => {
+      shared = shared ? Object.assign(shared, Spec.read(on)) : { ...Spec.read(on) };
+      return { on: shared };
+    },
+  });
+  const Pair = Spec.define('Pair', {
+    state: {},
+    parts: () => ({ left: Child, right: Child }),
+    rules: (_, __, { left }) => [Spec.invariant('Left', left.on)],
+  });
+  await expect(Spec.build(Pair())).rejects.toMatchObject({ _tag: 'InvalidModel', path: 'left.on' });
+});
+
 it('rejects a sibling read hidden inside a fragment predicate', async () => {
   let first: Spec.State<boolean> | undefined;
   const Child = Spec.fragment({

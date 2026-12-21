@@ -4,7 +4,7 @@ import { checkWrite } from './domain.ts';
 import { checkInitialLiterals, validateInit } from './init.ts';
 import { assignment, declarations, node } from './nodes.ts';
 import type { Action, Expr, Expression, Invariant, Model, State, StateNode, Temporal } from './nodes.ts';
-import { captureOperation, captureUpdates, handle, isRead, unconditional } from './rules.ts';
+import { captureOperation, captureUpdates, handle, isRead, unconditional, validateActionKeys } from './rules.ts';
 import type { Rule, Views } from './rules.ts';
 import { bindCallback, entriesOf, invalid, segment, validateTerm } from './validate.ts';
 
@@ -100,7 +100,11 @@ export class Assembly {
       if (!isRead(value)) {
         invalid(name, 'Expose a read view or an operation, not a writable handle');
       }
-      this.fields.set(name, local(name, value[node]));
+      const field = local(name, value[node]);
+      if (!Object.isFrozen(value) || Object.getOwnPropertyDescriptor(value, node)?.value !== field) {
+        invalid(name, 'Expose the immutable read returned by Spec.read, not a mutable or inherited wrapper');
+      }
+      this.fields.set(name, field);
       return [key, value];
     });
     const exposed = Object.fromEntries(entries);
@@ -170,6 +174,7 @@ export class Assembly {
       }
       const name = qualify(scope, segment(rule.name, rule.kind));
       if (rule.kind === 'action') {
+        validateActionKeys(name, rule, 'rule');
         this.action(scope, name, rule);
         if (!scope.length) {
           this.commands.add(name);

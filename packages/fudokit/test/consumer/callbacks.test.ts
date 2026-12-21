@@ -62,6 +62,9 @@ it.each([true, false])('accepts typed options and narrow-before-call branches (e
       const guard = Spec.read(ready);
       const maybe = views.gate.ready;
       const plain: Spec.ActionOptions = { updates };
+      // @ts-expect-error the other branch must not hide a potentially absent guard
+      const unsafe = () => Spec.action('Go', enabled ? { updates, when: maybe } : { updates });
+      expectTypeOf(unsafe).toBeFunction();
       const guarded: Spec.ActionOptions = { updates, when: guard };
       // @ts-expect-error a misspelled guard must not silently become unconditional
       expect(() => Spec.action('Typo', { updates, whne: guard })).toThrow(Spec.InvalidModel);
