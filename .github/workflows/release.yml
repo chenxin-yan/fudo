@@ -100,8 +100,18 @@ jobs:
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
 
-  deploy-web:
+  rust:
     needs: publish
+    if: needs.publish.outputs.published == 'true'
+    uses: $/.github/workflows/release-crate.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      publish: true
+
+  deploy-web:
+    needs: [publish, rust]
     if: needs.publish.outputs.published == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -112,6 +122,18 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
+      - name: Require both released versions before deploying
+        shell: bash
+        env:
+          CRATE_VERSION: ${{ needs.rust.outputs.version }}
+        run: |
+          npm_version=$(jq -er '.version' packages/fudokit/package.json)
+          echo "Checking npm fudokit@$npm_version and crates.io fudokit $CRATE_VERSION"
+          published=$(npm view "fudokit@$npm_version" version)
+          test "$published" = "$npm_version"
+          # Ask Cargo outside the checkout so it cannot resolve the local package.
+          cd "$RUNNER_TEMP" || exit 1
+          cargo info --registry crates-io "fudokit@${CRATE_VERSION:?}"
       - name: Build the website
         run: pnpm --filter web build
       - name: Deploy fudokit.com
