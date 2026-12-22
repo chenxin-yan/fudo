@@ -12,6 +12,11 @@ import type {
 // Leave return types inferred: a downstream package must be able to emit and read these declarations.
 export const partialModel = (error: ModelCheckError) => error.partial;
 export const partialHistory = (error: HistoryCheckError) => error.partial;
+export const fullEvidence = (error: HistoryCheckError) => error.partial.full.evidence;
+export const modelTrace = (error: ModelCheckError) =>
+  'trace' in error.partial.safety ? error.partial.safety.trace : undefined;
+export const loop = (error: ModelCheckError) =>
+  'loop' in error.partial.safety ? error.partial.safety.loop : undefined;
 export const wire = parse('{}');
 export const steps = (scenario: Scenario) => scenario.steps;
 export const attempts = (history: History) => history.attempts;
