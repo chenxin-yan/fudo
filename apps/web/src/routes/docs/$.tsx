@@ -81,17 +81,22 @@ function Content({
   const MDX = page.body;
 
   return (
-    <DocsPage toc={toc}>
-      <DocsTitle>{title}</DocsTitle>
-      <DocsDescription>{description}</DocsDescription>
-      <div className="flex flex-row gap-2 items-center border-b -mt-4 pb-6">
-        <MarkdownCopyButton markdownUrl={markdownUrl} />
-        <ViewOptionsPopover
-          markdownUrl={markdownUrl}
-          githubUrl={`https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/apps/web/content/docs/${encodeURI(path)}`}
-        />
-      </div>
-      <DocsBody>
+    <DocsPage toc={toc} footer={{ className: 'docs-pagination' }}>
+      <header className="docs-heading">
+        <DocsTitle>
+          {title}
+          {!/[.!?]$/.test(title) && <span aria-hidden="true">.</span>}
+        </DocsTitle>
+        <DocsDescription>{description}</DocsDescription>
+        <div className="docs-actions">
+          <MarkdownCopyButton markdownUrl={markdownUrl} />
+          <ViewOptionsPopover
+            markdownUrl={markdownUrl}
+            githubUrl={`https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/apps/web/content/docs/${encodeURI(path)}`}
+          />
+        </div>
+      </header>
+      <DocsBody className="docs-prose">
         <MDX components={useMDXComponents()} />
       </DocsBody>
     </DocsPage>

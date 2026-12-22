@@ -16,7 +16,10 @@ export const Route = createRootRoute({
         title: `${appName} – Formal verification toolkit`,
       },
     ],
-    links: [{ rel: 'stylesheet', href: appCss }],
+    links: [
+      { rel: 'stylesheet', href: appCss },
+      { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+    ],
   }),
   component: RootComponent,
 });

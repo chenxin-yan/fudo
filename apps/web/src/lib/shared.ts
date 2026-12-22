@@ -1,6 +1,6 @@
 import { createGetUrl } from 'fumadocs-core/source';
 
-export const appName = 'Fudo';
+export const appName = 'FudoKit';
 export const siteOrigin = 'https://fudokit.com';
 export const docsRoute = '/docs';
 const docsImageRoute = '/og/docs';
