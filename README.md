@@ -59,7 +59,7 @@ Vite+ runs each project's `:task` definitions from its own `vite.config.ts`. Sha
 
 In `packages/fudokit`, name tests `*.test.ts` and put them in `test/unit/`, `test/runtime/` or `test/consumer/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
 
-To run the official TLC integration and consumer implementation suites, [provision Java 21 and the JAR](packages/fudokit/README.md#operator-setup-and-timeouts) and run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm test`. Set `TLC_JAVA` to select a Java executable instead of `java` on `PATH`. The test suite passes these settings to `Tlc.make`; the library does not read them. CI runs the JVM cases. Local runs without `TLA2TOOLS_JAR` skip them.
+To run the official TLC integration and consumer implementation suites, [provision Java 21 and the JAR](packages/fudokit/README.md#operator-setup-and-timeouts) and run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm test`. Set `TLC_JAVA` to select a Java executable instead of `java` on `PATH`. The test suite passes these settings to `createTlcChecker`; the library does not read them. CI runs the JVM cases. Local runs without `TLA2TOOLS_JAR` skip them.
 
 To also run the cross-language Rust interoperability checks (Stage A saved pair and Stage B generated suite validation), build [`packages/fudokit/test/fixtures/payment/rust`](packages/fudokit/test/fixtures/payment/README.md) with Cargo and pass the absolute binary path in `FUDOKIT_PAYMENT_FIXTURE`. Ordinary TypeScript consumers do not need Cargo.
 

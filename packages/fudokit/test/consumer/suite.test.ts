@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { Spec } from 'fudokit';
 import type { Checker } from 'fudokit';
-import { Tlc } from 'fudokit/checker/tlc';
+import { createTlcChecker } from 'fudokit/checker/tlc';
 import { check, assert, generate } from 'fudokit/testing';
 import type { Driver } from 'fudokit/testing';
 import { describe, expect, test } from 'vite-plus/test';
@@ -12,7 +12,7 @@ import { bounds, Client, Payment, definePayment, clientFor, capabilities } from 
 import { sqlitePayments } from './sqlite.ts';
 
 const jar = process.env.TLA2TOOLS_JAR;
-const checker = Tlc.make({ java: process.env.TLC_JAVA ?? 'java', jar: jar ?? '' });
+const checker = createTlcChecker({ java: process.env.TLC_JAVA ?? 'java', jar: jar ?? '' });
 const saved = readFileSync(new URL('../fixtures/payment/scenario.json', import.meta.url), 'utf8');
 const driver = sqlitePayments(transactional);
 const options = { checker, driver, projection: Client };

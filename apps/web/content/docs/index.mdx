@@ -25,13 +25,13 @@ Install `fudokit` as a development dependency, then provision Java 21 and the of
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
 ```
 
-`fudokit/checker/tlc` verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs TLC in an isolated temporary directory. Supply the Java executable and JAR explicitly to `Tlc.make`.
+`fudokit/checker/tlc` verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs TLC in an isolated temporary directory. Supply the Java executable and JAR explicitly to `createTlcChecker`.
 
 Use `Spec.assert` in tests that require a pass, and call `Spec.check` directly when asserting an expected violation so TypeScript preserves the model’s exact state and trace types without casting a caught `Spec.VerificationError`:
 
 ```ts
 import { Expr, Schema, Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker/tlc';
+import { createTlcChecker } from 'fudokit/checker/tlc';
 
 const Counter = Spec.define('Counter', {
   input: Schema.struct({ limit: Schema.natural(), stride: Schema.natural() }),
@@ -47,7 +47,7 @@ const Counter = Spec.define('Counter', {
   ],
 });
 
-const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const checker = createTlcChecker({ java: 'java', jar: './tla2tools.jar' });
 
 // Passing regression test (throws Spec.VerificationError with report on non-pass)
 await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker, timeoutMs: 30_000 });

@@ -1,6 +1,7 @@
 import { Expr, Schema, Spec } from 'fudokit';
 import type { Checker } from 'fudokit';
-import { Tlc } from 'fudokit/checker/tlc';
+import { createTlcChecker } from 'fudokit/checker/tlc';
+import type { TlcOptions } from 'fudokit/checker/tlc';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 import { Flag } from './authoring.ts';
@@ -66,7 +67,8 @@ it('rejects unexpected arguments, including explicit undefined, before running a
 });
 
 it('requires an explicit checker and rejects pre-aborted checks before starting Java', async () => {
-  const checker: Checker = Tlc.make({ java: 'does-not-exist', jar: 'missing.jar' });
+  expectTypeOf(createTlcChecker).toEqualTypeOf<(options: TlcOptions) => Checker>();
+  const checker: Checker = createTlcChecker({ java: 'does-not-exist', jar: 'missing.jar' });
   const controller = new AbortController();
   controller.abort();
   await expect(Spec.check(Flag(), { checker, signal: controller.signal })).rejects.toBe(controller.signal.reason);

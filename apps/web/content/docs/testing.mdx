@@ -95,13 +95,13 @@ Copy `billing.ts`, `payment.ts` and `sqlite.ts` from the [consumer example](http
 
 ```ts
 import { test } from 'vitest';
-import { Tlc } from 'fudokit/checker/tlc';
+import { createTlcChecker } from 'fudokit/checker/tlc';
 import * as Cases from 'fudokit/testing';
 import { transactional, pay } from './billing.ts';
 import { Client, Payment, bounds } from './payment.ts';
 import { sqlitePayments } from './sqlite.ts';
 
-const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const checker = createTlcChecker({ java: 'java', jar: './tla2tools.jar' });
 
 test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
   await Cases.assert(Payment(), {

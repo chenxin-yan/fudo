@@ -5,14 +5,14 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { Expr, Schema, Spec } from '../../src/index.ts';
-import { Tlc } from '../../src/Tlc.ts';
+import { createTlcChecker } from '../../src/Tlc.ts';
 import { checkWith, tlc, tlcOptions } from './providers.ts';
 import { Retry } from './retry.ts';
 
 vi.mock('node:child_process', { spy: true });
 
 it.each(['', 'missing.jar', 'package.json'])('rejects an unprovisioned or mismatched jar %s', async jar => {
-  const check = checkWith(Tlc.make({ ...tlcOptions, jar }));
+  const check = checkWith(createTlcChecker({ ...tlcOptions, jar }));
   await expect(check(Retry(true))).rejects.toBeInstanceOf(Spec.CheckerError);
 });
 
@@ -148,7 +148,8 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
   it('keeps budget exhaustion and JVM failures separate', async () => {
     expect(await check(Retry(true), { timeoutMs: 1 })).toMatchObject({ _tag: 'Inconclusive', reason: 'timeout' });
     for (const java of ['missing-java', 'false', 'java\0']) {
-      await expect(checkWith(Tlc.make({ ...tlcOptions, java }))(Retry(true))).rejects.toBeInstanceOf(Spec.CheckerError);
+      const checkJava = checkWith(createTlcChecker({ ...tlcOptions, java }));
+      await expect(checkJava(Retry(true))).rejects.toBeInstanceOf(Spec.CheckerError);
     }
   });
 });

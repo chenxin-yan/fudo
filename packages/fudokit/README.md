@@ -8,7 +8,7 @@ Install `fudokit` as a development dependency and [provision Java 21 and TLC v1.
 
 ```ts
 import { Expr, Schema, Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker/tlc';
+import { createTlcChecker } from 'fudokit/checker/tlc';
 
 const Counter = Spec.define('Counter', {
   input: Schema.struct({ limit: Schema.natural(), stride: Schema.natural() }),
@@ -24,7 +24,7 @@ const Counter = Spec.define('Counter', {
   ],
 });
 
-const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const checker = createTlcChecker({ java: 'java', jar: './tla2tools.jar' });
 await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker, timeoutMs: 30_000 });
 // 1 initial state, 11 distinct states
 ```
@@ -175,7 +175,7 @@ The [runnable SQLite example](https://github.com/chenxin-yan/fudo/tree/main/pack
 - `workflow.test.ts` runs the public API in Vitest. With those files next to the test, the passing test is:
 
 ```ts
-import { Tlc } from 'fudokit/checker/tlc';
+import { createTlcChecker } from 'fudokit/checker/tlc';
 import * as Cases from 'fudokit/testing';
 import { test } from 'vitest';
 
@@ -183,7 +183,7 @@ import { pay, transactional } from './billing.ts';
 import { bounds, capabilities, Client, Payment } from './payment.ts';
 import { sqlitePayments } from './sqlite.ts';
 
-const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const checker = createTlcChecker({ java: 'java', jar: './tla2tools.jar' });
 const options = { checker, projection: Client };
 
 test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
@@ -334,7 +334,7 @@ Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/t
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
 ```
 
-The `fudokit/checker/tlc` entry point is the Node.js provider. The separate `fudokit/testing` utilities also require Node.js for hashing and byte decoding. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `Tlc.make`. To use an environment variable (such as `TLA2TOOLS_JAR` or `TLC_JAVA`), read it in your test entry point.
+The `fudokit/checker/tlc` entry point is the Node.js provider. The separate `fudokit/testing` utilities also require Node.js for hashing and byte decoding. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `createTlcChecker`. To use an environment variable (such as `TLA2TOOLS_JAR` or `TLC_JAVA`), read it in your test entry point.
 
 ### Timeouts and cancellation
 

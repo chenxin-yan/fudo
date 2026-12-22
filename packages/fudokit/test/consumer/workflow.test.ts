@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import { Expr, Schema, Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker/tlc';
+import { createTlcChecker } from 'fudokit/checker/tlc';
 import { CaseError, assert, check, canonical } from 'fudokit/testing';
 import { describe, expect, test } from 'vitest';
 
@@ -14,7 +14,7 @@ const jar = process.env.TLA2TOOLS_JAR;
 if (process.env.CI && !jar) {
   throw new Error('CI requires TLA2TOOLS_JAR for the implementation tests');
 }
-const checker = Tlc.make({ java: process.env.TLC_JAVA ?? 'java', jar: jar ?? '' });
+const checker = createTlcChecker({ java: process.env.TLC_JAVA ?? 'java', jar: jar ?? '' });
 const saved = readFileSync(new URL('../fixtures/payment/scenario.json', import.meta.url), 'utf8');
 const options = { checker, projection: Client, driver: sqlitePayments(transactional) };
 
