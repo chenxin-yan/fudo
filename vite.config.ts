@@ -13,8 +13,8 @@ export default defineConfig({
     arrowParens: 'avoid',
     sortImports: true,
     sortPackageJson: false,
-    // mise generates its lock files; reformatting them would break their digests.
-    ignorePatterns: ['.github/**', '.mise/**', 'mise.lock', routeTree],
+    // mise and Changesets own these generated files.
+    ignorePatterns: ['.github/**', '.mise/**', 'mise.lock', '**/CHANGELOG.md', routeTree],
   },
   lint: {
     extends: [cloudflare],
