@@ -11,6 +11,7 @@ import { validateHistory } from './testing/history.ts';
 import type { Validation } from './testing/history.ts';
 import type { Bounds, Capabilities, History, Scenario } from './testing/types.ts';
 import { canonical, identity, prepare, readHistory } from './testing/wire.ts';
+import { diagnostic as modelDiagnostic } from './verification/assert.ts';
 import { checkModel } from './verification/check.ts';
 import type { RunOptions } from './verification/check.ts';
 import { typed } from './verification/traces.ts';
@@ -293,7 +294,7 @@ function diagnostic(report: Report) {
   }
   const model = report.model;
   if (model && model._tag !== 'Passed') {
-    return `Model ${model._tag}: ${'property' in model ? model.property : model.reason}`;
+    return `Model ${modelDiagnostic(model)}`;
   }
   return `${report._tag}${result ? ` in case ${index + 1}` : ''}: ${report.gaps.join('; ') || 'see report for evidence'}`;
 }

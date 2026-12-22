@@ -1,0 +1,22 @@
+{
+  "format": "scenario/1",
+  "instanceId": "0808b7bc60a50d52e72c77cdf9b6877d601bbd813d93c22fe3d63c1bf8c511ef",
+  "projectionId": "0e4ba733bc85917977e849dccc8533ca0f65793e8cb2cae7794a8a2eecb405ed",
+  "revision": "payment-42/1",
+  "steps": [
+    {
+      "command": {
+        "name": "Pay",
+        "payload": "42"
+      },
+      "control": "dropReply"
+    },
+    {
+      "command": {
+        "name": "Pay",
+        "payload": "42"
+      },
+      "control": null
+    }
+  ]
+}

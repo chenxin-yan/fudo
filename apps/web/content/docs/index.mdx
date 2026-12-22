@@ -1,20 +1,67 @@
 ---
 title: Introduction
-description: Fudo is a formal verification toolkit in TypeScript and Effect for specifying how a system may behave and what must always hold.
+description: Define finite models in TypeScript, check them with official TLC, and test real implementations against the same specification.
 ---
 
-Fudo is in early development. The npm package is `fudokit`, but it has no usable API yet.
+Fudo (`fudokit`) is a formal verification toolkit in TypeScript. Write one finite specification of how a system may behave, check it with official TLC, and test real implementations against the same specification.
 
-The goal is to write one specification in TypeScript and Effect. The system you describe can be written in any language.
+Application code needs neither Fudo nor Effect. The system you test can be written in TypeScript or any other language.
 
-## What can a specification tell you?
+## What each check establishes
 
-- **Simulation** shows one possible sequence of events.
-- **Model checking** looks for a sequence that breaks a rule in a finite model.
-- **Trace validation** checks whether the model allows a sequence recorded by a real implementation.
+Fudo keeps its claims distinct so you know what evidence you have:
 
-A model check only covers the system you described. A matching trace tells you about that execution, not every execution.
+- **Model checking** (`Spec.check`, `Spec.assert`) translates a finite instance to TLA+ and checks safety, reachability, and progress with official TLC. A pass verifies that finite model instance, not an implementation.
+- **Implementation testing** (`Cases.check`, `Cases.assert`) derives bounded input sequences from the model, drives a real implementation through an adapter, and checks every observed history against the same model. A pass shows those bounded observed executions matched the model; it does not prove liveness or cover unexercised inputs and schedules.
+- **Portable replay** (`scenario/1`, `history/1`) saves failing inputs as strict UTF-8 JSON so you can reproduce a discrepancy locally or across languages without regenerating cases.
 
-## Where to start
+Seeded simulation, trace minimization, CLI workflows, and alternative checkers are planned after this milestone.
 
-[See how a retry can commit twice](/docs/retries) or follow the [design discussion on GitHub](https://github.com/chenxin-yan/fudo/issues/3).
+## Quick start
+
+Install `fudokit` as a development dependency, then provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0):
+
+```sh
+curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
+```
+
+`fudokit/checker/tlc` verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs TLC in an isolated temporary directory. Supply the Java executable and JAR explicitly to `Tlc.make`.
+
+Use `Spec.assert` in tests that require a pass, and call `Spec.check` directly when asserting an expected violation so TypeScript preserves the model’s exact state and trace types without casting a caught `Spec.VerificationError`:
+
+```ts
+import { Expr, Schema, Spec } from 'fudokit';
+import { Tlc } from 'fudokit/checker/tlc';
+
+const Counter = Spec.define('Counter', {
+  input: Schema.struct({ limit: Schema.natural(), stride: Schema.natural() }),
+  state: { count: Schema.natural() },
+  rules: ({ count }, { limit, stride }) => [
+    Spec.init(Expr.eq(count, 0)),
+    Spec.action('Increment', {
+      when: Expr.lt(count, limit),
+      updates: [Spec.set(count, Expr.add(count, stride))],
+    }),
+    Spec.action('Reset', { when: Expr.gte(count, limit), updates: [Spec.set(count, 0)] }),
+    Spec.invariant('WithinLimit', Expr.lte(count, limit)),
+  ],
+});
+
+const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+
+// Passing regression test (throws Spec.VerificationError with report on non-pass)
+await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker, timeoutMs: 30_000 });
+
+// Expected violation with typed trace inspection
+const broken = await Spec.check(Counter({ limit: 10, stride: 3 }), { checker, timeoutMs: 30_000 });
+if (broken._tag !== 'Violation' || broken.reason !== 'invariant' || broken.property !== 'WithinLimit') {
+  throw new Error(`Expected WithinLimit violation, got ${broken._tag}`);
+}
+const counts = broken.trace.map(step => step.state.count); // [0, 3, 6, 9, 12]
+```
+
+## Where to go next
+
+- [Test an implementation](/docs/testing) — conformance projections, drivers with independent measurement, bounded generation, v1 portable artifacts, and timeouts.
+- [Modeling retries](/docs/retries) — why a crash between two writes can cause a duplicate commit.
+- Follow the [project and package guide on GitHub](https://github.com/chenxin-yan/fudo).
