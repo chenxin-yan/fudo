@@ -26,8 +26,7 @@ function pipe(this: unknown, ...steps: Array<Step<unknown, unknown>>) {
   return steps.reduce((value, step) => step(value), this);
 }
 
-export const proto = Object.freeze({ pipe });
-type Pipeable = typeof proto;
+type Pipeable = { readonly pipe: typeof pipe };
 
 export const node = Symbol('fudokit/Expr');
 declare const result: unique symbol;
@@ -36,16 +35,36 @@ declare const accepts: unique symbol;
 export type Scalar = boolean | number | string;
 export type Operand<A extends Scalar> = A | Expr<A>;
 
-export interface Expr<A extends Scalar> extends Pipeable {
-  readonly [result]?: A;
-  readonly [node]: Expression;
+// A literal can be a member of the receiver's domain. Two symbolic operands
+// must have the same domain: never silently compare unrelated IDs or widen an enum.
+type Compatible<A, B> = B extends Expr<infer C> ? ([A, C] extends [C, A] ? B : never) : B extends A ? B : never;
+type Comparable<A, B> = A | (B & ([B] extends [Compatible<A, B>] ? unknown : never));
+
+export type Expr<A extends Scalar> = Pipeable &
+  ([A] extends [number] ? Numeric : unknown) & {
+    readonly [result]?: A;
+    readonly [node]: Term;
+    eq<const B extends Operand<Scalar>>(this: Expr<A>, right: Comparable<A, B>): Expr<boolean>;
+    neq<const B extends Operand<Scalar>>(this: Expr<A>, right: Comparable<A, B>): Expr<boolean>;
+    inSet(this: Expr<A>, values: ReadonlyArray<A>): Expr<boolean>;
+    inSet(this: Expr<number>, range: Range): Expr<boolean>;
+  };
+
+interface Numeric {
+  add(this: Expr<number>, right: Operand<number>): Expr<number>;
+  sub(this: Expr<number>, right: Operand<number>): Expr<number>;
+  mul(this: Expr<number>, right: Operand<number>): Expr<number>;
+  lt(this: Expr<number>, right: Operand<number>): Expr<boolean>;
+  lte(this: Expr<number>, right: Operand<number>): Expr<boolean>;
+  gt(this: Expr<number>, right: Operand<number>): Expr<boolean>;
+  gte(this: Expr<number>, right: Operand<number>): Expr<boolean>;
 }
 
 // A write target cannot be widened by a fragment that accepts a broader type.
-export interface State<A extends Scalar, Name extends string = string> extends Expr<A> {
+export type State<A extends Scalar, Name extends string = string> = Expr<A> & {
   readonly [accepts]?: (value: A) => void;
   readonly [node]: StateNode & { readonly name: Name; readonly witnessType?: A };
-}
+};
 
 export interface Bound {
   readonly op: '<' | '<=' | '>' | '>=';
@@ -90,9 +109,66 @@ export function term(value: Operand<Scalar>): Term {
   return isObject(value) ? value[node] : value;
 }
 
-export function expression<A extends Scalar>(value: Expression): Expr<A> {
-  return Object.freeze({ ...proto, [node]: Object.freeze(value) });
+function binary<A extends Scalar>(op: BinaryOp, left: Expr<Scalar>, right: Operand<Scalar>) {
+  return expression<A>({ _tag: op, left: term(left), right: term(right) });
 }
+
+// One method implementation for handles, read-only views and calculated values.
+// Only the type surface depends on the scalar domain.
+export class Operators {
+  readonly pipe = pipe;
+
+  eq(this: Expr<Scalar>, right: Operand<Scalar>) {
+    return binary<boolean>('Eq', this, right);
+  }
+
+  neq(this: Expr<Scalar>, right: Operand<Scalar>) {
+    return expression<boolean>({ _tag: 'Not', operand: term(this.eq(right)) });
+  }
+
+  inSet(this: Expr<Scalar>, set: Range | ReadonlyArray<Scalar>) {
+    return expression<boolean>({
+      _tag: 'InSet',
+      operand: term(this),
+      set: node in set ? set[node] : Object.freeze({ _tag: 'Values', values: Object.freeze([...set]) }),
+    });
+  }
+
+  add(this: Expr<number>, right: Operand<number>) {
+    return binary<number>('Add', this, right);
+  }
+
+  sub(this: Expr<number>, right: Operand<number>) {
+    return binary<number>('Sub', this, right);
+  }
+
+  mul(this: Expr<number>, right: Operand<number>) {
+    return binary<number>('Mul', this, right);
+  }
+
+  lt(this: Expr<number>, right: Operand<number>) {
+    return binary<boolean>('Lt', this, right);
+  }
+
+  lte(this: Expr<number>, right: Operand<number>) {
+    return binary<boolean>('Lte', this, right);
+  }
+
+  gt(this: Expr<number>, right: Operand<number>) {
+    return binary<boolean>('Gt', this, right);
+  }
+
+  gte(this: Expr<number>, right: Operand<number>) {
+    return binary<boolean>('Gte', this, right);
+  }
+}
+Object.freeze(Operators.prototype);
+
+export function expression<A extends Scalar>(value: Term): Expr<A> {
+  return Object.freeze(Object.assign(new Operators(), { [node]: Object.freeze(value) }));
+}
+
+export type Predicate = Expression | boolean;
 
 export const assignment = Symbol('fudokit/Update');
 
@@ -101,21 +177,21 @@ export interface Update {
 }
 
 export type Fairness = 'weak' | 'strong';
-export type Temporal = { readonly name: string; readonly predicate: Expression } & (
+export type Temporal = { readonly name: string; readonly predicate: Predicate } & (
   | { readonly kind: 'eventually' | 'stabilizes' }
-  | { readonly kind: 'leadsTo'; readonly when: Expression }
+  | { readonly kind: 'leadsTo'; readonly when: Predicate }
 );
 
 export interface Action {
   readonly fairness?: Fairness;
   readonly name: string;
-  readonly when?: Expression;
+  readonly when?: Predicate;
   readonly updates: ReadonlyArray<Update>;
 }
 
 export interface Invariant {
   readonly name: string;
-  readonly predicate: Expression;
+  readonly predicate: Predicate;
 }
 
 export const declarations = Symbol('fudokit/Model');
@@ -124,7 +200,7 @@ export interface Model {
   readonly name: string;
   readonly [declarations]: {
     readonly states: ReadonlyArray<StateNode>;
-    readonly terminal?: Expression;
+    readonly terminal?: Predicate;
     readonly init: ReadonlyArray<Term>;
     readonly actions: ReadonlyArray<Action>;
     readonly temporal: ReadonlyArray<Temporal>;

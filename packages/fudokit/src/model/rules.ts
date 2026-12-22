@@ -1,12 +1,12 @@
-import { assignment, expression, node, proto, term } from './nodes.ts';
-import type { Expr, Fairness, Operand, Scalar, State, StateNode, Term, Update } from './nodes.ts';
+import { assignment, expression, node, Operators, term } from './nodes.ts';
+import type { Expr, Expression, Fairness, Operand, Scalar, State, StateNode, Term, Update } from './nodes.ts';
 import { invalid } from './validate.ts';
 
 const writable = Symbol('writable');
 const view = Symbol('view');
 
 export function handle(state: StateNode) {
-  return Object.freeze(Object.assign({ [node]: state, [writable]: state }, proto));
+  return Object.freeze(Object.assign(new Operators(), { [node]: state, [writable]: state }));
 }
 
 function targetOf<A extends Scalar>(target: State<A>) {
@@ -23,12 +23,13 @@ function targetOf<A extends Scalar>(target: State<A>) {
 }
 
 /** A fragment can share a state expression without sharing its write capability. */
-export interface Read<A extends Scalar> extends Expr<A> {
+export type Read<A extends Scalar> = Expr<A> & {
+  readonly [node]: Expression;
   readonly [view]: true;
-}
+};
 
 export function read<A extends Scalar>(target: State<A>): Read<A> {
-  return Object.freeze(Object.assign({ [node]: targetOf(target), [view]: true as const }, proto));
+  return Object.freeze(Object.assign(new Operators(), { [node]: targetOf(target), [view]: true as const }));
 }
 
 // Plain --strict can infer an omitted view as an optional undefined key.
