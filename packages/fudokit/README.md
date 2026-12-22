@@ -6,7 +6,20 @@ Write a finite model in TypeScript, check its rules, then test a real implementa
 
 ## Try a model
 
-Use Node.js 22.18 or later. Install the 0.1.0 release with `npm install -D fudokit@0.1.0` once it is available. If npm still serves only the `0.0.0` placeholder, [build and install the source tarball](https://github.com/chenxin-yan/fudokit/blob/main/apps/web/content/docs/tlc.mdx#build-the-source-preview) instead.
+Use Node.js 22.18 or later. Install the 0.1.0 release with `npm install -D fudokit@0.1.0` once it is available. If npm still serves only the `0.0.0` placeholder, build a local preview instead. From a fresh directory with Git, **Node 26.14.0** and **pnpm 12.9.0**:
+
+```sh
+git clone https://github.com/chenxin-yan/fudokit.git
+cd fudokit
+git checkout --detach ad323f28ae8c53ad098ea388a2b1f070f9dbfcca
+pnpm install --frozen-lockfile
+pnpm --filter fudokit pack --out "$PWD/../fudokit.tgz"
+cd ..
+mkdir example
+cd example
+npm init -y
+npm install -D ../fudokit.tgz
+```
 
 For official TLC, install Java 21 and download the verified version into your project:
 

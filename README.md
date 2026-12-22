@@ -6,11 +6,11 @@ Describe a finite protocol in TypeScript. Check its design with official TLC or 
 
 ## Try it
 
-[Install FudoKit or build it locally](apps/web/content/docs/tlc.mdx#install-fudokit), then [find and fix a double discount](apps/web/content/docs/checkout.mdx). The example uses two requests, one order and one rule.
+[Install FudoKit and check a counter](packages/fudokit/README.md#try-a-model). The package guide works before publication and does not require a running website.
 
-To read the handbook locally, follow [development setup](CONTRIBUTING.md#development), run `pnpm dev` from the repository root and open [the docs](http://localhost:3000/docs).
+To read the handbook locally, follow [development setup](CONTRIBUTING.md#development), run `pnpm dev` from the repository root and open [the docs](http://localhost:3000/docs). The quickstart shows how two requests can apply a discount twice.
 
-- [Test an implementation](apps/web/content/docs/testing.mdx) · [Replay a saved case](apps/web/content/docs/retries.mdx) · [Rust adapter](apps/web/content/docs/rust.mdx)
+- [Local quickstart](http://localhost:3000/docs/checkout) · [Test an implementation](http://localhost:3000/docs/testing) · [Rust adapter](http://localhost:3000/docs/rust)
 - [Contributing](CONTRIBUTING.md) · [Roadmap](https://github.com/chenxin-yan/fudokit/issues/3) · [MIT](LICENSE)
 
 ## Workspace
