@@ -66,7 +66,16 @@ The [Rust crate release workflow](.github/workflows/release-crate.yml) is trigge
 
 ### Tests and tooling
 
-Vite+ runs each project's `:task` definitions from its own `vite.config.ts` (`packages/fudokit/vite.config.ts`, `crates/fudokit/vite.config.ts`, and `apps/web/vite.config.ts`). Shared type checks and cache inputs live in `vite.shared.ts`. CI splits verification into `Checks` (`pnpm check` + route tree check), `Tests (tlc)` (`pnpm test` with TLC and Rust), `Tests (tla-ts)` (`pnpm --filter fudokit test` with `FUDOKIT_TEST_PROVIDER=tla-ts`), and `Packages` (`pnpm verify:packages`). From the root, run `pnpm --filter fudokit pack` to prepare a library tarball.
+Vite+ runs each project's `:task` definitions from its own `vite.config.ts` (`packages/fudokit/vite.config.ts`, `crates/fudokit/vite.config.ts`, and `apps/web/vite.config.ts`). Shared type checks and cache inputs live in `vite.shared.ts`. From the root, run `pnpm --filter fudokit pack` to prepare a library tarball.
+
+CI runs these jobs in parallel. All must pass:
+
+- **Checks** runs `pnpm check` and `pnpm build`, then checks the generated route tree.
+- **Tests (tlc)** and **Tests (tla-ts)** both run `pnpm --filter fudokit test`. CI sets `FUDOKIT_TEST_PROVIDER` to select the provider. Only the TLC job builds the standalone Rust payment fixture.
+- **Tests (Rust SDK)** runs `pnpm --filter @fudo/rust test` with TLC. It builds the TypeScript bridge and runs the live Rust integration tests on a separate runner.
+- **Packages** runs `pnpm verify:packages` without restoring a Cargo cache.
+
+Checks and the Rust-backed test jobs reuse Cargo dependencies, not test results. Only successful jobs on pushes to `main` save caches. Local `pnpm test` still runs the workspace suites sequentially.
 
 In `packages/fudokit`, name tests `*.test.ts` and put them in `test/unit/`, `test/runtime/` or `test/consumer/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
 

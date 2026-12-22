@@ -24,6 +24,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates/fudokit
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: pnpm check
       - run: pnpm build
       - name: Check the generated route tree is current
@@ -44,16 +49,40 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: matrix.provider == 'tlc'
+        with:
+          workspaces: packages/fudokit/test/fixtures/payment/rust
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - uses: $/.github/actions/setup-tlc
         if: matrix.provider == 'tlc'
         id: tlc
-      - run: pnpm test
-        if: matrix.provider == 'tlc'
+      - run: pnpm --filter fudokit --fail-if-no-match test
         env:
           TLC_JAVA: ${{ steps.tlc.outputs.java }}
           TLA2TOOLS_JAR: ${{ steps.tlc.outputs.jar }}
-      - run: pnpm --filter fudokit test
-        if: matrix.provider == 'tla-ts'
+
+  rust:
+    name: Tests (Rust SDK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates/fudokit
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - uses: $/.github/actions/setup-tlc
+        id: tlc
+      - run: pnpm --filter @fudo/rust --fail-if-no-match test
+        env:
+          TLC_JAVA: ${{ steps.tlc.outputs.java }}
+          TLA2TOOLS_JAR: ${{ steps.tlc.outputs.jar }}
 
   packages:
     name: Packages
@@ -73,12 +102,12 @@ jobs:
 
   passed:
     name: CI passed
-    needs: [check, test, packages]
+    needs: [check, test, rust, packages]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Require all jobs to succeed
-        if: needs.check.result != 'success' || needs.test.result != 'success' || needs.packages.result != 'success'
+        if: needs.check.result != 'success' || needs.test.result != 'success' || needs.rust.result != 'success' || needs.packages.result != 'success'
         run: exit 1
