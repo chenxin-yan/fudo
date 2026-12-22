@@ -8,13 +8,24 @@ You write the specification once in TypeScript and drive a real Rust implementat
 ## Prerequisites
 
 - **Rust** (edition 2024)
-- **Node.js** and a built TypeScript spec project with `fudokit` installed
+- **Node.js** and a TypeScript spec project with `"type": "module"` and `fudokit` installed
 - **Java 21** and the official `tla2tools.jar` (see [Set up TLC](/docs/tlc))
 
-Add `fudokit` as a Rust dev-dependency (alongside `serde` and `tokio` for `#[tokio::test]`):
+Add `fudokit` as a Rust dev-dependency:
 
 ```sh
 cargo add --dev fudokit
+```
+
+The SQLite walkthrough below also uses `rusqlite`, `tempfile`, `serde`, and `tokio` in `[dev-dependencies]`:
+
+```toml title="Cargo.toml"
+[dev-dependencies]
+fudokit = "0.1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
 ## 1. Export the external suite in TypeScript
@@ -43,15 +54,48 @@ export default external(Payment(), {
 
 ## 2. Implement `fudokit::Driver` and run `cargo test`
 
-Implement `fudokit::Driver` for your Rust service. Drivers run sequentially on the caller's executor, so your application type does not need to be `Send`.
+Place your application logic in a module (`tests/support/billing.rs` in the [Rust example](https://github.com/chenxin-yan/fudo/blob/main/crates/fudokit/tests/support/billing.rs)) — here, a split-write handler and a transactional fix:
+
+```rust title="tests/support/billing.rs"
+use rusqlite::{Connection, OptionalExtension, Result};
+
+pub fn pay(db: &Connection, id: i64) -> Result<String> {
+    if let Some(receipt) = db
+        .query_row("SELECT receipt FROM receipts WHERE id=?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?
+    {
+        return Ok(receipt);
+    }
+    db.execute("INSERT INTO ledger VALUES (?1)", [id])?;
+    db.query_row(
+        "INSERT INTO receipts VALUES (?1, lower(hex(randomblob(16)))) RETURNING receipt",
+        [id],
+        |row| row.get(0),
+    )
+}
+
+pub fn transactional(db: &mut Connection, id: i64) -> Result<String> {
+    let tx = db.transaction()?;
+    let receipt = pay(&tx, id)?;
+    tx.commit()?;
+    Ok(receipt)
+}
+```
+
+Then implement `fudokit::Driver` for your Rust service. Drivers run sequentially on the caller's executor, so your application type does not need to be `Send`. Point `SPEC` at your local `payment.external.ts` (relative to the crate root):
 
 ```rust title="tests/payments.rs"
-use fudokit::{Context, Driver, Request, Result, Runner, Verdict};
+#[path = "support/billing.rs"]
+mod billing;
+
+use fudokit::{Context, Driver, Request, Result, Runner, Status, Verdict};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use tempfile::TempDir;
 
-const SPEC: &str = "../../packages/fudokit/test/consumer/payment.external.ts";
+const SPEC: &str = "./payment.external.ts";
 
 struct SqlitePayments<const TRANSACTION: bool> {
     directory: TempDir,
@@ -205,6 +249,7 @@ async fn reproduce_split_write_and_verify_fix() -> Result<()> {
     let runner = Runner::new(SPEC);
     let report = runner.check::<BrokenPayments>().await?;
     assert_eq!(report.verdict, Verdict::Mismatch);
+    assert_eq!(report.cases[1].status, Status::Mismatch);
     assert_eq!(report.cases[1].index, Some(1));
 
     let saved = &report.executions[1].scenario;
@@ -228,7 +273,7 @@ let runner = Runner::new(SPEC)
     .io_timeout(Duration::from_secs(60));
 ```
 
-If `execute` or `observe` fails and `Driver::close(self)` also returns an error, `fudokit` returns `fudokit::CleanupError` with both `.failure` and `.cleanup` preserved so cleanup errors never mask the root cause.
+If `setup`, `execute`, `observe`, or `close` fails during a run, `fudokit` returns a `fudokit::DriverError` carrying `case_index`, the failing `scenario`, completed `executions`, any already-read `history` (when only `close()` fails), and `cause`. When both execution and `Driver::close(self)` fail, `cause` is a `fudokit::CleanupError` with both `.failure` and `.cleanup` preserved so cleanup errors never mask the root cause.
 
 `Execution`'s `Debug` implementation prints only `scenario_id` (not wire payloads or observations), so panicking tests do not dump replay data into logs.
 

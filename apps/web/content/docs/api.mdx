@@ -98,19 +98,19 @@ Every action in the concrete model instance must belong to exactly one role. Con
 
 Import `* as Cases from 'fudokit/testing'` to generate cases, drive TypeScript implementations, validate histories and work with portable v1 artifacts. See [Test an implementation](/docs/testing), [Portable artifacts](/docs/artifacts) and [Implementation suite verdicts](/docs/results#implementation-suite-verdicts).
 
-| Call or class                             | Meaning                                                                                                 |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `await Cases.check(instance, options)`    | Check the model, generate or replay cases through a `Driver`, validate histories and return a `Report`  |
-| `await Cases.assert(instance, options)`   | Call `check` and throw `Cases.CaseError` if `report._tag !== 'Passed'`                                  |
-| `await Cases.generate(instance, options)` | Check the model and derive bounded `scenario/1` cases from static capabilities without running a driver |
-| `await Cases.validate(instance, options)` | Check the model and validate an external `scenario` and `history` (`history/1`) without replaying       |
-| `Cases.external(instance, options)`       | Return an `ExternalSuite` callback for running generated or replayed cases over a custom transport      |
-| `Cases.CaseError`                         | Error thrown by `assert`, exposing `report` and `cause`                                                 |
-| `Cases.canonical(value)`                  | Serialize portable JSON (safe integers only) in RFC 8785 canonical order                                |
-| `Cases.parse(data)`                       | Parse strict UTF-8 JSON (`string` or `Uint8Array`) without BOM, duplicate keys or trailing data         |
-| `Cases.scenarioId(scenario)`              | Compute the SHA-256 digest of a canonical `scenario/1` document                                         |
-| `Cases.modelEvidence(built, source)`      | Build an opt-in `model-evidence/1` document with private model trace data                               |
-| `Cases.readModelEvidence(data, built)`    | Validate the shape and identity of a `model-evidence/1` document                                        |
+| Call or class                             | Meaning                                                                                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `await Cases.check(instance, options)`    | Check the model, generate or replay cases through a `Driver`, validate histories and return a `Report`                                |
+| `await Cases.assert(instance, options)`   | Call `check` and throw `Cases.CaseError` if `report._tag !== 'Passed'`                                                                |
+| `await Cases.generate(instance, options)` | Check the model and derive bounded `scenario/1` cases from static capabilities without running a driver                               |
+| `await Cases.validate(instance, options)` | Check the model and validate an external `scenario` and `history` (`history/1`) without replaying                                     |
+| `Cases.external(instance, options)`       | Return an `ExternalSuite` callback accepting `Exchange` (`(scenario, signal) => Promise<string \| Uint8Array>`) for custom transports |
+| `Cases.CaseError`                         | Error thrown by `assert`, exposing `report` and `cause`                                                                               |
+| `Cases.canonical(value)`                  | Serialize portable JSON (safe integers only) in RFC 8785 canonical order                                                              |
+| `Cases.parse(data)`                       | Parse strict UTF-8 JSON (`string` or `Uint8Array`) without BOM, duplicate keys or trailing data                                       |
+| `Cases.scenarioId(scenario)`              | Compute the SHA-256 digest of a canonical `scenario/1` document                                                                       |
+| `Cases.modelEvidence(built, source)`      | Build an opt-in `model-evidence/1` document with private model trace data                                                             |
+| `Cases.readModelEvidence(data, built)`    | Validate the shape and identity of a `model-evidence/1` document                                                                      |
 
 Key exported types from `fudokit/testing` include `Driver`, `CapabilitiesOf`, `Context`, `Bounds`, `Scenario`, `History`, `ModelEvidence`, `Generation`, `Validation`, `Result`, `Report`, `Exchange` and `ExternalSuite`.
 

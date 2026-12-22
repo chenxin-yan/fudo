@@ -13,6 +13,7 @@ Start with a specification such as the retryable payment protocol in [Test retri
 
 ```ts title="payment.ts"
 import { Expr, Schema, Spec } from 'fudokit';
+import type { CapabilitiesOf } from 'fudokit/testing';
 
 const allowLoss = true;
 const token = Schema.literals('none', 'r1', 'r2');
@@ -66,6 +67,16 @@ export const Client = Spec.project(Payment, {
   excluded: [],
   observeAt: 'outcome',
 });
+
+export const capabilities = {
+  revision: 'payment-42/1',
+  inputs: { Pay: ['42'] },
+  controls: {
+    afterMutation: { command: 'Pay', attempts: [1], aim: 'Interrupted' },
+    dropReply: { command: 'Pay', attempts: [1], aim: 'LostReply', required: false },
+  },
+  supportedControls: ['afterMutation', 'dropReply'],
+} as const satisfies CapabilitiesOf<typeof Client>;
 
 export const bounds = { maxCommands: 2, maxCases: 8, endOn: ['Respond'] } as const;
 ```
@@ -126,7 +137,7 @@ See the complete [SQLite adapter](https://github.com/chenxin-yan/fudo/blob/main/
 
 ## 3. Run generated cases and replay failures
 
-Set up Java and TLC as described in [TLC setup](/docs/tlc). Copy `billing.ts`, `payment.ts`, and `sqlite.ts` from the [consumer example](https://github.com/chenxin-yan/fudo/tree/main/packages/fudokit/test/consumer) and put this file next to them. Your test runner needs no plugin:
+Set up Java and TLC as described in [TLC setup](/docs/tlc), enable ESM (`npm pkg set type=module`), and install Vitest (`npm install -D vitest`). Copy `billing.ts`, `payment.ts`, and `sqlite.ts` from the [consumer example](https://github.com/chenxin-yan/fudo/tree/main/packages/fudokit/test/consumer) and put this file next to them. Your test runner needs no plugin:
 
 ```ts title="payment.test.ts"
 import { test } from 'vitest';
@@ -149,7 +160,7 @@ test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
 });
 ```
 
-With `maxCommands: 2` and `endOn: ['Respond']`, the model yields four cases: a normal payment, a repeat, a retry after interruption, and a retry after a lost reply. `Cases.assert` throws `Cases.CaseError` (carrying `.report`) on any verdict other than `Passed`.
+Run it with `npx vitest run`. With `maxCommands: 2` and `endOn: ['Respond']`, the model yields four cases: a normal payment, a repeat, a retry after interruption, and a retry after a lost reply. `Cases.assert` throws `Cases.CaseError` (carrying `.report`) on any verdict other than `Passed`.
 
 Use `Cases.check` when you want to inspect the report directly and replay a failing scenario without rerunning generation:
 

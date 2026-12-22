@@ -55,9 +55,9 @@ An invalid selection raises `Spec.InvalidModel` when you create or bind the proj
 
 A decode-only projection validates requests and observations, but it does not say which model actions complete a request, which run internally, or which are off-limits during a test. To drive and validate a real implementation with `fudokit/testing`, add a _conformance projection_:
 
-```ts title="projection.mts"
+```ts title="projection.ts"
 import { Schema, Spec } from 'fudokit';
-import { Payment } from './payment.mts';
+import { Payment } from './payment.ts';
 
 const RequestId: Schema.Validator<string, number> = {
   '~standard': {
