@@ -17,7 +17,7 @@ const tools = [
     role: 'test driver',
     wire: 'M0 120H38Q63 120 63 145V195Q63 220 88 220H130',
     choices: [
-      ['TypeScript', 'Node.js driver · source build'],
+      ['TypeScript', 'Node.js test driver'],
       ['Rust', 'Cargo driver · source build'],
     ],
   },

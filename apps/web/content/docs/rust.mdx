@@ -15,7 +15,9 @@ You write the specification once in TypeScript and drive a real Rust implementat
 
 The Rust crate and npm package are published separately. Do not use the `0.0.0` placeholders.
 
-For the source preview, use the checkout from [Set up a checker](/docs/tlc#install-fudokit). Create your Rust project beside the `fudokit` checkout. The SQLite walkthrough uses these development dependencies:
+For the preview, follow [Build the source preview](/docs/tlc#build-the-source-preview) to get the matching checkout and tarball. In a fresh Rust project beside the checkout, run `npm init -y`, `npm pkg set type=module`, and `npm install -D ../fudokit.tgz` so the spec can resolve the Node bridge. Use `npm install -D fudokit@0.1.0` instead if that version has been published to npm.
+
+Add the following development dependencies to your Rust project for the SQLite walkthrough:
 
 ```toml title="Cargo.toml"
 [dev-dependencies]

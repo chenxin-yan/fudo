@@ -1,18 +1,21 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 
-import { appName } from '@/lib/shared';
+import { appName, npmVersion } from '@/lib/shared';
 
+const preview = npmVersion === '0.0.0';
+const target = preview ? '../fudokit.tgz' : 'fudokit@' + npmVersion;
 const managers = {
-  npm: 'npm install -D ../fudokit.tgz',
-  pnpm: 'pnpm add -D ../fudokit.tgz',
-  yarn: 'yarn add -D ../fudokit.tgz',
-  bun: 'bun add -d ../fudokit.tgz',
+  npm: 'npm install -D ' + target,
+  pnpm: 'pnpm add -D ' + target,
+  yarn: 'yarn add -D ' + target,
+  bun: 'bun add -d ' + target,
   cargo: 'cargo add --dev --path ../fudokit/crates/fudokit',
 };
 
 export function Install() {
   const [command, setCommand] = useState(managers.npm);
+  const rust = command === managers.cargo;
   const [message, setMessage] = useState('');
   const node = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -45,14 +48,23 @@ export function Install() {
             Try {appName}
             <i>.</i>
           </h2>
-          <Link className="guideLink" to="/docs/$" params={{ _splat: 'tlc' }} hash="install-fudokit">
-            Build the preview →
+          <Link
+            className="guideLink"
+            to="/docs/$"
+            params={{ _splat: rust ? 'rust' : 'tlc' }}
+            hash={rust ? 'prerequisites' : 'install-fudokit'}
+          >
+            {rust ? 'Set up the Rust adapter' : preview ? 'Build the preview' : 'Set up a checker'} →
           </Link>
         </div>
         <div className="pkg">
-          <p className="install-note">
-            First build the preview. Install from the local tarball or Rust checkout, not the 0.0.0 placeholders.
-          </p>
+          {(rust || preview) && (
+            <p className="install-note">
+              {rust
+                ? 'Use a local checkout next to your Rust project. The crate is released separately.'
+                : 'Build the preview first, then install the local tarball. Version 0.0.0 on npm is a placeholder.'}
+            </p>
+          )}
           <fieldset className="pm row" aria-label="Choose a package manager">
             {Object.entries(managers).map(([name, value]) => (
               <button
