@@ -1,7 +1,17 @@
 import { parse } from 'fudokit/testing';
-import type { CaseError, History, Report, Scenario, Validation } from 'fudokit/testing';
+import type {
+  CaseError,
+  History,
+  HistoryCheckError,
+  ModelCheckError,
+  Report,
+  Scenario,
+  Validation,
+} from 'fudokit/testing';
 
 // Leave return types inferred: a downstream package must be able to emit and read these declarations.
+export const partialModel = (error: ModelCheckError) => error.partial;
+export const partialHistory = (error: HistoryCheckError) => error.partial;
 export const wire = parse('{}');
 export const steps = (scenario: Scenario) => scenario.steps;
 export const attempts = (history: History) => history.attempts;

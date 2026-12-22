@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { Schema, Spec } from 'fudokit';
 import type { Checker } from 'fudokit';
-import { CaseError, assert, check, canonical } from 'fudokit/testing';
+import { CaseError, assert, check, canonical, validate } from 'fudokit/testing';
+import type { Driver } from 'fudokit/testing';
 import { expect, test } from 'vitest';
 
 import { pay, transactional } from './billing.ts';
@@ -61,6 +62,59 @@ export function workflow(checker: Checker) {
     },
   );
 
+  test('rejects invalid live and saved observations before searching for a mismatch', async ({ signal }) => {
+    let opened = 0;
+    const driver: Driver<typeof Client> = {
+      ...options.driver,
+      async setup(ctx) {
+        const session = await options.driver.setup(ctx);
+        if (++opened === 1) {
+          return session;
+        }
+        return {
+          ...session,
+          async observe(completion) {
+            const snapshot = await session.observe(completion);
+            return completion?.attempt === 2 ? { ...snapshot, commits: -1 } : snapshot;
+          },
+        };
+      },
+    };
+    const report = await check(Payment(), { ...options, signal, driver, cases: [saved, saved, saved] });
+    expect(report).toMatchObject({
+      _tag: 'InvalidInput',
+      cases: [{ status: 'Matched' }, { status: 'Error' }, { status: 'Unattempted' }],
+      queries: { history: 1, localization: 0 },
+      cause: {
+        issues: [{ path: ['attempts', 1, 'observed', 'commits'] }],
+        attempts: [{ attempt: 1, fired: 'dropReply' }],
+        pending: { attempt: 2 },
+      },
+    });
+    expect(report.cause).toBeInstanceOf(Spec.InputError);
+    expect(new CaseError(report).message).toMatch(/case 2.*commits.*observation 2.*outside the observed domain/u);
+
+    const history = report.cases[0]?.history;
+    if (!history) {
+      throw new Error('Expected a completed first case');
+    }
+    const invalid = await validate(Payment(), {
+      ...options,
+      signal,
+      scenario: saved,
+      history: { ...history, initial: { ...history.initial, receipt: 'private' } },
+    });
+    expect(invalid).toMatchObject({
+      _tag: 'InvalidInput',
+      queries: { history: 0 },
+      cause: { issues: [{ path: ['initial', 'receipt'] }] },
+    });
+    expect(invalid.cause).toBeInstanceOf(Spec.InputError);
+    const message = new CaseError(invalid).message;
+    expect(message).toMatch(/case 1.*receipt.*observation 0/u);
+    expect(message).not.toContain('private');
+  });
+
   test('finds a split write, reproduces it and replays against the fix', { timeout: 60_000 }, async ({ signal }) => {
     const broken = { ...options, signal, driver: sqlitePayments(pay) };
     const report = await check(Payment(), { ...broken, generate: bounds });
@@ -90,7 +144,9 @@ export function workflow(checker: Checker) {
       throw new Error('Expected the original mismatch');
     }
     const { index, reason, observed } = failure.validation;
-    expect(replay.cases[0]?.validation).toMatchObject({ _tag: 'Mismatch', index, reason, observed });
+    const repeated = replay.cases[0];
+    expect(repeated?.validation).toMatchObject({ _tag: 'Mismatch', index, reason, observed });
+    expect(repeated?.history?.attempts.slice(0, index)).toEqual(failure.history?.attempts.slice(0, index));
 
     // A transaction that returns a different receipt fails later, not at the interrupted write.
     const inconsistent = sqlitePayments((db, store, payment) => ({

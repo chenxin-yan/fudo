@@ -39,6 +39,7 @@ export {
 export type { ActionOptions, ActionRule, Read, Rule } from './model/rules.ts';
 
 export { CheckerError, VerificationError };
+export { ModelCheckError } from './verification/check.ts';
 export type { RunOptions };
 export type Report<D extends Typed = Typed> = ModelReport<StateOf<D>, ActionOf<D>>;
 export type Trace<D extends Typed> = ModelTrace<StateOf<D>, ActionOf<D>>;

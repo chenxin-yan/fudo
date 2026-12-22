@@ -190,11 +190,14 @@ it('reports malformed scenario and history fields at typed paths', async () => {
   for (const [patch, path] of [
     [{ scenarioId: 'stale' }, ['scenarioId']],
     [{ initial: {} }, ['initial', 'count']],
+    [{ initial: { count: -1 } }, ['initial', 'count']],
+    [{ initial: { count: 'private' } }, ['initial', 'count']],
     [{ attempts: [first] }, ['attempts']],
     [{ attempts: [first, first] }, ['attempts', 1, 'attempt']],
     [{ attempts: [{ ...first, command: { name: 'Pay', payload: 42 } }, last] }, ['attempts', 0, 'command']],
     [{ attempts: [{ ...first, fired: null }, last] }, ['attempts', 0, 'fired']],
     [{ attempts: [first, { ...last, observed: {} }] }, ['attempts', 1, 'observed', 'count']],
+    [{ attempts: [first, { ...last, observed: { count: 2_147_483_648 } }] }, ['attempts', 1, 'observed', 'count']],
     [{ attempts: [first, { ...last, outcome: 'Pay' }] }, ['attempts', 1, 'outcome']],
   ] as const) {
     await expect(readHistory({ ...history, ...patch }, scenario, boundary)).rejects.toMatchObject({

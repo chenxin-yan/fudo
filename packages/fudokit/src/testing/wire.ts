@@ -1,5 +1,6 @@
 import { canonical, invalid } from '../canonical.ts';
 import type { Path } from '../canonical.ts';
+import { literalError } from '../model/domain.ts';
 import type { Boundary } from '../model/projection.ts';
 import { decodeWithSignal, InputError } from '../Schema.ts';
 import { scenarioId } from './identity.ts';
@@ -91,12 +92,44 @@ function isObservation(value: unknown): value is Observation {
   );
 }
 
-async function observation(boundary: Boundary, data: unknown, path: Path): Promise<Observation> {
-  await at(path, () => boundary.decodeObservation(data));
-  if (!isObservation(data)) {
-    invalid(path, 'Expected an observation of scalar values');
+/** Only decoding a returned snapshot can produce this error, not calling the observer. */
+export class ObservationError extends InputError {
+  constructor(source: 'Live' | 'History', index: number, cause: InputError) {
+    const path = index === 0 ? ['initial'] : ['attempts', index - 1, 'observed'];
+    super(
+      cause.issues.map(issue => ({
+        path: [...path, ...(issue.path ?? [])],
+        message: `${source} observation ${index}: ${issue.message}`,
+      })),
+      { cause },
+    );
   }
-  return data;
+}
+
+export async function readObservation(
+  boundary: Boundary,
+  data: unknown,
+  source: 'Live' | 'History',
+  index: number,
+): Promise<Observation> {
+  try {
+    const decoded = await boundary.decodeObservation(data);
+    if (!isObservation(decoded)) {
+      invalid([], 'Expected an observation of scalar values');
+    }
+    // A concrete safe integer can still be too large for a literal in the history monitor.
+    for (const key of boundary.fields.keys()) {
+      if (literalError(decoded[key], key)) {
+        invalid([key], 'Expected a signed 32-bit integer');
+      }
+    }
+    return decoded;
+  } catch (error) {
+    if (!(error instanceof InputError)) {
+      throw error;
+    }
+    throw new ObservationError(source, index, error);
+  }
 }
 
 /** Correlate facts with the prepared input; only the history checker decides whether they are reachable. */
@@ -108,7 +141,7 @@ export async function readHistory(data: unknown, scenario: Scenario, boundary: B
   if (!array(raw.attempts) || raw.attempts.length !== scenario.steps.length) {
     invalid(['attempts'], 'Expected one attempt per step');
   }
-  const initial = await observation(boundary, raw.initial, ['initial']);
+  const initial = await readObservation(boundary, raw.initial, 'History', 0);
   const attempts: Array<Attempt> = [];
   for (const [i, { command, control }] of scenario.steps.entries()) {
     const path = ['attempts', i];
@@ -130,7 +163,7 @@ export async function readHistory(data: unknown, scenario: Scenario, boundary: B
     ) {
       invalid([...path, 'outcome'], 'Unexpected outcome for this command');
     }
-    const observed = await observation(boundary, entry.observed, [...path, 'observed']);
+    const observed = await readObservation(boundary, entry.observed, 'History', i + 1);
     attempts.push({ attempt: i + 1, command, fired: control, outcome, observed });
   }
   const { instanceId, projectionId, revision } = scenario;
