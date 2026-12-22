@@ -11,7 +11,7 @@ import { appName, gitConfig, siteOrigin } from '@/lib/shared';
 import homeCss from '@/styles/home.css?url';
 
 const github = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
-const title = `${appName} – Correctness as code.`;
+const title = `${appName} – Formal verification in TypeScript`;
 const description =
   'Formal verification and model-based testing in TypeScript. Write one spec to verify a design and test TypeScript or Rust implementations.';
 
@@ -89,10 +89,10 @@ function Home() {
               <br />
               in TypeScript<i>.</i>
             </h1>
-            <p>Write one spec to verify your design and test your code against the same rules.</p>
+            <p>Define a model, check its invariants, then generate tests for your TypeScript or Rust implementation.</p>
             <div className="row">
               <a className="primary" href="#example">
-                See an example{' '}
+                Inspect a failure{' '}
                 <svg
                   aria-hidden="true"
                   width="18"
@@ -105,6 +105,7 @@ function Home() {
                   <path d="M10 2v15m-6-6 6 6 6-6" />
                 </svg>
               </a>
+              <a href="#tests">View code →</a>
             </div>
           </div>
           <div className="prism">
@@ -146,7 +147,7 @@ function Home() {
             </div>
             <nav aria-label="Explore">
               <a href="#example">Example</a>
-              <a href="#tests">Testing</a>
+              <a href="#tests">Code walkthrough</a>
               <a href="#architecture">Architecture</a>
             </nav>
             <nav aria-label="Resources">

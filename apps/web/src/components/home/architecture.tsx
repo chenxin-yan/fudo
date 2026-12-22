@@ -4,21 +4,21 @@ import { useInView, useReducedMotion } from './motion';
 
 const tools = [
   {
-    heading: 'Verify the design',
+    heading: 'Verify with',
     role: 'checker',
     wire: 'M0 120H38Q63 120 63 95V45Q63 20 88 20H130',
     choices: [
       ['TLC', 'TLA+ checker in Java'],
-      ['TLA-ts', 'Java-free preview'],
+      ['TLA-ts', 'TLA+ checker in TypeScript'],
     ],
   },
   {
-    heading: 'Test the code',
+    heading: 'Test in',
     role: 'test driver',
     wire: 'M0 120H38Q63 120 63 145V195Q63 220 88 220H130',
     choices: [
       ['TypeScript', 'Node.js test driver'],
-      ['Rust', 'Cargo driver · source build'],
+      ['Rust', 'Cargo test driver'],
     ],
   },
 ];
@@ -54,7 +54,10 @@ export function Architecture() {
       <div className="section">
         <div className="intro">
           <h2>
-            Swap the tools, keep the spec<i>.</i>
+            One spec.{' '}
+            <span>
+              Your choice of tools<i>.</i>
+            </span>
           </h2>
         </div>
         <div className="wiring" ref={ref}>
