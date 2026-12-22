@@ -133,14 +133,16 @@ const Inspector = Spec.project(Job, {
 });
 
 const job = await Spec.build(Job());
-const client = await Client.bind(job);
-const inspector = await Inspector.bind(job);
+const client = await Client(job);
+const inspector = await Inspector(job);
 const command = await client.decodeCommand({ name: 'Start' });
 const observation = await inspector.decodeObservation({ phase: 'done', 'store.count': 1 });
 
 type Command = Spec.Command<typeof Client>; // { readonly name: 'Start'; readonly payload?: never }
 type Observation = Spec.Observation<typeof Client>; // { readonly phase: 'queued' | 'running' | 'done' }
 ```
+
+Specifications take inputs. Projections take instances. For a parameterless specification, `await Client()` is shorthand for `await Client(Job())`. Each call builds a fresh snapshot unless you pass one from `Spec.build`, as above. For a parameterized specification, pass the input to the specification first: `await CounterClient(Counter({ limit: 10, stride: 1 }))`.
 
 Use a string for a command without a payload. To require a payload, supply its name and a Standard Schema validator:
 
@@ -149,7 +151,7 @@ const Operator = Spec.project(Job, {
   commands: [{ name: 'Start', payload: Schema.struct({ id: Schema.natural() }) }, 'Finish'],
   observations: ['phase'],
 });
-const operator = await Operator.bind(job);
+const operator = await Operator();
 await operator.decodeCommand({ name: 'Start', payload: { id: 3 } });
 await operator.decodeCommand({ name: 'Finish' });
 ```

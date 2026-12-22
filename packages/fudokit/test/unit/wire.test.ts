@@ -76,7 +76,7 @@ async function client(payload: Schema.Validator): Promise<Boundary> {
     throw new Error('Expected count');
   }
   return {
-    ...(await projection.bind(built)),
+    ...(await projection(built)),
     fields: new Map([['count', count]]),
     outcomes: { Pay: ['Respond', 'LostReply'] },
     payloads: ['Pay'],

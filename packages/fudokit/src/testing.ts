@@ -189,7 +189,7 @@ async function run<I extends Instance>(
     }
     const built = await build(instance, { signal });
     const model = modelOf(built);
-    const boundary = await projection.bind(built);
+    const boundary = await projection(built);
     checkCapabilities(boundary, driver);
     const id = identity(built, boundary, driver.revision);
     const raw = await checkModel(model, count('model'));

@@ -45,8 +45,10 @@ export interface Decoders<C, O> {
   readonly decodeObservation: (data: unknown) => Promise<O>;
 }
 
-export interface Projection<N extends string, M extends Meta, C, O> {
-  readonly bind: (instance: Instance<N, M>) => Promise<Decoders<C, O>>;
+type ProjectionArgs<I, Fixed extends boolean> = [instance: I] | (Fixed extends true ? [] : never);
+
+export interface Projection<N extends string, M extends Meta, C, O, Fixed extends boolean = false> {
+  (...args: ProjectionArgs<Instance<N, M>, Fixed>): Promise<Decoders<C, O>>;
 }
 
 type Completion<A extends string> = ReadonlyArray<A> | 'atomic';
@@ -76,17 +78,18 @@ export interface Conformance<
   O = unknown,
   E extends Message = Message,
   R extends Roles['outcomes'] = Roles['outcomes'],
+  Fixed extends boolean = false,
 > {
   readonly [encoded]?: E;
-  readonly bind: (instance: I) => Promise<Boundary<C, O, R>>;
+  (...args: ProjectionArgs<I, Fixed>): Promise<Boundary<C, O, R>>;
 }
 
 /** The original request on the wire, before the command's payload validator runs. */
 export type Encoded<P extends Conformance> = NonNullable<P[typeof encoded]>;
 export type Outcomes<P extends Conformance> = Bound<P>['outcomes'];
 
-type Projected = { bind: (instance: never) => Promise<Decoders<unknown, unknown>> };
-type Bound<P extends Projected> = Awaited<ReturnType<P['bind']>>;
+type Projected = (instance: never) => Promise<Decoders<unknown, unknown>>;
+type Bound<P extends Projected> = Awaited<ReturnType<P>>;
 export type Command<P extends Projected> = Awaited<ReturnType<Bound<P>['decodeCommand']>>;
 export type Observation<P extends Projected> = Awaited<ReturnType<Bound<P>['decodeObservation']>>;
 
@@ -300,7 +303,8 @@ export function project<
   Request<C[number]>,
   Observed<M['observations'], O>,
   Request<C[number], true>,
-  Known<R['outcomes']>
+  Known<R['outcomes']>,
+  [Args] extends [[]] ? true : false
 >;
 export function project<
   N extends string,
@@ -312,9 +316,9 @@ export function project<
 >(
   definition: Definition<N, Args, M, I>,
   options: Selection<C, O> & Legacy,
-): Projection<N, M, Request<C[number]>, Observed<M['observations'], O>>;
-export function project<N extends string, M extends Meta, Args extends Array<unknown>, I extends Validator | undefined>(
-  definition: Definition<N, Args, M, I>,
+): Projection<N, M, Request<C[number]>, Observed<M['observations'], O>, [Args] extends [[]] ? true : false>;
+export function project<N extends string, M extends Meta, I extends Validator | undefined>(
+  definition: Definition<N, Array<unknown>, M, I>,
   options: Selection<ReadonlyArray<Binding>, ReadonlyArray<string>> & Partial<Roles>,
 ): Projection<N, M, unknown, unknown> {
   const roles = capture(options);
@@ -348,40 +352,45 @@ export function project<N extends string, M extends Meta, Args extends Array<unk
     invalid('observations', 'Duplicate observation');
   }
 
-  return {
-    async bind(instance) {
-      if (!belongsTo(instance, definition)) {
-        invalid('projection', 'Instance belongs to a different specification');
+  return async (...args: [] | [Instance<N, M>]) => {
+    if (args.length > 1) {
+      invalid('projection', 'Expected a single specification instance');
+    }
+    const instance = args.length === 0 && definition.inputSchema === undefined ? definition() : args[0];
+    if (!instance || !belongsTo(instance, definition)) {
+      invalid(
+        'projection',
+        'Expected an instance of this specification; pass inputs to the specification, not the projection',
+      );
+    }
+    const built = await build(instance);
+    for (const name of commands.keys()) {
+      if (!hasRootAction(built, name)) {
+        invalid('commands.' + name, 'Action is not available at the model boundary');
       }
-      const built = await build(instance);
-      for (const name of commands.keys()) {
-        if (!hasRootAction(built, name)) {
-          invalid('commands.' + name, 'Action is not available at the model boundary');
-        }
+    }
+    const fields = new Map<string, StateNode>();
+    const seen = new Set<StateNode>();
+    for (const key of keys) {
+      const field = selectableField(built, key);
+      if (!field) {
+        return invalid('observations.' + key, 'State is not exposed by this instance');
       }
-      const fields = new Map<string, StateNode>();
-      const seen = new Set<StateNode>();
-      for (const key of keys) {
-        const field = selectableField(built, key);
-        if (!field) {
-          return invalid('observations.' + key, 'State is not exposed by this instance');
-        }
-        if (seen.has(field)) {
-          invalid('observations.' + key, 'The same state variable was selected twice');
-        }
-        seen.add(field);
-        fields.set(key, field);
+      if (seen.has(field)) {
+        invalid('observations.' + key, 'The same state variable was selected twice');
       }
-      const decoders: Decoders<Message, unknown> = {
-        decodeCommand: data => decodeCommand(commands, data),
-        decodeObservation: async data => decodeObservation(fields, data),
-      };
-      if (!roles) {
-        return decoders;
-      }
-      classify(built, commands, roles);
-      const payloads = [...commands.keys()].filter(name => commands.get(name) !== undefined);
-      return { ...decoders, ...roles, fields: new Map(fields), payloads: Object.freeze(payloads) };
-    },
+      seen.add(field);
+      fields.set(key, field);
+    }
+    const decoders: Decoders<Message, unknown> = {
+      decodeCommand: data => decodeCommand(commands, data),
+      decodeObservation: async data => decodeObservation(fields, data),
+    };
+    if (!roles) {
+      return decoders;
+    }
+    classify(built, commands, roles);
+    const payloads = [...commands.keys()].filter(name => commands.get(name) !== undefined);
+    return { ...decoders, ...roles, fields: new Map(fields), payloads: Object.freeze(payloads) };
   };
 }

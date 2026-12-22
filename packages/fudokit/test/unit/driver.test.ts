@@ -48,7 +48,7 @@ const scenario = {
 } as const;
 
 async function run(setup: RuntimeDriver['setup'], signal = new AbortController().signal) {
-  const boundary = await Client.bind(Store());
+  const boundary = await Client();
   const plan: Prepared = {
     scenario,
     commands: await Promise.all(scenario.steps.map(step => boundary.decodeCommand(step.command))),
@@ -213,7 +213,7 @@ it('never substitutes a handler via a changing inherited bind getter', async () 
 });
 
 it('does not dispatch inherited Object methods as commands', async () => {
-  const boundary = await Client.bind(Store());
+  const boundary = await Client();
   const command = { name: 'valueOf' };
   const plan = { scenario: { ...scenario, steps: [{ command, control: null }] }, commands: [command] };
   await expect(execute({ setup: session }, plan, boundary, new AbortController().signal)).rejects.toThrow(

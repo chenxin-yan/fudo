@@ -35,9 +35,9 @@ function select<T extends { commands: ReadonlyArray<'Confirm'>; observations: Re
 }
 const Reader = select({ commands: [], observations: ['owner'] });
 
-// Declaration emit must be able to name the results of both bind methods.
-export const guest = Guest.bind(Reservation());
-export const reader = Reader.bind(Reservation());
+// Declaration emit must be able to name the results of both projection calls.
+export const guest = Guest();
+export const reader = Reader();
 
 it('keeps the wire input, handler argument and bare command distinct', async () => {
   type Wire = Spec.Encoded<typeof Guest>;
@@ -84,8 +84,8 @@ it('checks a computed command and its non-atomic completion at binding', async (
       observeAt: 'outcome',
     });
   };
-  expect((await worker(1).bind(Job(1))).outcomes).toEqual({ Start1: ['Done'] });
-  await expect(worker(2).bind(Job(1))).rejects.toThrow('Start2');
+  expect((await worker(1)(Job(1))).outcomes).toEqual({ Start1: ['Done'] });
+  await expect(worker(2)(Job(1))).rejects.toThrow('Start2');
 });
 
 it('allows either participant to select one request from a union', async () => {
@@ -121,8 +121,8 @@ it('allows either participant to select one request from a union', async () => {
     const alternate = Spec.project(Link, { ...options, outcomes });
     const optional: Partial<Record<Name, ReadonlyArray<Name>>> = outcomes;
     const partial = Spec.project(Link, { ...options, outcomes: optional });
-    expect((await alternate.bind(Link())).outcomes).toEqual(outcomes);
-    expect((await partial.bind(Link())).outcomes).toEqual(outcomes);
+    expect((await alternate(Link())).outcomes).toEqual(outcomes);
+    expect((await partial(Link())).outcomes).toEqual(outcomes);
   }
   const invalid = (command: 'Ping' | 'Pong') => {
     const roles = { observations: ['sent'], hidden: [], excluded: [], observeAt: 'outcome' } as const;
@@ -134,10 +134,10 @@ it('allows either participant to select one request from a union', async () => {
     return { partial, overlap };
   };
   const { partial, overlap } = invalid('Ping');
-  await expect(partial.bind(Link())).rejects.toThrow('Unclassified action');
-  await expect(overlap.bind(Link())).rejects.toThrow('Duplicate classification');
-  expect((await participant('Ping').bind(Link())).outcomes).toEqual({ Ping: ['Pong'] });
-  expect((await participant('Pong').bind(Link())).outcomes).toEqual({ Pong: ['Ping'] });
+  await expect(partial(Link())).rejects.toThrow('Unclassified action');
+  await expect(overlap(Link())).rejects.toThrow('Duplicate classification');
+  expect((await participant('Ping')(Link())).outcomes).toEqual({ Ping: ['Pong'] });
+  expect((await participant('Pong')(Link())).outcomes).toEqual({ Pong: ['Ping'] });
 });
 
 it('checks literal names and fixed coverage both statically and for untyped callers', async () => {
@@ -146,19 +146,19 @@ it('checks literal names and fixed coverage both statically and for untyped call
     // @ts-expect-error An index signature must not turn a literal request into a completion.
     return Spec.project(Reservation, { ...mapping, outcomes });
   };
-  await expect(mixed('Confirm').bind(Reservation())).rejects.toThrow('Duplicate classification');
+  await expect(mixed('Confirm')(Reservation())).rejects.toThrow('Duplicate classification');
   // @ts-expect-error A renamed completion makes the old mapping stale.
   const stale = Spec.project(Reservation, { ...mapping, outcomes: { Reserve: ['Reserved'], Confirm: 'atomic' } });
-  await expect(stale.bind(Reservation())).rejects.toThrow('Reserved');
+  await expect(stale(Reservation())).rejects.toThrow('Reserved');
   // @ts-expect-error Every selected command needs a completion or explicit atomic marker.
   const missing = Spec.project(Reservation, { ...mapping, outcomes: { Reserve: ['Held'] } });
-  await expect(missing.bind(Reservation())).rejects.toThrow('Confirm');
+  await expect(missing(Reservation())).rejects.toThrow('Confirm');
   // @ts-expect-error Only the selected commands can own outcomes.
   const extra = Spec.project(Reservation, { ...mapping, outcomes: { ...mapping.outcomes, TakeOther: 'atomic' } });
-  await expect(extra.bind(Reservation())).rejects.toThrow('TakeOther');
+  await expect(extra(Reservation())).rejects.toThrow('TakeOther');
   // @ts-expect-error AdminCancel is always present, not implicitly hidden.
   const incomplete = Spec.project(Reservation, { ...mapping, excluded: [] });
-  await expect(incomplete.bind(Reservation())).rejects.toThrow('AdminCancel');
+  await expect(incomplete(Reservation())).rejects.toThrow('AdminCancel');
   // @ts-expect-error A partial mapping must not silently fall back to decoder-only mode.
   expect(() => Spec.project(Reservation, { commands: ['Reserve'], observations: [], hidden: [] })).toThrow('observeAt');
 });

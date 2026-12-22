@@ -133,7 +133,7 @@ conformance('bounded case generation', (_, checker) => {
       hidden: ['Compete'],
       excluded: [],
       observeAt: 'outcome',
-    }).bind(built);
+    })(built);
     const caps = {
       revision: '1',
       supportedControls: ['compete'],

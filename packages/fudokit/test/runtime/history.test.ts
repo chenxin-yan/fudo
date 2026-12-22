@@ -88,7 +88,7 @@ async function reservation(expiry: boolean, observeAt: 'outcome' | 'after' = 'ou
     hidden: ['Expire', 'TakeOther'],
     excluded: ['AdminCancel'],
     observeAt,
-  }).bind(model);
+  })(model);
   return (record: History, run: Spec.RunOptions) => validateHistory(modelOf(model), boundary, record, run);
 }
 
@@ -113,13 +113,13 @@ conformance('history', (_, checker) => {
     });
     const empty = await Spec.build(Gate(true));
     await expect(
-      validateHistory(modelOf(empty), await gate.bind(empty), history({ open: false }), { checker }),
+      validateHistory(modelOf(empty), await gate(empty), history({ open: false }), { checker }),
     ).rejects.toBeInstanceOf(Spec.InvalidModel);
   });
 
   it('can choose a different hidden prefix and must consume even an unchanged atomic command', async () => {
     const built = await Spec.build(Gate(false));
-    const boundary = await gate.bind(built);
+    const boundary = await gate(built);
     const validate = (record: History) => validateHistory(modelOf(built), boundary, record, { checker });
     const open: [Request, string, Observation] = [{ name: 'Open' }, 'Open', { open: true }];
     const use: [Request, string, Observation] = [{ name: 'Use' }, 'Use', { open: true }];
