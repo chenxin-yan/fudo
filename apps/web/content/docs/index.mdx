@@ -3,19 +3,19 @@ title: Introduction
 description: Define finite models in TypeScript, check them with official TLC, and test real implementations against the same specification.
 ---
 
-Fudo (`fudokit`) is a formal verification toolkit in TypeScript. Write one finite specification of how a system may behave, check it with official TLC, and test real implementations against the same specification.
+FudoKit (`fudokit`) is a formal verification toolkit in TypeScript. Write one finite specification of how a system may behave, check it with official TLC, and test real implementations against the same specification.
 
-Application code needs neither Fudo nor Effect. The system you test can be written in TypeScript or any other language.
+Application code needs no FudoKit imports. The system you test can be written in TypeScript or any other language.
 
 ## What each check establishes
 
-Fudo keeps its claims distinct so you know what evidence you have:
+FudoKit keeps its claims distinct so you know what evidence you have:
 
 - **Model checking** (`Spec.check`, `Spec.assert`) translates a finite instance to TLA+ and checks safety, reachability, and progress with official TLC. A pass verifies that finite model instance, not an implementation.
 - **Implementation testing** (`Cases.check`, `Cases.assert`) derives bounded input sequences from the model, drives a real implementation through an adapter, and checks every observed history against the same model. A pass shows those bounded observed executions matched the model; it does not prove liveness or cover unexercised inputs and schedules.
 - **Portable replay** (`scenario/1`, `history/1`) saves failing inputs as strict UTF-8 JSON so you can reproduce a discrepancy locally or across languages without regenerating cases.
 
-Official TLC is the reference checker. For the Java-free preview, install `tla@0.0.24` as a development dependency and use `TlaTs.checker()` from `fudokit/checker` instead of the TLC provider. Both accept the same models. Fudo does not switch engines automatically.
+Official TLC is the reference checker. For the Java-free preview, install `tla@0.0.24` as a development dependency and use `TlaTs.checker()` from `fudokit/checker` instead of the TLC provider. Both accept the same models. FudoKit does not switch engines automatically.
 
 Seeded simulation, trace minimization, and CLI workflows are planned after this milestone.
 
@@ -66,4 +66,4 @@ const counts = broken.trace.map(step => step.state.count); // [0, 3, 6, 9, 12]
 
 - [Test an implementation](/docs/testing) — conformance projections, drivers with independent measurement, bounded generation, v1 portable artifacts, and timeouts.
 - [Modeling retries](/docs/retries) — why a crash between two writes can cause a duplicate commit.
-- Follow the [project and package guide on GitHub](https://github.com/chenxin-yan/fudo).
+- Follow the [project and package guide on GitHub](https://github.com/chenxin-yan/fudokit).

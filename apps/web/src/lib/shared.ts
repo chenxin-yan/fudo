@@ -8,7 +8,7 @@ export const docsImageName = 'image.webp';
 
 export const gitConfig = {
   user: 'chenxin-yan',
-  repo: 'fudo',
+  repo: 'fudokit',
   branch: 'main',
 };
 
