@@ -79,6 +79,7 @@ export interface Report<I extends Instance = AnyInstance> extends Readonly<Evide
 }
 
 function checkCapabilities(boundary: Boundary, driver: Capabilities) {
+  const requiredAims = new Map<string, string>();
   for (const [name, choices] of Object.entries(driver.inputs ?? {})) {
     if (!boundary.payloads.includes(name) || !Array.isArray(choices) || !choices.length) {
       throw new InputError([{ path: ['inputs', name], message: 'Expected choices for a payload command' }]);
@@ -86,7 +87,7 @@ function checkCapabilities(boundary: Boundary, driver: Capabilities) {
   }
   for (const [name, control] of Object.entries(driver.controls ?? {})) {
     const path = ['controls', name];
-    const { command, aim, attempts } = control;
+    const { command, aim, attempts, required = true } = control;
     if (!name || !Object.hasOwn(boundary.outcomes, command)) {
       throw new InputError([{ path, message: 'Expected a named control on a projected command' }]);
     }
@@ -101,7 +102,11 @@ function checkCapabilities(boundary: Boundary, driver: Capabilities) {
     ) {
       throw new InputError([{ path: [...path, 'attempts'], message: 'Expected positive attempt positions' }]);
     }
+    if (required && aim !== undefined) {
+      requiredAims.set(name, aim);
+    }
   }
+  return requiredAims;
 }
 
 function authorize(scenario: Scenario, driver: Capabilities, gaps: Array<string>) {
@@ -203,7 +208,7 @@ async function run<I extends Instance>(
     const built = await build(instance, { signal });
     const model = modelOf(built);
     const boundary = await projection(built);
-    checkCapabilities(boundary, driver);
+    const pendingAims = checkCapabilities(boundary, driver);
     const id = identity(built, boundary, driver.revision);
     const raw = await checkModel(model, count('model'));
     evidence.model = typed<StateOf<I>, ActionOf<I>>(model, raw);
@@ -272,6 +277,11 @@ async function run<I extends Instance>(
       active = undefined;
       switch (validation._tag) {
         case 'Matched':
+          for (const { fired, outcome } of history.attempts) {
+            if (fired !== null && pendingAims.get(fired) === outcome) {
+              pendingAims.delete(fired);
+            }
+          }
           break;
         case 'Mismatch':
           return report('Mismatch');
@@ -280,6 +290,12 @@ async function run<I extends Instance>(
         case 'Unavailable':
           gaps.push(`Case ${index}, request ${validation.index} unavailable on observed branch`);
           break;
+      }
+    }
+    // Only generated executions promise coverage. An explicit replay checks just its supplied history.
+    if (evidence.generation) {
+      for (const [name, aim] of pendingAims) {
+        gaps.push(`Required control ${name} never produced ${aim}`);
       }
     }
     return report(gaps.length ? 'Incomplete' : 'Passed');

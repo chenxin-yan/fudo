@@ -48,6 +48,7 @@ export interface History extends Identity {
 export interface Control {
   readonly command: string;
   readonly attempts: ReadonlyArray<number>;
+  /** Generation target. A required aim must also occur on a matching controlled attempt in a generated run. */
   readonly aim?: string;
   readonly required?: boolean;
 }
