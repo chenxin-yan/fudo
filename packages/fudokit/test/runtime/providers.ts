@@ -26,7 +26,7 @@ export const tlc = Tlc.checker(tlcOptions);
 const tlaTs = TlaTs.checker();
 
 export function conformance(suite: string, cases: (check: ReturnType<typeof checkWith>, checker: Checker) => void) {
-  describe('TLA-ts: ' + suite, () => {
+  describe.skipIf(process.env.FUDOKIT_TEST_PROVIDER === 'tlc')('TLA-ts: ' + suite, () => {
     cases(checkWith(tlaTs), tlaTs);
   });
   describe.skipIf(!tlcOptions.jar)('TLC: ' + suite, () => {

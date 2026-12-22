@@ -60,7 +60,7 @@ Vite+ runs each project's `:task` definitions from its own `vite.config.ts`. Sha
 
 In `packages/fudokit`, name tests `*.test.ts` and put them in `test/unit/`, `test/runtime/` or `test/consumer/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
 
-Run `pnpm test` to exercise TLA-ts without Java. To run the same checker and implementation suites with **both** engines, [provision Java 21 and the JAR](packages/fudokit/README.md#operator-setup-and-timeouts) and run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm test`. Set `TLC_JAVA` to select a Java executable instead of `java` on `PATH`. CI requires both engines. Local runs without `TLA2TOOLS_JAR` skip the JVM cases.
+Run `pnpm test` to exercise TLA-ts without Java. To run the same checker and implementation suites with **both** engines, [provision Java 21 and the JAR](packages/fudokit/README.md#operator-setup-and-timeouts) and run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm test`. Set `TLC_JAVA` to select a Java executable instead of `java` on `PATH`. CI requires both engines and reports their tests independently. The TLC job also runs the Rust tests. Local runs without `TLA2TOOLS_JAR` skip the JVM cases.
 
 Run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm verify:packages` to check the npm tarball and Cargo package. The installed Node consumer runs the same suite twice: first with TLC and no `tla` peer, then with the pinned peer and no TLC configuration.
 

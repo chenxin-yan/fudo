@@ -1,11 +1,16 @@
 import { resolve } from 'node:path';
 
-import { defineConfig } from 'vite-plus';
+import { defaultExclude, defineConfig } from 'vite-plus';
 
 import { taskInputs, typecheck } from '../../vite.shared.ts';
 
 const fixture = 'test/fixtures/payment/rust';
 const binary = resolve(import.meta.dirname, fixture, 'target/debug/payment-fixture');
+
+// CI reports independent results. Without a filter, Vitest discovers both providers.
+const provider = process.env.FUDOKIT_TEST_PROVIDER;
+const previewTests = 'test/**/*tla-ts*.test.ts';
+const withFixture = process.env.CI && provider !== 'tla-ts';
 
 export default defineConfig({
   pack: {
@@ -31,7 +36,9 @@ export default defineConfig({
   test: {
     testTimeout: 20_000,
     maxWorkers: process.env.CI ? 1 : 3,
-    ...(process.env.CI && { env: { FUDOKIT_PAYMENT_FIXTURE: binary } }),
+    ...(withFixture && { env: { FUDOKIT_PAYMENT_FIXTURE: binary } }),
+    ...(provider === 'tlc' && { exclude: [...defaultExclude, previewTests] }),
+    ...(provider === 'tla-ts' && { include: ['test/runtime/**/*.test.ts', previewTests] }),
   },
   run: {
     tasks: {
@@ -48,7 +55,7 @@ export default defineConfig({
         cache: false,
       },
       'test:task': {
-        dependsOn: process.env.CI ? ['build:task', 'test:fixture'] : ['build:task'],
+        dependsOn: withFixture ? ['build:task', 'test:fixture'] : ['build:task'],
         command: [
           'tsc --project test/consumer/tsconfig.json',
           'tsc --project test/consumer/tsconfig.json --exactOptionalPropertyTypes false',
