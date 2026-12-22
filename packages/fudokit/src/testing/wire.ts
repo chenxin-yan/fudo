@@ -94,11 +94,10 @@ function isObservation(value: unknown): value is Observation {
 
 /** Only decoding a returned snapshot can produce this error, not calling the observer. */
 export class ObservationError extends InputError {
-  constructor(source: 'Live' | 'History', index: number, cause: InputError) {
-    const path = index === 0 ? ['initial'] : ['attempts', index - 1, 'observed'];
+  constructor(source: 'Live' | 'History', index: number, cause: InputError, prefix: Path) {
     super(
       cause.issues.map(issue => ({
-        path: [...path, ...(issue.path ?? [])],
+        path: [...prefix, ...(issue.path ?? [])],
         message: `${source} observation ${index}: ${issue.message}`,
       })),
       { cause },
@@ -128,13 +127,33 @@ export async function readObservation(
     if (!(error instanceof InputError)) {
       throw error;
     }
-    throw new ObservationError(source, index, error);
+    const path = index === 0 ? ['initial'] : ['attempts', index - 1, 'observed'];
+    throw new ObservationError(source, index, error, path);
+  }
+}
+
+// Invalid JSON numbers can fail before the projection runs. The parser already
+// supplies the full wire path; add the same observation number as for live reads.
+function historyHeader(data: unknown, scenario: Scenario) {
+  try {
+    return header(data, scenario, 'history/1', ['scenarioId', 'initial', 'attempts']);
+  } catch (error) {
+    if (error instanceof InputError) {
+      const [field, i, key] = error.issues[0]?.path ?? [];
+      if (field === 'initial') {
+        throw new ObservationError('History', 0, error, []);
+      }
+      if (field === 'attempts' && typeof i === 'number' && key === 'observed') {
+        throw new ObservationError('History', i + 1, error, []);
+      }
+    }
+    throw error;
   }
 }
 
 /** Correlate facts with the prepared input; only the history checker decides whether they are reachable. */
 export async function readHistory(data: unknown, scenario: Scenario, boundary: Boundary): Promise<History> {
-  const raw = header(data, scenario, 'history/1', ['scenarioId', 'initial', 'attempts']);
+  const raw = historyHeader(data, scenario);
   if (raw.scenarioId !== scenarioId(scenario)) {
     invalid(['scenarioId'], 'History belongs to a different scenario');
   }

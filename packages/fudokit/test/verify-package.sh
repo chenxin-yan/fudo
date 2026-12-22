@@ -47,8 +47,11 @@ pnpm --filter fudokit deploy --optional --ignore-scripts --frozen-lockfile "$con
   for exact in true false; do
     ./node_modules/.bin/tsc --ignoreConfig --noEmit --strict --allowImportingTsExtensions --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" consumer/*.ts
     # Exported rule and testing helpers must be nameable outside the package, and readable by a second consumer.
-    ./node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" --declaration --emitDeclarationOnly rules.ts testing.ts
-    ./node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" --noEmit rules.d.ts testing.d.ts
+    # Keep imports from one public entry point from masking a missing type export in another.
+    for fixture in rules testing; do
+      ./node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" --declaration --emitDeclarationOnly "$fixture.ts"
+      ./node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" --noEmit "$fixture.d.ts"
+    done
   done
   # Runtime discovery must collect the suite without launching the JVM.
   JAVA_TOOL_OPTIONS="-Xlog:arguments=trace:file=$PWD/discovery-jvm.log" npm test -- list --no-static-parse --json=collected.json
