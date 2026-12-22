@@ -5,6 +5,7 @@
 @import './docs.css';
 
 html {
+  overscroll-behavior-y: none;
   scrollbar-gutter: stable;
 }
 
