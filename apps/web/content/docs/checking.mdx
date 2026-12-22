@@ -28,7 +28,7 @@ Run `node run.mts`. Expect `Passed 3`: the starting state, one applied discount 
 
 ## Set a budget
 
-`requests` changes the model. `timeoutMs` changes how long you wait for each checker process or worker, including JVM or worker startup. It doesn't restrict the set of allowed behaviors.
+`requests` changes the model. `timeoutMs` changes how long you wait for each checker process or worker, including JVM or worker startup, and defaults to `30_000` ms (30 seconds). It doesn't restrict the set of allowed behaviors.
 
 A check with a safety query and two reachability targets can start three checker runs. Each gets its own budget. For one deadline across the whole operation, pass an `AbortSignal` as `signal`. Cancellation terminates active JVM processes or TLA-ts workers and rejects with the signal's reason. A checker timeout yields an incomplete query instead.
 

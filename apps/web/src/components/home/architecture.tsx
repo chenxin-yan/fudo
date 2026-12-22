@@ -8,8 +8,8 @@ const tools = [
     role: 'checker',
     wire: 'M0 120H38Q63 120 63 95V45Q63 20 88 20H130',
     choices: [
-      ['Official TLC', 'Runs on Java'],
-      ['TLA-ts', 'No Java · preview'],
+      ['Official TLC', 'Reference JVM checker'],
+      ['TLA-ts', 'Pure TypeScript preview'],
     ],
   },
   {
@@ -17,8 +17,8 @@ const tools = [
     role: 'test driver',
     wire: 'M0 120H38Q63 120 63 145V195Q63 220 88 220H130',
     choices: [
-      ['TypeScript', 'Async functions'],
-      ['Rust', 'Cargo tests'],
+      ['TypeScript', 'Node.js test driver'],
+      ['Rust', 'Cargo test driver'],
     ],
   },
 ];
