@@ -2,16 +2,18 @@
 
 **One spec. Check the design. Test the implementation.**
 
-Describe a finite protocol in TypeScript. Check its design with official TLC or the Java-free TLA-ts preview. Then drive a real TypeScript or Rust implementation and check its observed histories against the same rules. The application does not need a FudoKit dependency.
+Describe a finite protocol in TypeScript. Check its design with official TLC or TLA-ts. Then drive a real TypeScript or Rust implementation and check its observed histories against the same rules. The application does not need a FudoKit dependency.
 
 ## Try it
 
-[Install FudoKit and check a counter](packages/fudokit/README.md#try-a-model). The package guide works before publication and does not require a running website.
+Install the TypeScript package with `npm install -D fudokit`. For Rust tests, also run `cargo add --dev fudokit`.
 
-To read the handbook locally, follow [development setup](CONTRIBUTING.md#development), run `pnpm dev` from the repository root and open [the docs](http://localhost:3000/docs). The quickstart shows how two requests can apply a discount twice.
+- [Quickstart: find a double discount](https://fudokit.com/docs/checkout)
+- [Test a ticket checkout](https://fudokit.com/docs/tickets)
+- [Test an implementation](https://fudokit.com/docs/testing)
+- [Rust adapter](https://fudokit.com/docs/rust)
 
-- [Local quickstart](http://localhost:3000/docs/checkout) · [Test an implementation](http://localhost:3000/docs/testing) · [Rust adapter](http://localhost:3000/docs/rust)
-- [Contributing](CONTRIBUTING.md) · [Roadmap](https://github.com/chenxin-yan/fudokit/issues/3) · [MIT](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Roadmap](https://github.com/chenxin-yan/fudokit/issues/3) · [MIT](LICENSE)
 
 ## Workspace
 

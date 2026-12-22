@@ -6,19 +6,14 @@ Write a finite model in TypeScript, check its rules, then test a real implementa
 
 ## Try a model
 
-Use Node.js 22.18 or later. Install the 0.1.0 release with `npm install -D fudokit@0.1.0` once it is available. If npm still serves only the `0.0.0` placeholder, build a local preview instead. From a fresh directory with Git, **Node 26.14.0** and **pnpm 12.9.0**:
+Use Node.js 22.18 or later. Create a project and install FudoKit from npm:
 
 ```sh
-git clone https://github.com/chenxin-yan/fudokit.git
-cd fudokit
-git checkout --detach ad323f28ae8c53ad098ea388a2b1f070f9dbfcca
-pnpm install --frozen-lockfile
-pnpm --filter fudokit pack --out "$PWD/../fudokit.tgz"
-cd ..
 mkdir example
 cd example
 npm init -y
-npm install -D ../fudokit.tgz
+npm pkg set type=module
+npm install -D fudokit@0.1.0
 ```
 
 For official TLC, install Java 21 and download the verified version into your project:
@@ -27,7 +22,7 @@ For official TLC, install Java 21 and download the verified version into your pr
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
 ```
 
-Save this as `counter.mts` next to the JAR and run `node counter.mts`:
+Save this as `counter.ts` next to the JAR and run `node counter.ts`:
 
 ```ts
 import { Schema, Spec } from 'fudokit';
@@ -50,6 +45,6 @@ if (report._tag === 'Violation') console.log(report.trace.map(step => step.state
 
 Expect `Violation`: the counter reaches `0 → 3 → 6 → 9 → 12`. Change `add(3)` to `add(1)` and rerun. The same rule now passes.
 
-For the Java-free preview, run `npm install -D tla@0.0.24`, import `TlaTs` instead of `Tlc` and call `TlaTs.checker()`. Both providers default to 30 seconds per query and never switch engines automatically.
+For TLA-ts without Java, run `npm install -D --save-exact tla@0.0.24`, import `TlaTs` instead of `Tlc` and call `TlaTs.checker()`. Both providers default to 30 seconds per query and never switch engines automatically.
 
-[Handbook source](https://github.com/chenxin-yan/fudokit/tree/main/apps/web/content/docs) · [SQLite example](https://github.com/chenxin-yan/fudokit/tree/main/packages/fudokit/test/consumer) · [Issues](https://github.com/chenxin-yan/fudokit/issues)
+[Handbook](https://fudokit.com/docs) · [SQLite example](https://fudokit.com/docs/testing) · [Issues](https://github.com/chenxin-yan/fudokit/issues)
