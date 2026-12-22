@@ -16,7 +16,12 @@ import { checkModel } from './verification/check.ts';
 import type { RunOptions } from './verification/check.ts';
 import { typed } from './verification/traces.ts';
 
-export type { Driver, Generation, Validation, Bounds, History, Scenario };
+export type { Driver, Generation, Validation, Bounds, History, Scenario, ModelReport };
+export type { Json } from './canonical.ts';
+export type { QueryObservation } from './Checker.ts';
+export type { Scalar } from './model/nodes.ts';
+export type { Diagnostic } from './testing/history.ts';
+export type { Attempt, Input, Request, Search } from './testing/types.ts';
 export type { ModelEvidence } from './testing/wire.ts';
 export { canonical, parse, scenarioId, modelEvidence, readModelEvidence } from './testing/wire.ts';
 
@@ -48,7 +53,10 @@ interface Evidence<I extends Instance> {
   generation?: Generation;
 }
 
-export interface Report<I extends Instance = Instance> extends Readonly<Evidence<I>> {
+// Keep inferred reports nameable without exposing the model builder's generic defaults.
+export type AnyInstance = Instance;
+
+export interface Report<I extends Instance = AnyInstance> extends Readonly<Evidence<I>> {
   readonly _tag:
     | 'Passed'
     | 'Mismatch'
@@ -117,7 +125,7 @@ function authorize(scenario: Scenario, driver: Capabilities, gaps: Array<string>
 
 export type Exchange = (scenario: string, signal: AbortSignal) => Promise<string | Uint8Array>;
 type Preflight = (scenarios: ReadonlyArray<string>) => void | Promise<void>;
-export type ExternalSuite<I extends Instance = Instance> = (
+export type ExternalSuite<I extends Instance = AnyInstance> = (
   exchange: Exchange,
   options?: {
     readonly cases?: ReadonlyArray<string>;
