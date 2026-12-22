@@ -7,6 +7,7 @@ import { compile } from '../tla/compile.ts';
 import type { Artifacts } from '../tla/compile.ts';
 import { makeReport, observation } from './report.ts';
 import type { Finding, Progress, Reachability, Report } from './report.ts';
+import { traceReader } from './traces.ts';
 
 type Witness = QueryObservation & { readonly _tag: 'Witness'; readonly trace: ReadonlyArray<Step> };
 
@@ -115,19 +116,31 @@ export function onQueryError(signal: AbortSignal | undefined, wrap: (cause: unkn
 }
 
 export async function checkModel(model: Model, { checker, ...options }: RunOptions): Promise<Report> {
-  const safety = await checkQuery(compile(model), checker, options);
+  const reader = traceReader(model);
+  // Partial errors expose raw provider results before the final typed report is
+  // assembled. Check each path before admitting it to the completed prefix.
+  async function query(artifacts: Artifacts) {
+    const result = await checkQuery(artifacts, checker, options);
+    if ('trace' in result) {
+      reader.trace(result.trace, result._tag === 'Violation' && result.reason === 'schema');
+      if (result._tag === 'Violation' && result.reason === 'temporal') {
+        reader.loop(result.loop, result.trace.length);
+      }
+    }
+    return result;
+  }
+
+  const safety = await query(compile(model));
   if (safety._tag === 'Witness') {
     throw new CheckerError({ message: 'Unexpected witness during safety checking' });
   }
   const reachability: Array<Reachability> = [];
   const progress: Array<Progress> = [];
   const partial = { safety, reachability, progress };
-  const failed = (query: string) => onQueryError(options.signal, cause => new ModelCheckError(query, partial, cause));
+  const failed = (label: string) => onQueryError(options.signal, cause => new ModelCheckError(label, partial, cause));
   // A witness ends its own search early. It must never stop the safety run.
   for (const target of model[declarations].targets) {
-    const result = await checkQuery(compile(model, target), checker, options).catch(
-      failed(`reachability ${target.name}`),
-    );
+    const result = await query(compile(model, target)).catch(failed(`reachability ${target.name}`));
     const search = { name: target.name, ...observation(result) };
     if (result._tag === 'Witness') {
       reachability.push({ ...search, _tag: 'Reached', witness: result.trace });
@@ -139,7 +152,7 @@ export async function checkModel(model: Model, { checker, ...options }: RunOptio
   }
   for (const property of model[declarations].temporal) {
     const artifacts = compile(model, property);
-    const result = await checkQuery(artifacts, checker, options).catch(failed(`progress ${property.name}`));
+    const result = await query(artifacts).catch(failed(`progress ${property.name}`));
     if (result._tag === 'Witness') {
       throw new CheckerError({ message: 'Unexpected witness during progress checking' });
     }
