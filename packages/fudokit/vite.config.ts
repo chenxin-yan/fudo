@@ -40,6 +40,7 @@ export default defineConfig({
         command: 'vp pack',
         cache: { input: [...taskInputs], output: ['dist/**'] },
       },
+      'verify:package:task': { command: 'bash test/verify-package.sh', cache: false },
       // This independent consumer intentionally does not depend on the Rust SDK.
       'test:fixture': {
         cwd: fixture,

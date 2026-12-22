@@ -4,11 +4,9 @@
   "type": "module",
   "scripts": {
     "build": "vp run build:task",
-    "build:task": "cargo build --locked",
     "check": "vp run check:task",
-    "check:task": "cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings",
     "test": "vp run test:task",
-    "verify:package": "cargo publish --registry crates-io --locked --dry-run"
+    "verify:package": "vp run verify:package:task"
   },
   "devDependencies": {
     "vite-plus": "catalog:"

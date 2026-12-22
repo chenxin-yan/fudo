@@ -15,7 +15,7 @@
     "build": "vp run -r build:task",
     "build:pkgs": "vp run --fail-if-no-match --filter \"./packages/*\" build:task",
     "test": "vp run -r --concurrency-limit 1 test:task",
-    "verify:packages": "vp run -r --no-cache --fail-if-no-match verify:package",
+    "verify:packages": "vp run -r --fail-if-no-match verify:package:task",
     "lint": "vp lint",
     "lint:fix": "vp lint --fix",
     "format": "vp fmt --check",
