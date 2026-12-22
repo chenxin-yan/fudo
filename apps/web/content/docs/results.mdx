@@ -1,0 +1,93 @@
+---
+title: Results and errors
+description: Look up model check verdicts, implementation suite verdicts and errors.
+---
+
+The first four sections cover model checks (`Spec.check` and `Spec.assert`). For `fudokit/testing` suites, see [Implementation suite verdicts](#implementation-suite-verdicts).
+
+`Spec.check` resolves with a report for all five model verdicts below. `Spec.assert` accepts only `Passed`. It throws `Spec.VerificationError` with the report for the other four.
+
+## Verdicts
+
+| `_tag`         | What to inspect                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| `Passed`       | The finite instance passed safety, reached each requested target and satisfied each progress property. |
+| `Violation`    | `reason`, `property` and `trace` identify the broken rule.                                             |
+| `Deadlock`     | The last state of `trace` has no enabled action and isn't an intentional stop.                         |
+| `Unreachable`  | `targets` lists the confirmed misses. Look for an overrestrictive guard or initial condition.          |
+| `Inconclusive` | `timeout` means the safety budget expired. For `incomplete-obligation`, inspect `kind` and `name`.     |
+
+## Violation reasons
+
+| `reason`           | Meaning                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| `invariant`        | A named invariant is false.                                                         |
+| `schema`           | A computed value left its declared domain. The trace preserves the offending value. |
+| `terminal-overlap` | An ordinary action is enabled at a declared stop.                                   |
+| `temporal`         | A progress property failed. Inspect the [loop](/docs/reports#inspect-a-loop).       |
+
+Narrow by `reason`, not just `property`. A user invariant named `TypeOK` is different from a generated schema check.
+
+## Multiple findings
+
+A safety violation or deadlock takes priority, then a progress violation or deadlock. If safety passed, a confirmed unreachable target takes priority over another incomplete search. Otherwise an incomplete check prevents a pass.
+
+These priorities apply when each query returns an outcome, including a timeout. If a later query fails to evaluate, `Spec.check` and `Spec.assert` reject with a checker error instead of returning a verdict. For a `Spec.ModelCheckError`, `error.partial` contains the completed queries with flat provider state keys. Do not treat partial evidence as a completed report.
+
+Read `safety`, `reachability` and `progress` for each query. An inconclusive reachability entry includes its underlying `stop`. Counts such as `distinctStates` can be absent. See [Read a report](/docs/reports).
+
+## Rejected calls
+
+Both `Spec.check` and `Spec.assert` reject rather than return a verdict in these cases:
+
+| Failure             | What to check                                                                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Spec.InputError`   | Encoded input and validator issues                                                                                                             |
+| `Spec.InvalidModel` | Declarations, state domains and initial conditions. Zero initial states are invalid.                                                           |
+| `Spec.CheckerError` | Java executable, TLC JAR, missing or wrong `tla@0.0.24` installation, unsupported queries, JVM process or worker execution, and checker output |
+| Cancellation        | The caller's abort reason. This is distinct from a query timeout.                                                                              |
+
+Narrow a caught value with `instanceof`. For example, `error instanceof Spec.VerificationError` gives access to `error.report`. Propagate unexpected failures instead of treating them as counterexamples.
+
+## Implementation suite verdicts
+
+Unlike `Spec.check`, `Cases.check`, `Cases.generate`, `Cases.validate` and suites created with `Cases.external` from `fudokit/testing` resolve with a `Report` instead of rejecting on input, driver, checker or cancellation failures. For example, a missing Java executable, missing TLC JAR or missing/wrong `tla@0.0.24` installation resolves as `_tag: 'Error'` with `report.cause` set to `Spec.CheckerError`. Inspect `report._tag` for the eight suite verdicts:
+
+| `_tag`         | What to inspect                                                                                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Passed`       | The model passed, all cases were authorized without gaps and every executed history matched the model.                                       |
+| `Mismatch`     | A case broke the model. Inspect its `validation.index`, `validation.reason`, `validation.observed` and `validation.previous`.                |
+| `Incomplete`   | Generation was empty or truncated, a required aim was missed, a control was unsupported or a request was unavailable. Inspect `report.gaps`. |
+| `Inconclusive` | Model checking, generation or history validation stopped without a verdict, such as a per-query timeout.                                     |
+| `ModelFailed`  | The initial model check returned `Violation`, `Deadlock` or `Unreachable`. Inspect `report.model`.                                           |
+| `InvalidInput` | Invalid arguments, model, projection, capabilities, scenario or history (`InputError` or `InvalidModel`). Inspect `report.cause`.            |
+| `Error`        | A checker, driver, observation, cleanup or unexpected runtime failure occurred. Inspect `report.cause`.                                      |
+| `Cancelled`    | The caller's `AbortSignal` fired during the run. Inspect `report.cause`.                                                                     |
+
+Each entry in `report.cases` pairs a `scenario` with its `status` and, when available, `history` and `validation`:
+
+| `status`       | Meaning                                                                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `Unattempted`  | Preflighted and queued, not executed (for example during `Cases.generate` or after an earlier stop).                 |
+| `Matched`      | Observed history matches a valid model path (`validation.witness`).                                                  |
+| `Mismatch`     | Initial state (`reason: 'initial'`, `index: 0`) or later attempt (`reason: 'outcome-or-observation'`) did not match. |
+| `Inconclusive` | History validation stopped before confirming a match or mismatch (`validation.stop`).                                |
+| `Unavailable`  | The prefix matched (`validation.previous`), but request `validation.index` was not enabled (`reason: 'request'`).    |
+| `Error`        | Driver execution, observation decoding, cleanup or validation failed for this case.                                  |
+| `Cancelled`    | The suite's `AbortSignal` aborted while this case was active.                                                        |
+
+Every report also includes:
+
+- `report.queries`: checker call counts broken down into `{ model, generation, history, localization }`.
+- `report.gaps`: coverage gaps such as unsupported controls, truncated generation or unavailable requests.
+- `report.cause`: the underlying error or abort reason for `InvalidInput`, `Error` and `Cancelled` reports.
+
+Keep three edge cases in mind when branching on suite reports:
+
+- **Invalid observations**: if a driver returns a value outside its declared domain (such as a negative ticket count), the suite reports `InvalidInput`. Inspect `report.cause` for the observation index and field path. An observer that throws gives `Error`. A valid observation that no legal model path can explain gives `Mismatch` after a completed search.
+- **Localization failures**: if a checker query fails while locating the first mismatch, the suite reports `Error`. For a `Cases.HistoryCheckError`, `error.partial` contains the full search and completed diagnostic queries, not a confirmed mismatch index.
+- **Explicit narrowing**: check optional fields such as `report.model` and `result.validation` directly — TypeScript does not automatically narrow them from `report._tag` or `result.status`.
+
+`Cases.assert` accepts only `Passed`. Otherwise it throws `Cases.CaseError` with `error.report` and `error.cause` without rerunning the checker. For a mismatch, the message identifies the case, observation index and command sequence, including controls. It omits payloads and observed values. Inspect `error.report` locally for those details. For `InvalidInput`, `Error` or `Cancelled`, check `error.cause`.
+
+See [Test an implementation](/docs/testing).

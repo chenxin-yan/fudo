@@ -1,0 +1,455 @@
+.landing {
+  --confirmed: #146746;
+  .dark & {
+    --confirmed: #83d9ab;
+  }
+  .cinema,
+  .discovery {
+    max-width: 1000px;
+  }
+  .cinema {
+    padding-block: clamp(46px, 5vw, 80px) 64px;
+  }
+  .cinema h2,
+  .discovery h2 {
+    letter-spacing: -0.04em;
+  }
+  .box-office {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px var(--rule),
+      0 16px 48px -32px #14231f38;
+  }
+  .box-office fieldset {
+    display: grid;
+    position: relative;
+    isolation: isolate;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    padding: 3px;
+    border-radius: 9px;
+    gap: 3px;
+    font-size: 14px;
+    min-width: 0;
+  }
+  .box-office button {
+    border-radius: 6px;
+    padding-inline: 10px;
+    white-space: nowrap;
+    font-weight: 500;
+    user-select: none;
+  }
+  .box-office fieldset button:not([aria-pressed='true']):hover {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+  }
+  .ticket-code,
+  .orders {
+    padding: 24px clamp(18px, 2.4vw, 34px);
+  }
+  .ticket-code,
+  .discovery pre {
+    background: var(--code-panel);
+    color: #f8f9f6;
+  }
+  .ticket-code small {
+    color: #b4beb8;
+    font: 13px var(--mono);
+  }
+  .ticket-heading,
+  .case-heading,
+  .walk-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ticket-heading fieldset {
+    background: #ffffff0d;
+    color: #c5ceca;
+  }
+  .box-office fieldset::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 3px auto 3px 3px;
+    border-radius: 6px;
+    width: calc((100% - 9px) / 2);
+    background: #3b4340;
+  }
+  .box-office fieldset:has(button:nth-child(2)[aria-pressed='true'])::before {
+    transform: translateX(calc(100% + 3px));
+  }
+  .ticket-heading button[aria-pressed='true'] {
+    color: #fff;
+  }
+  .ticket-code pre {
+    margin-top: 23px;
+    overflow-x: auto;
+  }
+  .ticket-code code {
+    font-size: clamp(14px, 1.15vw, 16px);
+    line-height: 1.65;
+  }
+  .ticket-code b,
+  .discovery pre b {
+    color: #ffa785;
+  }
+  .ticket-code em,
+  .discovery pre em {
+    color: #b0d8ff;
+    font-style: normal;
+  }
+  .ticket-code mark {
+    color: #ffb899;
+    background: #f4511b29;
+    border-radius: 4px;
+    padding: 1px 3px;
+  }
+  .ticket-code[data-fixed='true'] mark {
+    color: #a9e8c7;
+    background: #52d99d20;
+  }
+  .orders {
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+  .case-heading {
+    min-height: 44px;
+    font-weight: 500;
+  }
+  .case-heading output {
+    display: grid;
+    color: var(--hot);
+    font: 14px var(--mono);
+  }
+  .case-heading output[data-passed='true'] {
+    color: var(--confirmed);
+  }
+  .orders table {
+    width: 100%;
+    table-layout: fixed;
+    text-align: left;
+    font-size: 16px;
+    margin-top: 16px;
+    min-width: 0;
+  }
+  .orders th {
+    height: 40px;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--sub);
+  }
+  .orders th:first-child {
+    width: 26%;
+  }
+  .orders th:last-child {
+    width: 25%;
+  }
+  .orders :is(th, td):last-child {
+    text-align: right;
+  }
+  .orders td {
+    height: 48px;
+    border-top: 1px solid var(--divider);
+  }
+  .orders tr[data-over='true'] td:not(:first-child) {
+    color: var(--hot);
+    font-weight: 500;
+  }
+  .orders tr[data-declined='true'] td:last-child {
+    color: var(--confirmed);
+    font-weight: 500;
+  }
+  .capacity {
+    display: grid;
+    grid-template-columns: minmax(0, 116px) 3ch;
+    gap: 9px;
+    padding-right: 6px;
+    align-items: center;
+    font: 14px var(--mono);
+  }
+  .units {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 3px;
+  }
+  .units > span {
+    height: 14px;
+    background: var(--rule);
+    border-radius: 3px;
+  }
+  .units > span[data-filled='true'] {
+    background: var(--ink);
+  }
+  .units .excess {
+    background: repeating-linear-gradient(125deg, var(--hot) 0 2px, transparent 2px 4px);
+    border: 1px solid var(--hot);
+  }
+
+  .discovery {
+    border-top: 1px solid var(--rule);
+    padding-block: clamp(42px, 4.5vw, 64px);
+  }
+  .walk-heading h2 {
+    font-size: clamp(36px, 3.6vw, 50px);
+  }
+  .walk-heading a {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 44px;
+    white-space: nowrap;
+  }
+  .discovery ol {
+    counter-reset: step;
+  }
+  .discovery li {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .discovery li > div {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    align-content: center;
+    padding-block: 18px;
+  }
+  .discovery li > div::before {
+    content: counter(step, decimal-leading-zero);
+    font: 13px/1.8 var(--mono);
+    color: var(--hot);
+  }
+  .discovery h3 {
+    font-size: clamp(20px, 1.55vw, 22px);
+    line-height: 1.2;
+  }
+  .discovery p {
+    grid-column: 2;
+    margin-top: 7px;
+    font-size: 16px;
+    line-height: 1.45;
+    max-width: 40ch;
+  }
+  .discovery pre {
+    display: grid;
+    align-content: center;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 16px clamp(16px, 2vw, 24px);
+  }
+  .discovery pre code,
+  .discovery samp {
+    font: 400 clamp(13px, 1.1vw, 14px)/1.45 var(--mono);
+  }
+  .discovery samp {
+    margin-top: 12px;
+    color: #ffb899;
+  }
+  .discovery pre span {
+    color: #abe0c7;
+  }
+  @media (width > 780px) {
+    /* The model spans the heading and step one. Subgrid keeps the other rows aligned. */
+    .discovery {
+      display: grid;
+      grid-template-columns: 38% minmax(0, 1fr);
+      column-gap: clamp(24px, 3vw, 36px);
+    }
+    .walk-heading {
+      grid-area: 1 / 1;
+      z-index: 1;
+      display: block;
+      align-self: center;
+    }
+    .walk-heading a {
+      display: inline-block;
+      margin-top: 4px;
+    }
+    .discovery ol {
+      display: grid;
+      grid-area: 1 / 1 / 5 / -1;
+      grid-template-columns: subgrid;
+      grid-template-rows: subgrid;
+    }
+    .discovery li {
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+    }
+    .discovery li > div {
+      border-top: 1px solid var(--rule);
+    }
+    .discovery li:first-child {
+      grid-row: 1 / 3;
+      grid-template-rows: subgrid;
+    }
+    .discovery li:first-child > div {
+      grid-row: 2;
+    }
+    .discovery li:first-child pre {
+      grid-area: 1 / 2 / 3;
+      border-radius: 14px 14px 0 0;
+    }
+    .discovery li:last-child pre {
+      border-radius: 0 0 14px 14px;
+    }
+    .discovery li + li pre {
+      border-top: 1px solid #ffffff22;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .box-office fieldset::before {
+      transition: transform 0.3s cubic-bezier(0.22, 0.78, 0.3, 1);
+    }
+    .box-office button {
+      transition: color 0.18s;
+    }
+    .ticket-code mark {
+      transition:
+        background-color 0.3s,
+        color 0.3s;
+    }
+    .orders tr {
+      --delay: 0ms;
+    }
+    .orders tr:nth-child(2) {
+      --delay: 235ms;
+    }
+    .orders tr:nth-child(3) {
+      --delay: 470ms;
+    }
+    [data-play='true'] .orders tbody tr {
+      animation: ticket-row 0.34s ease-out var(--delay) backwards;
+    }
+    [data-play='true'] .units > [data-filled='true'],
+    [data-play='true'] .units .excess {
+      transform-origin: left;
+      animation: ticket-fill 0.24s cubic-bezier(0.2, 0.86, 0.4, 1) calc(var(--delay) + var(--offset, 0ms)) backwards;
+    }
+    .units > span:nth-child(2) {
+      --offset: 45ms;
+    }
+    .units > span:nth-child(3) {
+      --offset: 90ms;
+    }
+    .units > span:nth-child(4) {
+      --offset: 135ms;
+    }
+    .units > .excess {
+      --offset: 180ms;
+    }
+    [data-play='true'] .case-heading output span {
+      animation: ticket-row 0.24s ease-out 0.78s backwards;
+    }
+  }
+  @media (max-width: 950px) {
+    .orders table {
+      font-size: 14px;
+    }
+    .discovery li > div {
+      grid-template-columns: 30px 1fr;
+    }
+    .discovery p {
+      font-size: 15px;
+    }
+  }
+  @media (max-width: 780px) {
+    .box-office {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ticket-code,
+    .orders {
+      padding: 16px 5%;
+    }
+    .ticket-code pre {
+      margin-top: 14px;
+    }
+    .case-heading {
+      min-height: 32px;
+      font-size: 16px;
+    }
+    .orders table {
+      margin-top: 8px;
+    }
+    .orders td {
+      height: 40px;
+    }
+    .walk-heading {
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .walk-heading a {
+      font-size: 15px;
+    }
+    .discovery li {
+      gap: 12px;
+    }
+    .discovery li + li {
+      margin-top: 26px;
+    }
+    .discovery li > div {
+      padding: 0;
+    }
+    .discovery p {
+      max-width: none;
+      margin-top: 4px;
+    }
+    .discovery li pre {
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+  }
+  @media (max-width: 410px) {
+    .walk-heading h2 {
+      font-size: 30px;
+    }
+    .walk-heading a {
+      font-size: 14px;
+    }
+    .case-heading {
+      font-size: 15px;
+    }
+    .box-office button {
+      padding-inline: 6px;
+    }
+    .orders th:first-child {
+      width: 24%;
+    }
+    .orders th:last-child {
+      width: 29%;
+    }
+    .capacity {
+      gap: 6px;
+    }
+  }
+  @media (max-width: 350px) {
+    .ticket-code code,
+    .discovery pre code,
+    .discovery samp {
+      font-size: 12.5px;
+    }
+    .discovery li pre {
+      padding-inline: 10px;
+    }
+  }
+}
+@keyframes ticket-row {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes ticket-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}

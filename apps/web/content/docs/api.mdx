@@ -1,0 +1,143 @@
+---
+title: TypeScript API
+description: Look up the entry points, model builders, projections and testing operations.
+---
+
+Authoring entry points are runtime-agnostic. Running model checks and implementation suites requires Node.js.
+
+| Entry point              | Runtime | Contents                                                                                             |
+| ------------------------ | ------- | ---------------------------------------------------------------------------------------------------- |
+| `fudokit`                | Any JS  | `Spec`, `Schema`, `Expr` and checker result types                                                    |
+| `fudokit/spec`           | Any JS  | Named `Spec` exports                                                                                 |
+| `fudokit/schema`         | Any JS  | Named `Schema` exports                                                                               |
+| `fudokit/expr`           | Any JS  | Named `Expr` exports (`and`, `or`, `not`, `implies`, `range`, `value`)                               |
+| `fudokit/checker`        | Node.js | `Tlc`, `TlaTs`, `Checker`, `CheckerError`, `CheckOptions`, `Evidence`, `QueryResult`, `Step`, `Loop` |
+| `fudokit/testing`        | Node.js | Conformance suites, history validation, external suites and portable v1 artifact helpers             |
+| `fudokit/testing/bridge` | Node.js | NDJSON stdin/stdout bridge (`run`) for out-of-process adapters                                       |
+
+The `fudokit/checker` entry point imports Node.js APIs eagerly, while engine execution is lazy: calling `Tlc.checker()` or `TlaTs.checker()` does not open the JAR, spawn Java or start a worker until a check runs. Authoring entry points (`fudokit`, `fudokit/spec`, `fudokit/schema`, `fudokit/expr`) remain separate and import no Node.js APIs.
+
+## Model lifecycle
+
+| Call                                   | Result                                                      |
+| -------------------------------------- | ----------------------------------------------------------- |
+| `Spec.define(name, options)`           | Callable definition with `name` and `inputSchema`           |
+| `Definition(input)`                    | Lazy instance. Omit the argument for a model without input. |
+| `await Spec.build(instance)`           | Reusable model snapshot                                     |
+| `await Spec.check(instance, options)`  | [Report](/docs/results), including negative findings        |
+| `await Spec.assert(instance, options)` | Returns nothing on success. Throws for any non-pass.        |
+
+Both check operations also accept a built snapshot. Run options require `checker` and optionally accept `timeoutMs` and `signal`. From `fudokit/checker`, use `Tlc.checker()` (or `Tlc.checker({ java, jar })`) for official TLC, or `TlaTs.checker()` for TLA-ts without Java. [Set up a checker](/docs/tlc).
+
+## Definition options
+
+- `input`: optional Standard Schema validator for concrete input.
+- `state`: a record of names and symbolic domains.
+- `parts`: optional function of decoded input returning named fragments. Put it before `rules` so TypeScript can infer the fragment views.
+- `rules(state, input, parts)`: return the list of declarations. Array order doesn't prescribe execution order. Return every rule you create — an unreturned declaration is silently ignored.
+
+`Spec.fragment` groups state and rules. Use `expose` to share reads with `Spec.read` and operations that return plain `Spec.set` updates. A parent action must use the fragment's operations to write its private state (direct writes fail with `Spec.InvalidModel`); share reads through `Spec.read` rather than capturing private handles in a closure, as same-build closure-leaked reads are not blocked at the root scope. Put guards on the action, not on operations or updates. `Spec.each(count, fragment)` mounts independent copies for a positive integer `count` (`0` is rejected with `Spec.InvalidModel`). When indexing copies dynamically, use `nodes.at(index)` and check `if (!node)` before calling an operation, even without `noUncheckedIndexedAccess`. State references belong to one build.
+
+## Schema
+
+| Constructor                    | Values                                           |
+| ------------------------------ | ------------------------------------------------ |
+| `Schema.boolean()`             | True or false                                    |
+| `Schema.natural()`             | Nonnegative integers                             |
+| `Schema.integer({ min, max })` | Integers with optional inclusive bounds          |
+| `Schema.literals(...values)`   | One or more literals of the same scalar kind     |
+| `Schema.struct(fields)`        | Concrete record validator, not a symbolic domain |
+
+Symbolic integer literals and bounds must fit signed 32-bit integers. An invalid literal assignment can fail during construction. A computed value outside its domain can produce a schema violation. Arithmetic overflow is an evaluation error. `Schema.struct` rejects extra keys, while third-party Standard Schema validators control their own excess-key policies.
+
+## Expressions
+
+### Value methods
+
+State handles, `Spec.read` views and derived expression values expose methods directly:
+
+| Operation        | Methods                                                                     |
+| ---------------- | --------------------------------------------------------------------------- |
+| Equality         | `.eq(right)`, `.neq(right)` (same domain when comparing two symbolic terms) |
+| Numeric compare  | `.lt(right)`, `.lte(right)`, `.gt(right)`, `.gte(right)`                    |
+| Arithmetic       | `.add(right)`, `.sub(right)`, `.mul(right)`                                 |
+| Check membership | `.inSet(values)` with a literal list, or numeric `.inSet(Expr.range(a, b))` |
+
+Chained calls group left-to-right rather than by operator precedence; nest calls explicitly when needed.
+
+### `Expr` functions
+
+| Operation          | Functions on `Expr`                                                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Combine conditions | `and(a, b, ...rest)`, `or(a, b, ...rest)` (variadic, 2+ operands), `not`, `implies`                                   |
+| Ranges and values  | `range(from, to)` (inclusive integer range), `value(input)` (lift a concrete scalar or operand to call value methods) |
+
+Use [symbolic expressions](/docs/expressions) rather than JavaScript logical operators on state references.
+
+## Rules
+
+| Call on `Spec`                        | Meaning                                                        |
+| ------------------------------------- | -------------------------------------------------------------- |
+| `init(predicate)`                     | Require this condition at the start                            |
+| `action(name, { when, updates })`     | Allow an atomic step. `when` and `fairness` are optional.      |
+| `set(field, value)`                   | Construct one update for an action                             |
+| `terminal(predicate)`                 | Allow intentional completion where no ordinary work is enabled |
+| `invariant(name, predicate)`          | Require a condition in every reachable state                   |
+| `reachable(name, predicate)`          | Require a witness for at least one matching state              |
+| `eventually(name, predicate)`         | Require a match on every execution                             |
+| `leadsTo(name, { when, eventually })` | Require a response whenever the trigger holds                  |
+| `stabilizes(name, predicate)`         | Require the condition to hold permanently from some point on   |
+
+An action needs at least one update. The only option keys are `updates`, `when` and `fairness`. Optional `fairness` is `'weak'` or `'strong'`. See [Choose a property](/docs/properties).
+
+## Projections and types
+
+`Spec.project(Definition, { commands, observations })` returns a callable projection selecting [a caller's interface](/docs/commands). Select a command by name (`'Redeem'`) or require a payload with `{ name: 'Redeem', payload: schema }`. Requests are objects in both cases.
+
+Call the projection to obtain `decodeCommand` and `decodeObservation` (both decoders return Promises):
+
+- `await projection()` for a parameterless specification (shorthand for `await projection(Definition())`)
+- `await projection(instance)` to build a fresh snapshot for that instance
+- `await projection(snapshot)` to reuse a snapshot created with `Spec.build`
+
+To use a projection with `fudokit/testing`, supply the conformance fields as well:
+
+- `outcomes`: map each projected command to its root completion action names, or `'atomic'` when the command completes in one step.
+- `hidden`: internal actions permitted without a driver command.
+- `excluded`: actions forbidden on this boundary.
+- `observeAt`: `'outcome'` to read immediately after completion, or `'after'` to permit `hidden` actions before the observation.
+
+Every action in the concrete model instance must belong to exactly one role. Conformance `Spec.project` returns a callable `Spec.Conformance`, which resolves to `Spec.Boundary`.
+
+- For a definition `D`: `Spec.StateOf<typeof D>`, `Spec.ActionOf<typeof D>`, `Spec.Report<typeof D>` and `Spec.Trace<typeof D>`.
+- For a projection `P`: `Spec.Command<typeof P>` is the union of decoded commands. For precise `Spec.Observation<typeof P>` fields, use an inline literal list or a fixed tuple. Variable observation lists yield `unknown`.
+- For a conformance projection `P`: `Spec.Conformance`, `Spec.Boundary`, `Spec.Encoded<typeof P>` (wire request before payload decoding) and `Spec.Outcomes<typeof P>`.
+- For a validator `V`: `Schema.Input<typeof V>` and `Schema.Output<typeof V>`.
+
+## Implementation testing
+
+Import `* as Cases from 'fudokit/testing'` to generate cases, drive TypeScript implementations, validate histories and work with portable v1 artifacts. See [Test an implementation](/docs/testing), [Portable artifacts](/docs/artifacts) and [Implementation suite verdicts](/docs/results#implementation-suite-verdicts).
+
+| Call or class                             | Meaning                                                                                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `await Cases.check(instance, options)`    | Check the model, generate or replay cases through a `Driver`, validate histories and return a `Report`                                |
+| `await Cases.assert(instance, options)`   | Call `check` and throw `Cases.CaseError` if `report._tag !== 'Passed'`                                                                |
+| `await Cases.generate(instance, options)` | Check the model and derive bounded `scenario/1` cases from static capabilities without running a driver                               |
+| `await Cases.validate(instance, options)` | Check the model and validate an external `scenario` and `history` (`history/1`) without replaying                                     |
+| `Cases.external(instance, options)`       | Return an `ExternalSuite` callback accepting `Exchange` (`(scenario, signal) => Promise<string \| Uint8Array>`) for custom transports |
+| `Cases.CaseError`                         | Error thrown by `assert`, exposing `report` and `cause`                                                                               |
+| `Cases.canonical(value)`                  | Serialize portable JSON (safe integers only) in RFC 8785 canonical order                                                              |
+| `Cases.parse(data)`                       | Parse strict UTF-8 JSON (`string` or `Uint8Array`) without BOM, duplicate keys or trailing data                                       |
+| `Cases.scenarioId(scenario)`              | Compute the SHA-256 digest of a canonical `scenario/1` document                                                                       |
+| `Cases.modelEvidence(built, source)`      | Build an opt-in `model-evidence/1` document with private model trace data                                                             |
+| `Cases.readModelEvidence(data, built)`    | Validate the shape and identity of a `model-evidence/1` document                                                                      |
+
+Key exported types from `fudokit/testing` include `Driver`, `CapabilitiesOf`, `Context`, `Bounds`, `Scenario`, `History`, `ModelEvidence`, `Generation`, `Validation`, `Result`, `Report`, `Exchange` and `ExternalSuite`.
+
+For shared test helpers, `fudokit/testing` exports types for parsed data (`Json`), scenario steps (`Input`), history entries (`Attempt`) and localization evidence (`Diagnostic`). See [Results](/docs/results) for partial checker errors.
+
+For out-of-process adapters such as Rust ([Rust adapter](/docs/rust)), `fudokit/testing/bridge` exports:
+
+| Call              | Meaning                                                                                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `await run(path)` | Read `run/1` (and a following `scenario/1` when `replay: true`) from stdin, load the default `ExternalSuite` from `path`, send preflight `scenario/1` frames and `plan-end/1`, exchange `execute/1` and `history/1` per case, and write `report/1` to stdout |

@@ -1,69 +1,26 @@
 ---
-title: Introduction
-description: Define finite models in TypeScript, check them with official TLC, and test real implementations against the same specification.
+title: Overview
+description: Describe a system in TypeScript. Find a sequence of steps that breaks a rule.
 ---
 
-FudoKit (`fudokit`) is a formal verification toolkit in TypeScript. Write one finite specification of how a system may behave, check it with official TLC, and test real implementations against the same specification.
+Two servers each take $10 off the same $50 order. Each saw an unused coupon. Neither saw the other server's write.
 
-Application code needs no FudoKit imports. The system you test can be written in TypeScript or any other language.
+An ordinary test might never run the requests in that order. With FudoKit, you can ask a different question: **Can any ordering break the rule?**
 
-## What each check establishes
+[Quickstart: find and fix the double discount](/docs/checkout)
 
-FudoKit keeps its claims distinct so you know what evidence you have:
+## What goes into a check?
 
-- **Model checking** (`Spec.check`, `Spec.assert`) translates a finite instance to TLA+ and checks safety, reachability, and progress with official TLC. A pass verifies that finite model instance, not an implementation.
-- **Implementation testing** (`Cases.check`, `Cases.assert`) derives bounded input sequences from the model, drives a real implementation through an adapter, and checks every observed history against the same model. A pass shows those bounded observed executions matched the model; it does not prove liveness or cover unexercised inputs and schedules.
-- **Portable replay** (`scenario/1`, `history/1`) saves failing inputs as strict UTF-8 JSON so you can reproduce a discrepancy locally or across languages without regenerating cases.
+You write a _specification_: what can change, which steps are possible and what must stay true. Choose a finite case, such as one order and two requests. FudoKit translates it to TLA+ and runs [the checker you choose](/docs/tlc): official TLC or TLA-ts.
 
-Official TLC is the reference checker. For the Java-free preview, install `tla@0.0.24` as a development dependency and use `TlaTs.checker()` from `fudokit/checker` instead of the TLC provider. Both accept the same models. FudoKit does not switch engines automatically.
+If the checker finds a double discount, you get a _counterexample_: the steps that broke the rule. If the check passes, the rule holds for that instance under the assumptions you made.
 
-Seeded simulation, trace minimization, and CLI workflows are planned after this milestone.
+## Does the code follow the model?
 
-## Quick start
+The checker doesn't read your application. If the model saves two changes together, a passing check won't tell you whether the database does.
 
-Install `fudokit` as a development dependency, then provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0):
+Once the model passes, FudoKit can derive bounded test cases from a projected boundary, drive a TypeScript or Rust implementation and validate each observed history against the same model. A passing suite covers only the executions it ran, not every possible interleaving or liveness property.
 
-```sh
-curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
-```
+[Test a ticket checkout](/docs/tickets) in a single TypeScript file, [test retries after a crash](/docs/retries), or [run the payment model from Rust](/docs/rust).
 
-`fudokit/checker` verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs TLC in an isolated temporary directory. By default, `Tlc.checker()` uses `java` on PATH and `./tla2tools.jar`. Set `TLC_JAVA` and `TLA2TOOLS_JAR` or pass explicit `{ java, jar }` options to override them.
-
-Use `Spec.assert` in tests that require a pass, and call `Spec.check` directly when asserting an expected violation so TypeScript preserves the model’s exact state and trace types without casting a caught `Spec.VerificationError`:
-
-```ts
-import { Schema, Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker';
-
-const Counter = Spec.define('Counter', {
-  input: Schema.struct({ limit: Schema.natural(), stride: Schema.natural() }),
-  state: { count: Schema.natural() },
-  rules: ({ count }, { limit, stride }) => [
-    Spec.init(count.eq(0)),
-    Spec.action('Increment', {
-      when: count.lt(limit),
-      updates: [Spec.set(count, count.add(stride))],
-    }),
-    Spec.action('Reset', { when: count.gte(limit), updates: [Spec.set(count, 0)] }),
-    Spec.invariant('WithinLimit', count.lte(limit)),
-  ],
-});
-
-const checker = Tlc.checker();
-
-// Passing regression test (throws Spec.VerificationError with report on non-pass)
-await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker });
-
-// Expected violation with typed trace inspection
-const broken = await Spec.check(Counter({ limit: 10, stride: 3 }), { checker });
-if (broken._tag !== 'Violation' || broken.reason !== 'invariant' || broken.property !== 'WithinLimit') {
-  throw new Error(`Expected WithinLimit violation, got ${broken._tag}`);
-}
-const counts = broken.trace.map(step => step.state.count); // [0, 3, 6, 9, 12]
-```
-
-## Where to go next
-
-- [Test an implementation](/docs/testing) — conformance projections, drivers with independent measurement, bounded generation, v1 portable artifacts, and timeouts.
-- [Modeling retries](/docs/retries) — why a crash between two writes can cause a duplicate commit.
-- Follow the [project and package guide on GitHub](https://github.com/chenxin-yan/fudokit).
+Already have a result? [Read a report](/docs/reports) or [look up a result or error](/docs/results).

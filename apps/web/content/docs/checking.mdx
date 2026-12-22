@@ -1,0 +1,48 @@
+---
+title: Run a check
+description: Choose a finite instance, supply a checker and inspect the result.
+---
+
+[Set up a checker](/docs/tlc) and save [the conditional discount model](/docs/model#pick-a-boundary) as `discount.ts`. Put this file beside it:
+
+```ts title="run.ts"
+import { Spec } from 'fudokit';
+import { Tlc } from 'fudokit/checker';
+import { Discount } from './discount.ts';
+
+const checker = Tlc.checker();
+const instance = Discount({ requests: 2 });
+const report = await Spec.check(instance, { checker, timeoutMs: 30_000 });
+console.log(report._tag, report.distinctStates);
+```
+
+To run the same check without Java, [install the TLA-ts dependency](/docs/tlc#java-free-tla-ts) and replace the `Tlc` import and checker declaration:
+
+```ts
+import { TlaTs } from 'fudokit/checker';
+
+const checker = TlaTs.checker();
+```
+
+Run `node run.ts`. Expect `Passed 3`: the starting state, one applied discount and one rejected request. Try `requests: 1` instead. Only two states remain.
+
+## Set a budget
+
+`requests` changes the model. `timeoutMs` changes how long you wait for each checker process or worker, including JVM or worker startup, and defaults to `30_000` ms (30 seconds). It doesn't restrict the set of allowed behaviors.
+
+A check with a safety query and two reachability targets can start three checker runs. Each gets its own budget. For one deadline across the whole operation, pass an `AbortSignal` as `signal`. Cancellation terminates active JVM processes or TLA-ts workers and rejects with the signal's reason. A checker timeout yields an incomplete query instead.
+
+## Reuse a model
+
+Each check of a lazy instance builds its own snapshot. If an input validator is expensive or two consumers must use the same snapshot, replace the last two lines of `run.ts` with:
+
+```ts
+const model = await Spec.build(instance);
+const first = await Spec.check(model, { checker });
+const second = await Spec.check(model, { checker, timeoutMs: 30_000 });
+console.log(first._tag, second._tag);
+```
+
+Expect `Passed Passed`. Each check runs the checker. Sharing a snapshot doesn't cache a verdict.
+
+Use [Read a report](/docs/reports) to diagnose a finding or [Assert in a test](/docs/assertions) if any non-pass should fail the test.

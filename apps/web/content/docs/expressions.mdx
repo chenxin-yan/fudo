@@ -1,0 +1,62 @@
+---
+title: Expressions
+description: Write conditions and calculations that the checker evaluates in each state.
+---
+
+Inside `rules`, a state variable is a reference, not its current JavaScript value. The checker evaluates the expression you build from that reference.
+
+## Call value methods
+
+State handles, read-only views from `Spec.read(...)`, and derived expressions all provide typed value methods:
+
+- **All scalars:** `.eq(right)`, `.neq(right)`, `.inSet(values)`
+- **Numbers:** `.add(right)`, `.sub(right)`, `.mul(right)`, `.lt(right)`, `.lte(right)`, `.gt(right)`, `.gte(right)`, `.inSet(Expr.range(from, to))`
+
+Value methods are pure. They build an expression without mutating state. For example, `count.add(1)` returns a symbolic expression; pass it to `Spec.set(count, count.add(1))` to record the update in an action. All `Spec.set` updates in one action read the same previous state simultaneously, so `[Spec.set(a, b), Spec.set(b, a)]` swaps `a` and `b`.
+
+## Chain methods from left to right
+
+Method chains evaluate strictly from left to right. There is no operator precedence between methods:
+
+```ts
+const sumFirst = a.add(b).mul(c); // (a + b) * c
+const productFirst = a.add(b.mul(c)); // a + (b * c)
+const staysWithinLimit = uses.add(1).lte(1);
+```
+
+When a concrete value is on the left, wrap it with `Expr.value(...)`:
+
+```ts
+const remaining = Expr.value(100).sub(balance);
+const isZero = Expr.value<number>(0).eq(count);
+```
+
+Supply the domain type parameter when comparing a wrapped literal to a symbolic expression, as in `Expr.value<number>(0).eq(count)`.
+
+## Combine conditions
+
+Use standalone `Expr` functions to combine boolean expressions:
+
+- `Expr.and(p, q, ...rest)` and `Expr.or(p, q, ...rest)` accept two or more conditions and fold them from the left.
+- `Expr.not(p)` negates a condition.
+- `Expr.implies(p, q)` requires `q` whenever `p` holds.
+
+In the [checkout model](/docs/checkout#specify-the-rule), a write is safe when a request is pending **and** the discount hasn't been used. Inside `rules`, write:
+
+```ts
+const waiting = pending.gt(0);
+const available = uses.eq(0);
+const canApply = Expr.and(waiting, available);
+```
+
+Use `canApply` as the `when` condition of the corrected `Apply` action.
+
+Don't use `waiting && available`. Both expressions are truthy objects, so JavaScript keeps only `available`. That would allow a write with no request pending. For the same reason, use `Expr.or` and `Expr.not` instead of `||` and `!`. When reducing a nonempty array of conditions, write `conditions.reduce((a, b) => Expr.and(a, b))` rather than `conditions.reduce(Expr.and)`, because `reduce` passes extra index and array arguments.
+
+TypeScript can reject a raw boolean from `!p`, but it cannot catch a discarded operand or a declaration you created without including it in the array returned by `rules(...)`. Every `Spec.init`, `Spec.action`, `Spec.invariant`, `Spec.reachable` or temporal rule must appear in that returned list — a discarded rule silently checks nothing.
+
+## When to use JavaScript
+
+Use JavaScript to construct rules from a fixed input. For example, choose a different rule list for two storage designs. Use value methods and `Expr` combinators when the answer depends on the modeled state. An `if` on a state reference runs once during construction and cannot change its mind as the model runs.
+
+[Look up expression operators](/docs/api#expressions).

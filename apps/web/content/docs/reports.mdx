@@ -1,0 +1,66 @@
+---
+title: Read a report
+description: Find the first step that breaks a rule and decide what to change.
+---
+
+Start with `report._tag`. A resolved Promise means you received a report. It does not mean the model passed.
+
+## Follow a counterexample
+
+In the original [Quickstart](/docs/checkout#find-the-race), `UseOnce` fails. To see why, append this to `check.ts` before correcting the model:
+
+```ts
+if (report._tag === 'Violation' && report.reason === 'invariant') {
+  for (const step of report.trace) {
+    console.log(step.action ?? 'Start', step.state.pending, step.state.uses);
+  }
+}
+```
+
+The two columns after the action are `pending` and `uses`.
+
+```text
+Start 0 0
+Redeem 1 0
+Redeem 2 0
+Apply 1 1
+Apply 0 2
+```
+
+The first snapshot has no incoming action. Every later row shows the state **after** the named step. The second `Apply` breaks the rule. Look back one row: there was already a discount, but a pending request could still write.
+
+The trace includes the full model, even fields a client cannot see. A [projection](/docs/commands) doesn't trim it. Trace states and decoded observations are frozen records without inherited properties. Use `Object.hasOwn(record, key)` to check for an optional field.
+
+## Find the evidence
+
+A check can ask several independent questions. The top-level `evidence` belongs to the query that determined the result.
+
+- `safety` records the search for invalid states, broken invariants and deadlocks.
+- `reachability` gives each target's result. A reached target has a `witness`: one path to the state, not a guarantee that all paths reach it.
+- `progress` gives each property's result, scheduling assumptions and evidence.
+
+For example, `safety` may pass while the overall result is `Unreachable`. Look at `targets` and the matching reachability entries, not the safety trace. If a later reachability or progress query throws a `Spec.CheckerError` (such as an arithmetic overflow), the call rejects rather than returning a normal report. See [multiple findings](/docs/results#multiple-findings) for partial evidence.
+
+Save `report.safety`, `report.reachability` and `report.progress` when you need to preserve native replay data for every query. Each provider records its native replay data in `evidence` (discriminated by `evidence._tag`):
+
+- **Official TLC (`evidence._tag === 'Tlc'`)**: write `evidence.artifacts.module` and `evidence.artifacts.config` as `Model.tla` and `Model.cfg` in a fresh directory with the verified `tla2tools.jar`, then run `evidence.checker.command` with the recorded JVM and timeout. Keep `evidence.artifacts.names` to map generated identifiers and interned strings back to author names.
+- **TLA-ts (`evidence._tag === 'TlaTs'`)**: `evidence.native` holds the JSON string of the native result (absent on timeout), alongside `evidence.artifacts` and pinned `evidence.checker` settings (`version: '0.0.24'`, `workers: 1`, `seed: '1'`, `fingerprintPolynomial: 0`, `compatibility: 'master'`, `livenessCheck: 'final'`, `isFingerprintDistanceSkipped: true`). To reproduce a completed search with `tla.check`, pass `artifacts.module` as `source`, `artifacts.config` as `config`, `workers: 1`, `seed: 1n`, `fingerprintPolynomial: 0`, `version: 'master'`, `livenessCheck: 'final'` and `isFingerprintDistanceSkipped: true`.
+
+To serialize a model witness or counterexample in a portable JSON format (opt-in, including private model state), use `Cases.modelEvidence(built, source)`. See [`model-evidence/1`](/docs/artifacts#model-evidence1).
+
+## Inspect a loop
+
+A progress failure can continue forever. For a `Violation` with reason `temporal`, read the trace and then `loop`:
+
+- `Stuttering` repeats the final state indefinitely.
+- `Cycle` takes `loop.action` back to the zero-based step `loop.toIndex`.
+
+Ask whether the real system permits that delay or repetition before [adding a scheduling assumption](/docs/properties#state-scheduling-assumptions).
+
+## Interpret a pass
+
+Check the instance inputs, the requested properties and the assumptions. A pass applies to that model. Counts from a search that stopped early describe what the checker saw, not the size of the whole graph.
+
+For implementation runs from `fudokit/testing`, inspect `validation.index`, `validation.reason`, `validation.observed` and `validation.previous` on a failing case, along with `report.gaps`, `report.queries` and `report.cause`. When comparing a replay against an earlier failure, also compare `history.initial` and `history.attempts` (outcomes, `fired` controls and observations) through `validation.index` — different failures on the same scenario (such as `Respond` and `LostReply`) can report identical `index`, `reason` and `observed` values. Save original failure evidence separately; a `scenario/1` file never carries expected results. See [Test an implementation](/docs/testing) and [Implementation suite verdicts](/docs/results#implementation-suite-verdicts).
+
+[Look up all results and errors](/docs/results).

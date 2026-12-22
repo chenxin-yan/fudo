@@ -1,31 +1,167 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { HomeLayout } from 'fumadocs-ui/layouts/home';
+import { ThemeSwitch } from 'fumadocs-ui/layouts/shared/slots/theme-switch';
 
-import { baseOptions } from '@/lib/layout.shared';
-import { appName } from '@/lib/shared';
+import { Architecture } from '@/components/home/architecture';
+import { Checkout } from '@/components/home/checkout';
+import { Inlay } from '@/components/home/inlay';
+import { Install } from '@/components/home/install';
+import { Wordmark } from '@/components/wordmark';
+import { appName, gitConfig, siteOrigin } from '@/lib/shared';
 
-const description = 'Check finite models in TypeScript with TLC and test implementations against them.';
+import homeCss from '@/styles/home.css?url';
+
+const github = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
+const title = `${appName} – Formal verification in TypeScript`;
+const description =
+  'Formal verification and model-based testing in TypeScript. Write one spec to verify a design and test TypeScript or Rust implementations.';
 
 export const Route = createFileRoute('/')({
   component: Home,
-  head: () => ({ meta: [{ name: 'description', content: description }] }),
+  head: () => ({
+    meta: [
+      { title },
+      { name: 'description', content: description },
+      { property: 'og:title', content: title },
+      { property: 'og:description', content: description },
+      { property: 'og:type', content: 'website' },
+      { property: 'og:url', content: siteOrigin },
+    ],
+    links: [{ rel: 'stylesheet', href: homeCss }],
+  }),
 });
+
+function Brand() {
+  return (
+    <a href="#hero" className="logo" aria-label={appName + ' home'}>
+      <Wordmark />
+    </a>
+  );
+}
+
+function ExternalLink({ href, children }: { href: string; children: string }) {
+  return (
+    <a className="external-link" href={href} target="_blank" rel="noreferrer">
+      {children}
+      <svg
+        aria-hidden="true"
+        width="1em"
+        height="1em"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M11.5 3.5h5v5M16.5 3.5 9 11M8 5H5a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 5 16h8a1.5 1.5 0 0 0 1.5-1.5v-3" />
+      </svg>
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+function Resources() {
+  return (
+    <>
+      <Link to="/docs/$" params={{ _splat: '' }}>
+        Documentation
+      </Link>
+      <ExternalLink href={github}>GitHub</ExternalLink>
+    </>
+  );
+}
 
 function Home() {
   return (
-    <HomeLayout {...baseOptions()}>
-      <div className="mx-auto flex max-w-3xl flex-1 flex-col items-center justify-center gap-6 px-6 py-24 text-center">
-        <p className="font-mono text-sm text-fd-muted-foreground">{appName} · fudokit</p>
-        <h1 className="text-5xl font-semibold tracking-tight sm:text-7xl">Formal verification toolkit.</h1>
-        <p className="max-w-lg text-lg text-balance text-fd-muted-foreground">{description}</p>
-        <Link
-          to="/docs/$"
-          params={{ _splat: '' }}
-          className="rounded-lg bg-fd-primary px-5 py-3 text-sm font-medium text-fd-primary-foreground hover:opacity-90"
-        >
-          Read the docs
-        </Link>
+    <div className="landing">
+      <div id="hero">
+        <header className="wrap">
+          <Brand />
+          <nav aria-label="Main">
+            <Resources />
+            <ThemeSwitch className="theme-switch" />
+          </nav>
+        </header>
+        <div className="mast wrap">
+          <div className="pitch">
+            <h1>
+              Formal verification
+              <br />
+              in TypeScript<i>.</i>
+            </h1>
+            <p>Define a model, check its invariants, then generate tests for your TypeScript or Rust implementation.</p>
+            <div className="row">
+              <a className="primary" href="#example">
+                Inspect a failure{' '}
+                <svg
+                  aria-hidden="true"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 20 20"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  fill="none"
+                >
+                  <path d="M10 2v15m-6-6 6 6 6-6" />
+                </svg>
+              </a>
+              <a href="#tests">View code →</a>
+            </div>
+          </div>
+          <div className="prism">
+            <Inlay />
+          </div>
+        </div>
       </div>
-    </HomeLayout>
+      <main>
+        <Checkout />
+        <Architecture />
+        <Install />
+      </main>
+      <footer>
+        <div className="wrap">
+          <div className="foot-grid">
+            <div className="signature">
+              <Brand />
+              <p>Correctness as code.</p>
+            </div>
+            <div className="stamp" aria-hidden="true">
+              <svg viewBox="0 0 320 183" fill="none" strokeLinejoin="round">
+                {Array.from({ length: 15 }, (_, i) => (
+                  <path
+                    key={i}
+                    d="M36 58 139 9q7-3 14-1l126 40q10 4 3 8l-104 53q-7 3-15 1L38 68q-12-4-2-10Z"
+                    transform={`translate(0 ${i * 4.3})`}
+                    stroke={i === 7 ? '#ff6635' : '#d2e1db'}
+                    opacity={i === 7 ? 1 : 0.11 + Math.abs(7 - i) * 0.035}
+                    strokeWidth={i === 7 ? 2.2 : 1.05}
+                  />
+                ))}
+                <path
+                  d="M3 3H46L38 14H3ZM3 19H33L25 30H3ZM3 35H20L12 46H3Z"
+                  transform="matrix(1.63 .54 -1.24 .64 158 34)"
+                  fill="#b8c0ba"
+                  opacity=".64"
+                />
+              </svg>
+            </div>
+            <nav aria-label="Explore">
+              <a href="#example">Example</a>
+              <a href="#tests">Code walkthrough</a>
+              <a href="#architecture">Architecture</a>
+            </nav>
+            <nav aria-label="Resources">
+              <Resources />
+              <ExternalLink href="https://www.npmjs.com/package/fudokit">npm</ExternalLink>
+              <ExternalLink href="https://crates.io/crates/fudokit">crates.io</ExternalLink>
+            </nav>
+          </div>
+          <div className="base-row">
+            <ExternalLink href={github + '/blob/' + gitConfig.branch + '/LICENSE'}>MIT License</ExternalLink>
+            <a href="#hero">Back to top ↑</a>
+          </div>
+        </div>
+      </footer>
+    </div>
   );
 }

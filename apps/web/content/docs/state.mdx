@@ -1,0 +1,37 @@
+---
+title: Inputs and state
+description: Separate what you choose for a run from what changes during the run.
+---
+
+In the [conditional discount model](/docs/model), `requests` is the number of attempts to explore. It stays fixed. `left` is how many attempts remain. Each `Apply` or `Reject` decreases it by one.
+
+## Choose the right declaration
+
+| Value                   | Where it belongs | Example       |
+| ----------------------- | ---------------- | ------------- |
+| Fixed for one instance  | `input`          | Two requests  |
+| Changes with an action  | `state`          | Requests left |
+| Calculated from state   | An expression    | `left.gt(0)`  |
+| Limits the check itself | Run options      | `timeoutMs`   |
+
+An input can use a [Standard Schema v1](https://standardschema.dev/schema) validator. Pass the encoded value to the definition. The rules receive the decoded value. Validation can be asynchronous. Keep transformations free of side effects. Third-party Standard Schema validators control their own excess-key policies; opaque checks and transformations run on concrete input only and do not become TLA+ constraints. If you use the instance with `fudokit/testing` or portable scenarios, encoded inputs must be portable JSON (safe integers, no explicit `undefined`).
+
+State needs a domain the checker understands. Use `Schema.boolean()`, `Schema.natural()`, `Schema.integer({ min: 0, max: 2 })` or `Schema.literals('ready', 'done')`. Use `Schema.struct` for a concrete input, not a state variable. `Schema.struct` requires exactly the declared fields, rejects extra keys and returns null-prototype records (like the state handles and fragment views passed to `rules`); use `Object.hasOwn(record, key)` to check optional fields. Symbolic integer literals and bounds must fit signed 32-bit integers: invalid literal assignments can fail during construction, computed out-of-domain values surface as `schema` violations and arithmetic overflow is a checker evaluation error.
+
+## Choose starting values
+
+A domain describes legal values. It doesn't pick a starting value. In the rule list, replace the initial condition for `left` with this entry to explore every starting count from zero through `requests`:
+
+```ts
+Spec.init(left.inSet(Expr.range(0, requests))),
+```
+
+With two requests, there are three possible starting counts. Keep the separate condition that sets `uses` to zero.
+
+All initial conditions must hold together. If you leave `left = requests` in place, only one of those three counts qualifies. Contradictory conditions make the model invalid, not successful.
+
+## Keep the search finite
+
+A natural number can keep growing. Bound growth with the behavior you model, such as consuming one request per step. A schema bound is a rule the checker can catch you breaking, not a filter that drops the bad state.
+
+If the question is “can this happen twice?”, don't make the second attempt impossible by construction. [Check that the interesting state is reachable](/docs/properties#can-it-happen).

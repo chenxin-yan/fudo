@@ -1,6 +1,6 @@
 /* Fumadocs mounts dialogs outside the page layout. Theme them at the root. */
 :root {
-  --color-fd-background: #fff;
+  --color-fd-background: var(--canvas);
   --color-fd-foreground: var(--ink);
   --color-fd-muted: var(--soft);
   --color-fd-muted-foreground: var(--sub);
@@ -20,18 +20,10 @@
 }
 
 .dark {
-  --color-fd-background: #171a19;
-  --color-fd-foreground: #f8f9f6;
-  --color-fd-muted: #202523;
-  --color-fd-muted-foreground: #b5bfb9;
-  --color-fd-card: #202523;
-  --color-fd-card-foreground: var(--color-fd-foreground);
-  --color-fd-border: #383f3b;
-  --color-fd-primary: #ff986d;
-  --color-fd-primary-foreground: var(--ink);
+  --color-fd-primary-foreground: var(--canvas);
   --color-fd-secondary: #292f2d;
   --color-fd-secondary-foreground: var(--color-fd-foreground);
-  --color-fd-popover: #202523;
+  --color-fd-popover: var(--soft);
   --color-fd-popover-foreground: var(--color-fd-foreground);
   --color-fd-accent: #303733;
   --color-fd-accent-foreground: var(--color-fd-foreground);
@@ -53,18 +45,26 @@
 }
 
 .docs-wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
   font-size: 1.55rem;
-  font-weight: 700;
-  letter-spacing: -0.052em;
   color: var(--color-fd-foreground);
 }
 
 .docs-wordmark svg {
-  width: 1.55rem;
   color: var(--accent);
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile) p:has(> .fd-page-tree-item-name) {
+  font-weight: 500;
+}
+
+#nd-sidebar p:not(:first-child):has(> .fd-page-tree-item-name) {
+  margin-top: 1rem;
+}
+
+@media (pointer: fine) {
+  #nd-sidebar a[data-active] {
+    padding-block: 0.3125rem;
+  }
 }
 
 :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active='true'] {
@@ -241,8 +241,13 @@
   font: clamp(0.8125rem, 1vw, 0.90625rem)/1.75 var(--font-mono);
 }
 
-.docs-prose figure.shiki:not(:has(figcaption)):has(button) .fd-scroll-container {
+.docs-prose figure.shiki:not(:has(figcaption)):has(button) {
+  /* Reserve space outside the scroller so the copy button never covers a line of code. */
   padding-top: 3rem;
+
+  .fd-scroll-container {
+    padding-top: 0;
+  }
 }
 
 .docs-pagination {

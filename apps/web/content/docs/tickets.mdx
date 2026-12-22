@@ -1,0 +1,201 @@
+---
+title: Test a ticket checkout
+description: Generate orders for the last four seats at a screening, then replay the sequence that oversells them.
+---
+
+A cinema has four seats left to sell online. Customers can buy one ticket or two. If only one seat remains, the [checkout](/#example) must decline a request for two, not sell the last seat on its own.
+
+`nextSold(sold, qty)` returns the new total sold. A declined order should leave the total unchanged.
+
+```ts
+const capacity = 4;
+
+function nextSold(sold: number, qty: number) {
+  if (sold < capacity) {
+    return sold + qty;
+  }
+  return sold;
+}
+```
+
+## Run the example
+
+In a [Node.js project with ES modules](/docs/tlc#install-fudokit), save the [complete example](#complete-example) as `tickets.ts`. Install FudoKit and the TLA-ts checker, then run the file. You don't need Java.
+
+```sh
+npm install -D --save-exact fudokit@0.1.0 tla@0.0.24
+node tickets.ts
+```
+
+The first run should fail. In a fresh directory, FudoKit prints:
+
+```text
+Generated: 18 cases
+Saved tickets.scenario.json
+Case 10: Buy2 mismatch at observation 3. Sequence: Buy1 → Buy2 → Buy2
+```
+
+The first two orders sell three tickets. The last call, `nextSold(3, 2)`, returns five. The checkout checked whether **any** seat was free, not whether **both** tickets fit. FudoKit stops at the first mismatch, so eight cases have not yet run.
+
+## Fix and replay
+
+Change only the guard in `nextSold`. Keep the model, driver and saved orders unchanged.
+
+```diff
+-  if (sold < capacity) {
++  if (sold + qty <= capacity) {
+```
+
+```sh
+node tickets.ts --replay  # Replay passed
+node tickets.ts           # Generated: 18 cases · Full suite passed
+```
+
+Replay runs the same three orders without generating new cases. The final total stays at three. The second command runs the whole suite, including the eight cases skipped on the first run.
+
+The script never overwrites `tickets.scenario.json`. Use a fresh directory if you change the model or want to save another failure. See [portable scenarios](/docs/artifacts).
+
+## How the test works
+
+1. **Model the sale.** `sold` counts tickets sold from the four available. `pending` holds the quantity requested, or zero between orders. The invariant checks that `sold` never exceeds capacity.
+2. **Define the orders.** `order(1, …)` and `order(2, …)` build the same three actions for each quantity. A request records the quantity. Acceptance adds it to `sold`; rejection leaves `sold` alone. Both clear the request. Sales stop when the screening sells out.
+3. **Connect the checkout.** [`Spec.project`](/docs/commands) lets the test request `Buy1` or `Buy2`, not choose the outcome. The driver calls `nextSold` and reports what changed. It never consults the model to decide whether to accept an order.
+4. **Check the implementation.** `Cases.check` checks the model first, then generates sequences of up to four orders and compares the checkout with the model after each order. This tests sequential purchases, not concurrent transactions.
+
+[Connect a SQLite handler](/docs/testing) or [run tests from Rust](/docs/rust).
+
+## Complete example
+
+Save as `tickets.ts` and follow [the steps above](#run-the-example).
+
+```ts title="tickets.ts"
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { Expr, Schema, Spec } from 'fudokit';
+import { TlaTs } from 'fudokit/checker';
+import * as Cases from 'fudokit/testing';
+
+const capacity = 4;
+
+function nextSold(sold: number, qty: number) {
+  if (sold < capacity) {
+    return sold + qty;
+  }
+  return sold;
+}
+
+// Model
+const ticketState = {
+  sold: Schema.natural(),
+  pending: Schema.natural(),
+};
+
+const Cinema = Spec.define('Cinema', {
+  state: ticketState,
+  rules: ({ sold, pending }) => [
+    Spec.init(sold.eq(0)),
+    Spec.init(pending.eq(0)),
+    ...order(1, sold, pending),
+    ...order(2, sold, pending),
+    Spec.terminal(sold.eq(capacity)),
+    Spec.invariant('Capacity', sold.lte(capacity)),
+  ],
+});
+
+// Orders
+type Count = Spec.State<number>;
+
+function order(qty: 1 | 2, sold: Count, pending: Count) {
+  const open = Expr.and(pending.eq(0), sold.lt(capacity));
+  const requested = pending.eq(qty);
+  const total = sold.add(qty);
+  const fits = total.lte(capacity);
+  const clear = Spec.set(pending, 0);
+  return [
+    Spec.action(`Buy${qty}`, {
+      when: open,
+      updates: [Spec.set(pending, qty)],
+    }),
+    Spec.action(`Accept${qty}`, {
+      when: Expr.and(requested, fits),
+      updates: [Spec.set(sold, total), clear],
+    }),
+    Spec.action(`Decline${qty}`, {
+      when: Expr.and(requested, Expr.not(fits)),
+      updates: [clear],
+    }),
+  ];
+}
+
+// Commands
+const boxOffice = Spec.project(Cinema, {
+  commands: ['Buy1', 'Buy2'],
+  outcomes: {
+    Buy1: ['Accept1', 'Decline1'],
+    Buy2: ['Accept2', 'Decline2'],
+  },
+  observations: ['sold'],
+  observeAt: 'outcome',
+  hidden: [],
+  excluded: [],
+});
+
+// Driver
+const driver: Cases.Driver<typeof boxOffice> = {
+  revision: 'cinema/1',
+  setup() {
+    let sold = 0;
+    function buy(qty: number) {
+      const before = sold;
+      sold = nextSold(sold, qty);
+      return sold !== before;
+    }
+    return {
+      commands: {
+        Buy1: () => (buy(1) ? 'Accept1' : 'Decline1'),
+        Buy2: () => (buy(2) ? 'Accept2' : 'Decline2'),
+      },
+      observe: () => ({ sold }),
+      close() {},
+    };
+  },
+};
+
+// Test
+const options = {
+  checker: TlaTs.checker(),
+  projection: boxOffice,
+  driver,
+};
+const bounds = { maxCommands: 4, maxCases: 32 };
+const file = 'tickets.scenario.json';
+
+if (process.argv.includes('--replay')) {
+  await replay();
+} else {
+  const report = await Cases.check(Cinema(), { ...options, generate: bounds });
+
+  console.log('Generated:', report.scenarios.length, 'cases');
+  const failure = report.cases.find(c => c.status === 'Mismatch');
+  if (failure && !existsSync(file)) {
+    const saved = Cases.canonical(failure.scenario);
+    writeFileSync(file, saved, { flag: 'wx' });
+    console.log('Saved', file);
+  }
+  if (report._tag === 'Passed') {
+    console.log('Full suite passed');
+  } else {
+    console.error(new Cases.CaseError(report).message);
+    process.exitCode = 1;
+  }
+}
+
+// Replay
+async function replay() {
+  const saved = readFileSync(file);
+  await Cases.assert(Cinema(), {
+    ...options,
+    cases: [saved],
+  });
+  console.log('Replay passed');
+}
+```

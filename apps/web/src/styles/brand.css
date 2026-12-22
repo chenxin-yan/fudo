@@ -29,6 +29,7 @@
 }
 
 :root {
+  --canvas: #fff;
   --ink: #181a19;
   --sub: #535a57;
   --rule: #d9ddda;
@@ -36,4 +37,28 @@
   --hot: #b1340c;
   --soft: #f6f7f4;
   --graphite: #191d1c;
+}
+
+.dark {
+  --canvas: #171a19;
+  --ink: #f8f9f6;
+  --sub: #b5bfb9;
+  --rule: #383f3b;
+  --hot: #ff986d;
+  --soft: #202523;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.135em;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+
+.wordmark svg {
+  /* Match the full height of Outfit's rounded letters, just above the cap line. */
+  width: 1.04cap;
+  flex: none;
 }

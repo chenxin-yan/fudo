@@ -1,0 +1,28 @@
+{
+  "pages": [
+    "---Get started---",
+    "index",
+    "checkout",
+    "---Specify---",
+    "model",
+    "state",
+    "expressions",
+    "actions",
+    "properties",
+    "commands",
+    "---Verify---",
+    "tlc",
+    "checking",
+    "reports",
+    "assertions",
+    "---Test an implementation---",
+    "tickets",
+    "testing",
+    "retries",
+    "rust",
+    "---Reference---",
+    "api",
+    "results",
+    "artifacts"
+  ]
+}

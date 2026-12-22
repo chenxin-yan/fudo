@@ -1,0 +1,79 @@
+---
+title: Assert in a test
+description: Fail a regression test on a broken rule, a deadlock or an incomplete check.
+---
+
+Use `Spec.assert` when the model must pass. It returns a Promise, so you can use it with any async test runner. If you expect a particular violation, [inspect the report instead](#expect-a-specific-failure).
+
+Choose one of the following examples. Both use the corrected [Quickstart model](/docs/checkout) and run from the directory containing `coupon.ts` (and `tla2tools.jar` when using official TLC).
+
+## Assert a model directly
+
+For a single check, pass the checker to `Spec.assert`. This example uses Node's built-in test runner.
+
+```ts title="coupon.node.test.ts"
+import { test } from 'node:test';
+import { Spec } from 'fudokit';
+import { Tlc } from 'fudokit/checker';
+import { Coupon } from './coupon.ts';
+
+const checker = Tlc.checker();
+
+test('one discount per order', async () => {
+  await Spec.assert(Coupon(), { checker, timeoutMs: 30_000 });
+});
+```
+
+Run `node --test coupon.node.test.ts`. The corrected model passes. Restore the original `Apply` and remove `Reject` to see the test fail with `Violation (invariant): UseOnce`. The error is a `Spec.VerificationError`. Its `report` contains the finding, so you don't have to rerun the checker.
+
+## Inject verify with Vitest
+
+When several tests share a checker, define a [Vitest fixture](https://vitest.dev/guide/test-context.html#builder-pattern) once. Each test asks for `verify` and returns its Promise:
+
+```ts title="coupon.test.ts"
+import { test } from './test.ts';
+import { Coupon } from './coupon.ts';
+
+test('one discount per order', ({ verify }) => verify(Coupon()));
+```
+
+Import `test` from your local `test.ts`, not directly from `vitest`. This file adds `verify` to the test context using the fixture builder in Vitest 4.1 or later:
+
+```ts title="test.ts"
+import { test as base } from 'vitest';
+import { Spec } from 'fudokit';
+import { Tlc } from 'fudokit/checker';
+
+const checker = Tlc.checker();
+
+export const test = base.extend('verify', ({ signal }) => {
+  return (model: Spec.Instance) => Spec.assert(model, { checker, signal });
+});
+```
+
+The same fixture works with `TlaTs.checker()` from `fudokit/checker`: swap the checker in `test.ts` without changing any test files.
+
+The checker configuration is shared, but each test gets its own cancellation signal. Importing the fixture doesn't start the checker. Calling `verify` starts the check and lets Vitest cancel it if the test times out.
+
+Run `npx vitest run coupon.test.ts` with Vitest installed (enable `"allowImportingTsExtensions": true` in `tsconfig.json` if you type-check these files with `tsc --noEmit`). The original model fails with `Violation (invariant): UseOnce` and the counterexample. The corrected model passes.
+
+## Expect a specific failure
+
+To keep the original model as a regression case, use `Spec.check` instead of `verify` or `Spec.assert`. In the [direct example](#assert-a-model-directly), keep the imports and checker and replace the test with this one:
+
+```ts
+test('the split write breaks UseOnce', async () => {
+  const result = await Spec.check(Coupon(), { checker });
+  if (result._tag !== 'Violation' || result.reason !== 'invariant' || result.property !== 'UseOnce') {
+    throw new Error('Expected an invariant violation of UseOnce');
+  }
+});
+```
+
+The test now passes only for the intended failure. A missing JAR, mismatched `tla` version, timeout or different violation won't satisfy it. Checking that “something threw” would miss that distinction.
+
+## Test the right thing
+
+This test runs a checker against a model. It never calls your checkout endpoint. Use [the handler test cases](/docs/checkout#test-your-own-api) to check the actual write.
+
+To assert a real implementation against the same model, use `Cases.assert` from `fudokit/testing` ([Test an implementation](/docs/testing)). A multi-query suite starts the checker several times in sequence, so raise the per-test timeout (for example `{ timeout: 60_000 }`) and pass the test's `signal`. A generated suite checks required control aims. To inspect which attempts reached those outcomes, use `Cases.check` and inspect `report.cases`.

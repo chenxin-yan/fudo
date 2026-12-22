@@ -1,34 +1,51 @@
 ---
-title: Modeling retries
-description: Why a crash between two writes can cause a duplicate commit.
+title: Test retries after a crash
+description: Check whether a payment and its receipt survive a crash together.
 ---
 
-A client sends a request. If it gets no reply, it retries with the same request ID.
-The server looks for a saved receipt to decide whether it has processed that request.
+A client sends a payment request and gets no reply. Can it safely send the same request ID again?
 
-The rule we want to check is simple: **each request ID commits at most once**.
-A rule that must hold in every reachable state is called an _invariant_.
+The server uses a durable receipt to recognize retries. The rule is **at most one debit per request ID**. Count the debits in the ledger independently. If you only count receipts, two debits can look like one.
 
 ## Two separate writes
 
-Suppose the server commits the change first and saves the receipt in a second step.
-What happens if it crashes between the two?
+Suppose the server commits the debit, then saves the receipt. A crash between those writes leaves a window for a second debit.
 
-| Step                    | Commits | Saved receipt |
-| ----------------------- | ------- | ------------- |
-| Start                   | 0       | No            |
-| Commit the change       | 1       | No            |
-| Crash and restart       | 1       | No            |
-| Retry the same request  | 1       | No            |
-| Commit the change again | 2       | No            |
+| Step              | Debits | Receipt |
+| ----------------- | -----: | ------- |
+| Start             |      0 | No      |
+| Commit debit      |      1 | No      |
+| Crash and restart |      1 | No      |
+| Retry the same ID |      1 | No      |
+| Commit again      |      2 | No      |
 
-This sequence is a _counterexample_: it shows how the invariant can fail.
-The model counts commits so we can detect duplicates. The server only sees the receipt.
+The second commit breaks the rule. The first sign of trouble came earlier: the debit survived without a receipt.
 
 ## One atomic write
 
-Now suppose the storage system saves the change and the receipt together, or saves neither.
-The server can still crash before replying, but after a successful commit the retry finds the receipt.
+If the debit and the receipt live in the same database, commit both in one transaction. On retry, return the saved receipt. This assumes the database can commit both changes together. A database transaction alone cannot make a separate call to a payment provider atomic.
 
-Modeling both writes as one _atomic action_ rules out a crash between them.
-Only make that assumption if the storage system actually provides that guarantee.
+## Exercise the handler
+
+Use a disposable database and a fresh request ID for each case. Keep the same ID across retries within a case. Interrupt the first attempt at the specified point, reopen the database, and record the durable state **before** retrying.
+
+| Interruption                | After restart           | After retry                    |
+| --------------------------- | ----------------------- | ------------------------------ |
+| Roll back before commit     | No debit, no receipt    | One debit and a receipt        |
+| Lose the reply after commit | One debit and a receipt | One debit and the same receipt |
+
+Fail the test if a debit survives without its receipt, even if the retry repairs it. Checking only the final state misses that failure.
+
+## Automate this check with `fudokit/testing`
+
+FudoKit turns this retry table into an executable suite driven by one model:
+
+1. **Model and project the boundary**: the `Payment` specification tracks `commits`, `receipt`, and `reply` with `AtMostOnce` (`commits <= 1`). Its conformance projection (`Client`) exposes `Pay` with outcomes `Respond`, `LostReply`, and `Interrupted`, while marking internal commits (`Commit_r1`, `Commit_r2`, `Reuse`) as `hidden`.
+2. **Declare fault controls**: the driver exposes `afterMutation` (interrupt right after the ledger debit) and `dropReply` (commit, then suppress the reply) on attempt `1`, and reads `commits` and `receipt` separately after reopening the database.
+3. **Localize the split write and replay against the fix**: `Cases.check` runs the bounded cases against the split-write handler (`pay`) and reports a `Mismatch` at observation `1` (`commits: 1`, `receipt: 'none'`) — catching the durable debit before the retry creates a second debit (`[1, 2]`). Saving `Cases.canonical(failure.scenario)` and passing `cases: [saved]` to `Cases.assert` replays that exact `scenario/1` against the transactional handler (`transactional`), which records `[0, 1]` and passes with `generation: 0`.
+
+These are tests of particular executions against the checked model.
+
+- [Run the full SQLite payment walkthrough](/docs/testing)
+- [Define commands, outcomes, and observations](/docs/commands)
+- [Run the same payment spec against a Rust service](/docs/rust)
