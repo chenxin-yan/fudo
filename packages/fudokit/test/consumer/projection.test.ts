@@ -3,18 +3,18 @@ import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 const Store = Spec.fragment({
   state: { saved: Schema.natural() },
-  rules: ({ saved }) => [Spec.init(Expr.eq(saved, 0)), Spec.action('Clear', { updates: [Spec.set(saved, 0)] })],
-  expose: ({ saved }) => ({ count: Spec.read(saved), save: () => Spec.set(saved, Expr.add(saved, 1)) }),
+  rules: ({ saved }) => [Spec.init(saved.eq(0)), Spec.action('Clear', { updates: [Spec.set(saved, 0)] })],
+  expose: ({ saved }) => ({ count: Spec.read(saved), save: () => Spec.set(saved, saved.add(1)) }),
 });
 const Job = Spec.define('Job', {
   state: { phase: Schema.literals('queued', 'running', 'done') },
   parts: () => ({ store: Store }),
   rules: ({ phase }, _, { store }) => [
-    Spec.init(Expr.eq(phase, 'queued')),
-    Spec.action('Start', { when: Expr.eq(phase, 'queued'), updates: [Spec.set(phase, 'running')] }),
-    Spec.action('Finish', { when: Expr.eq(phase, 'running'), updates: [Spec.set(phase, 'done'), store.save()] }),
-    Spec.terminal(Expr.eq(phase, 'done')),
-    Spec.reachable('Finished', Expr.eq(phase, 'done')),
+    Spec.init(phase.eq('queued')),
+    Spec.action('Start', { when: phase.eq('queued'), updates: [Spec.set(phase, 'running')] }),
+    Spec.action('Finish', { when: phase.eq('running'), updates: [Spec.set(phase, 'done'), store.save()] }),
+    Spec.terminal(phase.eq('done')),
+    Spec.reachable('Finished', phase.eq('done')),
   ],
 });
 const Client = Spec.project(Job, { commands: ['Start'], observations: ['phase'] });
@@ -67,7 +67,7 @@ it('requires a matching model, not just a matching display name', async () => {
   await expect(update.bind(Job())).rejects.toThrow('store.save');
   const Other = Spec.define('Job', {
     state: { phase: Schema.literals('queued') },
-    rules: ({ phase }) => [Spec.init(Expr.eq(phase, 'queued'))],
+    rules: ({ phase }) => [Spec.init(phase.eq('queued'))],
   });
   // @ts-expect-error incompatible definitions
   await expect(Client.bind(Other())).rejects.toBeInstanceOf(Spec.InvalidModel);
@@ -155,7 +155,7 @@ it('requires narrowing when choosing between a fixed and an empty projection', a
 it('returns only selected fields, even for names from Object.prototype', async () => {
   const Model = Spec.define('Property', {
     state: { constructor: Schema.literals('open', 'closed'), phase: Schema.boolean() },
-    rules: ({ constructor: status, phase }) => [Spec.init(Expr.eq(status, 'open')), Spec.init(Expr.eq(phase, true))],
+    rules: ({ constructor: status, phase }) => [Spec.init(status.eq('open')), Spec.init(phase.eq(true))],
   });
   const both = Spec.project(Model, { commands: [], observations: ['phase', 'constructor'] });
   const phaseOnly = Spec.project(Model, { commands: [], observations: ['phase'] });
@@ -173,7 +173,7 @@ it('returns only selected fields, even for names from Object.prototype', async (
 it('rejects selecting the same underlying field via two different read aliases', async () => {
   const Part = Spec.fragment({
     state: { n: Schema.natural() },
-    rules: ({ n }) => [Spec.init(Expr.eq(n, 0))],
+    rules: ({ n }) => [Spec.init(n.eq(0))],
     expose: ({ n }) => ({ a: Spec.read(n), b: Spec.read(n) }),
   });
   const Model = Spec.define('Alias', { state: {}, parts: () => ({ store: Part }), rules: () => [] });
@@ -222,13 +222,13 @@ it('reads a command name once and keeps paths when accessors throw', async () =>
 it('uses string identities for numeric field and mount keys', async () => {
   const Part = Spec.fragment({
     state: { n: Schema.natural() },
-    rules: ({ n }) => [Spec.init(Expr.eq(n, 0))],
+    rules: ({ n }) => [Spec.init(n.eq(0))],
     expose: ({ n }) => ({ 0: Spec.read(n) }),
   });
   const Model = Spec.define('Numbers', {
     state: { 1: Schema.boolean() },
     parts: () => ({ 2: Part }),
-    rules: state => [Spec.init(Expr.eq(state[1], false))],
+    rules: state => [Spec.init(state[1].eq(false))],
   });
   const View = Spec.project(Model, { commands: [], observations: ['1', '2.0'] });
   const obs = await (await View.bind(Model())).decodeObservation({ '1': false, '2.0': 5 });
@@ -241,7 +241,7 @@ it('does not promise a conditional action or observation', async () => {
     input: Schema.boolean(),
     state: { on: Schema.boolean() },
     rules: ({ on }, enabled) => {
-      const init = Spec.init(Expr.eq(on, false));
+      const init = Spec.init(on.eq(false));
       const flip = Spec.action('Flip', { updates: [Spec.set(on, Expr.not(on))] });
       if (enabled) {
         return [init, flip];

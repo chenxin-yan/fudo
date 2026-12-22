@@ -13,26 +13,26 @@ export function definePayment(allowLoss: boolean) {
       reply: token,
     },
     rules: ({ phase, commits, receipt, reply }) => {
-      const idle = Expr.eq(phase, 'idle');
-      const busy = Expr.eq(phase, 'busy');
-      const durable = Expr.eq(phase, 'durable');
-      const empty = Expr.eq(receipt, 'none');
+      const idle = phase.eq('idle');
+      const busy = phase.eq('busy');
+      const durable = phase.eq('durable');
+      const empty = receipt.eq('none');
       return [
         Spec.init(idle),
-        Spec.init(Expr.eq(commits, 0)),
+        Spec.init(commits.eq(0)),
         Spec.init(empty),
-        Spec.init(Expr.eq(reply, 'none')),
+        Spec.init(reply.eq('none')),
         Spec.action('Pay', { when: idle, updates: [Spec.set(phase, 'busy'), Spec.set(reply, 'none')] }),
         ...(['r1', 'r2'] as const).map(id =>
           Spec.action(`Commit_${id}` as const, {
             when: Expr.and(busy, empty),
-            updates: [Spec.set(commits, Expr.add(commits, 1)), Spec.set(receipt, id), Spec.set(phase, 'durable')],
+            updates: [Spec.set(commits, commits.add(1)), Spec.set(receipt, id), Spec.set(phase, 'durable')],
           }),
         ),
         Spec.action('Reuse', { when: Expr.and(busy, Expr.not(empty)), updates: [Spec.set(phase, 'durable')] }),
         Spec.action('LostReply', { when: Expr.and(durable, allowLoss), updates: [Spec.set(phase, 'idle')] }),
         Spec.action('Respond', { when: durable, updates: [Spec.set(phase, 'idle'), Spec.set(reply, receipt)] }),
-        Spec.invariant('AtMostOnce', Expr.lte(commits, 1)),
+        Spec.invariant('AtMostOnce', commits.lte(1)),
         Spec.action('Interrupted', { when: Expr.and(busy, empty), updates: [Spec.set(phase, 'idle')] }),
       ];
     },

@@ -1,6 +1,6 @@
 import { expect, it } from 'vite-plus/test';
 
-import { Expr, Schema, Spec } from '../../src/index.ts';
+import { Schema, Spec } from '../../src/index.ts';
 import { selectableField } from '../../src/model/builder.ts';
 import type { Boundary } from '../../src/model/projection.ts';
 import { canonical, makeScenario, parse, prepare, readHistory, scenarioId } from '../../src/testing/wire.ts';
@@ -65,10 +65,7 @@ it('never silently drops unsupported object data or executes a getter', () => {
 
 const Payment = Spec.define('Payment', {
   state: { count: Schema.natural() },
-  rules: ({ count }) => [
-    Spec.init(Expr.eq(count, 0)),
-    Spec.action('Pay', { updates: [Spec.set(count, Expr.add(count, 1))] }),
-  ],
+  rules: ({ count }) => [Spec.init(count.eq(0)), Spec.action('Pay', { updates: [Spec.set(count, count.add(1))] })],
 });
 
 async function client(payload: Schema.Validator): Promise<Boundary> {

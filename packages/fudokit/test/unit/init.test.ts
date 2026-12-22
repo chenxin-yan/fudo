@@ -13,10 +13,10 @@ it.each([true, false])('orders only the TLA+ plan (dependent condition first: %s
   const Accounts = Spec.define('Accounts', {
     state: { a: Schema.natural(), b: Schema.natural() },
     rules: ({ a, b }) => {
-      const split = Expr.eq(Expr.sub(100, a), b);
-      const choice = Expr.inSet(a, Expr.range(0, 100));
+      const split = Expr.value(100).sub(a).eq(b);
+      const choice = a.inSet(Expr.range(0, 100));
       return [
-        Spec.init(Expr.eq(Expr.add(a, b), 100)),
+        Spec.init(a.add(b).eq(100)),
         Spec.init(dependentFirst ? split : choice),
         Spec.init(dependentFirst ? choice : split),
       ];
@@ -39,8 +39,8 @@ it('keeps repeated and contradictory conditions for the checker to establish an 
   const Conflict = Spec.define('Conflict', {
     state: { n: Schema.natural() },
     rules: ({ n }) => {
-      const zero = Expr.eq(n, 0);
-      return [Spec.init(zero), Spec.init(zero), Spec.init(Expr.eq(n, 1))];
+      const zero = n.eq(0);
+      return [Spec.init(zero), Spec.init(zero), Spec.init(n.eq(1))];
     },
   });
   const { init } = await dataOf(Conflict());
@@ -59,7 +59,7 @@ it('rejects a state without an explicit finite choice even when the schema is fi
 it('does not infer initial choices from schemas, inequalities or cycles', async () => {
   const Cycle = Spec.define('Cycle', {
     state: { a: Schema.natural(), b: Schema.natural() },
-    rules: ({ a, b }) => [Spec.init(Expr.gte(a, 0)), Spec.init(Expr.eq(a, b)), Spec.init(Expr.eq(b, a))],
+    rules: ({ a, b }) => [Spec.init(a.gte(0)), Spec.init(a.eq(b)), Spec.init(b.eq(a))],
   });
   await expect(Spec.build(Cycle())).rejects.toMatchObject({
     path: 'states.a',
@@ -80,14 +80,14 @@ it.each([
 ])('rejects concrete-only validators passed as symbolic domains from JavaScript', async schema => {
   const state = { balance: Schema.natural() };
   Object.assign(state, { balance: schema });
-  const Bad = Spec.define('Bad', { state, rules: ({ balance }) => [Spec.init(Expr.eq(balance, 0))] });
+  const Bad = Spec.define('Bad', { state, rules: ({ balance }) => [Spec.init(balance.eq(0))] });
   await expect(Spec.build(Bad())).rejects.toMatchObject({ _tag: 'InvalidModel', path: 'states.balance' });
 });
 
 it('accepts both signed 32-bit endpoints as schema bounds and choices without narrowing them', async () => {
   const Limits = Spec.define('Limits', {
     state: { n: Schema.integer({ min: -2_147_483_648, max: 2_147_483_647 }) },
-    rules: ({ n }) => [Spec.init(Expr.inSet(n, [-2_147_483_648, 2_147_483_647]))],
+    rules: ({ n }) => [Spec.init(n.inSet([-2_147_483_648, 2_147_483_647]))],
   });
   const { states, init } = await dataOf(Limits());
   expect(states[0]?.domain).toEqual({
@@ -112,7 +112,7 @@ it.each([-2_147_483_649, 2_147_483_648])(
     }
     const Literal = Spec.define('Literal', {
       state: { n: Schema.integer() },
-      rules: ({ n }) => [Spec.init(Expr.eq(n, Expr.add(value, 0)))],
+      rules: ({ n }) => [Spec.init(n.eq(Expr.value(value).add(0)))],
     });
     await expect(Spec.build(Literal())).rejects.toMatchObject({
       path: 'init[0].right.left',
@@ -125,8 +125,8 @@ it('leaves a computed negative natural and arithmetic overflow for the checker',
   const Computed = Spec.define('Computed', {
     state: { n: Schema.natural(), other: Schema.integer() },
     rules: ({ n, other }) => [
-      Spec.init(Expr.eq(n, Expr.sub(0, 1))),
-      Spec.init(Expr.eq(other, Expr.add(2_147_483_647, 1))),
+      Spec.init(n.eq(Expr.value(0).sub(1))),
+      Spec.init(other.eq(Expr.value(2_147_483_647).add(1))),
     ],
   });
   const { init } = await dataOf(Computed());
@@ -141,8 +141,8 @@ it('validates concrete initial values and updates but preserves computed writes'
     input: Schema.literals('init', 'write', 'computed'),
     state: { n: Schema.integer({ min: 0, max: 10 }) },
     rules: ({ n }, scenario) => [
-      Spec.init(Expr.eq(n, scenario === 'init' ? 11 : 0)),
-      Spec.action('Debit', { updates: [Spec.set(n, scenario === 'write' ? -1 : Expr.sub(n, 1))] }),
+      Spec.init(n.eq(scenario === 'init' ? 11 : 0)),
+      Spec.action('Debit', { updates: [Spec.set(n, scenario === 'write' ? -1 : n.sub(1))] }),
     ],
   });
   await expect(Spec.build(Balance('init'))).rejects.toMatchObject({ path: 'states.n.init' });
@@ -150,10 +150,10 @@ it('validates concrete initial values and updates but preserves computed writes'
   expect((await dataOf(Balance('computed'))).actions).toHaveLength(1);
 });
 
-it.each([0, 10])('rejects %i outside grouped numeric bounds with piped choices', async value => {
+it.each([0, 10])('rejects %i outside grouped numeric bounds with explicit choices', async value => {
   const Build = Spec.define('Build', {
     state: { n: Schema.integer({ min: 1, max: 9 }) },
-    rules: ({ n }) => [Spec.init(n.pipe(Expr.inSet([1, 9]))), Spec.action('Step', { updates: [Spec.set(n, value)] })],
+    rules: ({ n }) => [Spec.init(n.inSet([1, 9])), Spec.action('Step', { updates: [Spec.set(n, value)] })],
   });
   await expect(Spec.build(Build())).rejects.toMatchObject({ path: 'actions.Step.updates[0].value' });
 });
@@ -162,7 +162,7 @@ it('checks nonempty literal ranges, including holes in a literal domain', async 
   for (const sparse of [true, false]) {
     const Range = Spec.define('Range', {
       state: { n: sparse ? Schema.literals(0, 2) : Schema.natural() },
-      rules: ({ n }) => [Spec.init(Expr.inSet(n, Expr.range(sparse ? 0 : -1, 2)))],
+      rules: ({ n }) => [Spec.init(n.inSet(Expr.range(sparse ? 0 : -1, 2)))],
     });
     await expect(Spec.build(Range())).rejects.toMatchObject({ path: 'states.n.init' });
   }
@@ -172,13 +172,13 @@ it('visits shared conjunctions and dependent range bounds without expanding the 
   const Shared = Spec.define('Shared', {
     state: { n: Schema.literals(0, 1, 2), other: Schema.integer() },
     rules: ({ n, other }) => {
-      let choice = Expr.inSet(n, Expr.range(0, 2));
-      let end = Expr.add(n, 0);
+      let choice = n.inSet(Expr.range(0, 2));
+      let end = n.add(0);
       for (let i = 0; i < 10_000; i++) {
         choice = Expr.and(choice, choice);
-        end = Expr.add(end, 0);
+        end = end.add(0);
       }
-      return [Spec.init(Expr.inSet(other, Expr.range(0, end))), Spec.init(choice)];
+      return [Spec.init(other.inSet(Expr.range(0, end))), Spec.init(choice)];
     },
   });
   const { init } = await dataOf(Shared());

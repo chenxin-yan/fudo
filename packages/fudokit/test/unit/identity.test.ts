@@ -23,7 +23,7 @@ it('binds the original argument even if decoding mutates it and rules ignore it'
   const Same = Spec.define('Same', {
     input,
     state: { count: Schema.natural() },
-    rules: ({ count }) => [Spec.init(Expr.eq(count, 0))],
+    rules: ({ count }) => [Spec.init(count.eq(0))],
   });
   const built = await Spec.build(Same({ id: '01', active: false }));
   const equal = await Spec.build(Same({ active: false, id: '01' }));
@@ -42,7 +42,7 @@ it('snapshots shared model inputs once before decoding, without expanding the JS
   const Shared = Spec.define('Shared', {
     input,
     state: { count: Schema.natural() },
-    rules: ({ count }) => [Spec.init(Expr.eq(count, 0))],
+    rules: ({ count }) => [Spec.init(count.eq(0))],
   });
   let visits = 0;
   const leaf = new Proxy(
@@ -82,19 +82,19 @@ async function counter({
   const Counter = Spec.define('Counter', {
     state: { count: Schema.integer({ min: 0, max: cap }), on: Schema.boolean() },
     rules: ({ count, on }) => {
-      const writes = [Spec.set(count, Expr.add(count, delta)), Spec.set(on, true)];
+      const writes = [Spec.set(count, count.add(delta)), Spec.set(on, true)];
       return [
-        Spec.init(Expr.eq(count, initial)),
-        Spec.init(Expr.eq(on, false)),
+        Spec.init(count.eq(initial)),
+        Spec.init(on.eq(false)),
         Spec.action('Add', {
-          when: Expr.lt(count, guard),
+          when: count.lt(guard),
           updates: reverse ? writes.reverse() : writes,
           fairness: strong ? 'strong' : 'weak',
         }),
-        Spec.terminal(Expr.eq(count, terminal)),
-        Spec.invariant('Limit', Expr.lte(count, invariant)),
-        Spec.reachable('Goal', Expr.eq(count, goal)),
-        Spec.leadsTo('Finish', { when: on, eventually: Expr.eq(count, progress) }),
+        Spec.terminal(count.eq(terminal)),
+        Spec.invariant('Limit', count.lte(invariant)),
+        Spec.reachable('Goal', count.eq(goal)),
+        Spec.leadsTo('Finish', { when: on, eventually: count.eq(progress) }),
       ];
     },
   });
@@ -125,11 +125,11 @@ it('hashes a deep shared predicate without expanding its tree or relying on obje
   const Deep = Spec.define('Deep', {
     state: { n: Schema.natural() },
     rules: ({ n }) => {
-      let predicate = Expr.eq(n, 0);
+      let predicate = n.eq(0);
       for (let i = 0; i < 10_000; i++) {
         predicate = Expr.or(predicate, predicate);
       }
-      return [Spec.init(Expr.eq(n, 0)), Spec.invariant('Zero', predicate)];
+      return [Spec.init(n.eq(0)), Spec.invariant('Zero', predicate)];
     },
   });
   expect(instanceId(await Spec.build(Deep()))).toBe(instanceId(await Spec.build(Deep())));
@@ -137,16 +137,13 @@ it('hashes a deep shared predicate without expanding its tree or relying on obje
 
 const Host = Spec.fragment({
   state: { ready: Schema.boolean() },
-  rules: ({ ready }) => [Spec.init(Expr.eq(ready, false)), Spec.action('Start', { updates: [Spec.set(ready, true)] })],
+  rules: ({ ready }) => [Spec.init(ready.eq(false)), Spec.action('Start', { updates: [Spec.set(ready, true)] })],
   expose: ({ ready }) => ({ online: Spec.read(ready) }),
 });
 const Fleet = Spec.define('Fleet', {
   state: { visible: Schema.boolean() },
   parts: () => ({ host: Host, nodes: Spec.each(2, Host) }),
-  rules: ({ visible }) => [
-    Spec.init(Expr.eq(visible, false)),
-    Spec.action('Show', { updates: [Spec.set(visible, true)] }),
-  ],
+  rules: ({ visible }) => [Spec.init(visible.eq(false)), Spec.action('Show', { updates: [Spec.set(visible, true)] })],
 });
 
 it('includes observation paths, roles, timing, payload bindings and the trusted revision', async () => {

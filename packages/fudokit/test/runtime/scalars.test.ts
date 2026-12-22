@@ -11,53 +11,37 @@ conformance('scalar semantics', check => {
         const invariants = [];
         for (const x of [-2, -1, 0, 1, 2]) {
           for (const y of [-2, -1, 0, 1, 2]) {
-            const pair = Expr.and(Expr.eq(a, x), Expr.eq(b, y));
-            const results = [
-              Expr.eq(Expr.add(a, b), x + y),
-              Expr.eq(a.pipe(Expr.sub(b)), x - y),
-              Expr.eq(Expr.mul(a, b), x * y),
-              Expr.eq(Expr.lt(a, b), x < y),
-              Expr.eq(Expr.lte(a, b), x <= y),
-              Expr.eq(Expr.eq(a, b), x === y),
-              Expr.eq(Expr.gt(a, b), x > y),
-              Expr.eq(Expr.gte(a, b), x >= y),
-            ];
-            invariants.push(
-              Spec.invariant(
-                `pair ${x} ${y}`,
-                Expr.implies(
-                  pair,
-                  results.reduce((l, r) => Expr.and(l, r)),
-                ),
-              ),
+            const pair = Expr.and(a.eq(x), b.eq(y));
+            const results = Expr.and(
+              a.add(b).eq(x + y),
+              a.sub(b).eq(x - y),
+              a.mul(b).eq(x * y),
+              a.lt(b).eq(x < y),
+              a.lte(b).eq(x <= y),
+              a.eq(b).eq(x === y),
+              a.gt(b).eq(x > y),
+              a.gte(b).eq(x >= y),
             );
+            invariants.push(Spec.invariant(`pair ${x} ${y}`, Expr.implies(pair, results)));
           }
         }
         for (const x of [true, false]) {
           for (const y of [true, false]) {
-            const pair = Expr.and(Expr.eq(p, x), Expr.eq(q, y));
-            const results = [
-              Expr.eq(Expr.and(p, q), x && y),
-              Expr.eq(Expr.or(p, q), x || y),
-              Expr.eq(Expr.not(p), !x),
-              Expr.eq(Expr.implies(p, q), !x || y),
-            ];
-            invariants.push(
-              Spec.invariant(
-                `pair ${x} ${y}`,
-                Expr.implies(
-                  pair,
-                  results.reduce((l, r) => Expr.and(l, r)),
-                ),
-              ),
+            const pair = Expr.and(p.eq(x), q.eq(y));
+            const results = Expr.and(
+              Expr.and(p, q).eq(x && y),
+              Expr.or(p, q).eq(x || y),
+              Expr.not(p).eq(!x),
+              Expr.implies(p, q).eq(!x || y),
             );
+            invariants.push(Spec.invariant(`pair ${x} ${y}`, Expr.implies(pair, results)));
           }
         }
         return [
-          Spec.init(Expr.inSet(a, Expr.range(-2, 2))),
-          Spec.init(Expr.inSet(b, Expr.range(-2, 2))),
-          Spec.init(Expr.inSet(p, [true, false])),
-          Spec.init(Expr.inSet(q, [true, false])),
+          Spec.init(a.inSet(Expr.range(-2, 2))),
+          Spec.init(b.inSet(Expr.range(-2, 2))),
+          Spec.init(p.inSet([true, false])),
+          Spec.init(q.inSet([true, false])),
           Spec.action('Idle', { updates: [Spec.set(a, a)] }),
           ...invariants,
         ];
@@ -73,7 +57,7 @@ conformance('scalar semantics', check => {
     const Bounds = Spec.define('Bounds', {
       state: { n: Schema.integer({ min: -2_147_483_648, max: 2_147_483_647 }) },
       rules: ({ n }) => [
-        Spec.init(Expr.inSet(n, [-2_147_483_648, 2_147_483_647])),
+        Spec.init(n.inSet([-2_147_483_648, 2_147_483_647])),
         Spec.action('Stay', { updates: [Spec.set(n, n)] }),
       ],
     });
@@ -90,9 +74,9 @@ conformance('scalar semantics', check => {
       state: { a: Schema.natural(), b: Schema.natural() },
       rules: ({ a, b }, max) => [
         ...(max === 100
-          ? [Spec.init(Expr.eq(b, Expr.sub(100, a)))]
-          : [Spec.init(Expr.eq(Expr.add(a, b), 100)), Spec.init(Expr.inSet(b, Expr.range(0, max === 40 ? 50 : max)))]),
-        Spec.init(Expr.inSet(a, Expr.range(0, max))),
+          ? [Spec.init(b.eq(Expr.value(100).sub(a)))]
+          : [Spec.init(a.add(b).eq(100)), Spec.init(b.inSet(Expr.range(0, max === 40 ? 50 : max)))]),
+        Spec.init(a.inSet(Expr.range(0, max))),
         Spec.action('Idle', { updates: [Spec.set(a, a)] }),
       ],
     });
@@ -121,8 +105,8 @@ conformance('scalar semantics', check => {
           actions.push(Spec.action('Swap', { updates: reverse ? swap.reverse() : swap }));
         } else if (mode === 'split') {
           actions.push(
-            Spec.action('Debit', { updates: [Spec.set(a, Expr.sub(a, 10))] }),
-            Spec.action('Credit', { updates: [Spec.set(b, Expr.add(b, 10))] }),
+            Spec.action('Debit', { updates: [Spec.set(a, a.sub(10))] }),
+            Spec.action('Credit', { updates: [Spec.set(b, b.add(10))] }),
           );
         } else {
           const directions = [
@@ -130,19 +114,17 @@ conformance('scalar semantics', check => {
             { from: b, to: a, name: 'Return' },
           ];
           for (const { from, to, name } of reverse ? directions.reverse() : directions) {
-            const updates = [Spec.set(from, Expr.sub(from, 10)), Spec.set(to, Expr.add(to, 10))];
-            actions.push(
-              Spec.action(name, { when: Expr.gte(from, 10), updates: reverse ? updates.reverse() : updates }),
-            );
+            const updates = [Spec.set(from, from.sub(10)), Spec.set(to, to.add(10))];
+            actions.push(Spec.action(name, { when: from.gte(10), updates: reverse ? updates.reverse() : updates }));
           }
         }
         return [
-          Spec.init(Expr.eq(a, 60)),
-          Spec.init(Expr.eq(b, 40)),
+          Spec.init(a.eq(60)),
+          Spec.init(b.eq(40)),
           ...actions,
-          Spec.init(Expr.eq(constant, true)),
+          Spec.init(constant.eq(true)),
           Spec.invariant('Unchanged', constant),
-          Spec.invariant('Conservation', Expr.eq(Expr.add(a, b), 100)),
+          Spec.invariant('Conservation', a.add(b).eq(100)),
         ];
       },
     });
@@ -164,10 +146,10 @@ conformance('scalar semantics', check => {
       input: Schema.literals('start', 'step', 'stuck'),
       state: { n: Schema.natural() },
       rules: ({ n }, mode) => [
-        Spec.init(Expr.eq(n, mode === 'start' ? Expr.sub(0, 1) : 0)),
+        Spec.init(n.eq(mode === 'start' ? Expr.value(0).sub(1) : 0)),
         Spec.action('Debit', {
-          when: Expr.gte(n, mode === 'stuck' ? 1 : 0),
-          updates: [Spec.set(n, Expr.sub(n, 1))],
+          when: n.gte(mode === 'stuck' ? 1 : 0),
+          updates: [Spec.set(n, n.sub(1))],
         }),
       ],
     });

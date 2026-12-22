@@ -30,20 +30,20 @@ curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.j
 Use `Spec.assert` in tests that require a pass, and call `Spec.check` directly when asserting an expected violation so TypeScript preserves the model’s exact state and trace types without casting a caught `Spec.VerificationError`:
 
 ```ts
-import { Expr, Schema, Spec } from 'fudokit';
+import { Schema, Spec } from 'fudokit';
 import { Tlc } from 'fudokit/checker';
 
 const Counter = Spec.define('Counter', {
   input: Schema.struct({ limit: Schema.natural(), stride: Schema.natural() }),
   state: { count: Schema.natural() },
   rules: ({ count }, { limit, stride }) => [
-    Spec.init(Expr.eq(count, 0)),
+    Spec.init(count.eq(0)),
     Spec.action('Increment', {
-      when: Expr.lt(count, limit),
-      updates: [Spec.set(count, Expr.add(count, stride))],
+      when: count.lt(limit),
+      updates: [Spec.set(count, count.add(stride))],
     }),
-    Spec.action('Reset', { when: Expr.gte(count, limit), updates: [Spec.set(count, 0)] }),
-    Spec.invariant('WithinLimit', Expr.lte(count, limit)),
+    Spec.action('Reset', { when: count.gte(limit), updates: [Spec.set(count, 0)] }),
+    Spec.invariant('WithinLimit', count.lte(limit)),
   ],
 });
 

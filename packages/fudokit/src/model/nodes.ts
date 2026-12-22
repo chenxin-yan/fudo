@@ -2,32 +2,6 @@ export function isObject<T>(value: T): value is T & object {
   return typeof value === 'object' && value !== null;
 }
 
-type Step<A, B> = (value: A) => B;
-type AnyStep = Step<never, unknown>;
-type Chain<A, Steps extends Array<unknown>> = Steps extends [Step<never, infer B>, ...infer Rest]
-  ? [Step<A, B>, ...Chain<B, Rest>]
-  : Steps;
-
-// Overloads contextually type inline callbacks. In longer chains, each output feeds the next step.
-function pipe<A>(this: A): A;
-function pipe<A, B>(this: A, ab: Step<A, B>): B;
-function pipe<A, B, C>(this: A, ab: Step<A, B>, bc: Step<B, C>): C;
-function pipe<A, B, C, D>(this: A, ab: Step<A, B>, bc: Step<B, C>, cd: Step<C, D>): D;
-function pipe<A, B, C, D, E>(this: A, ab: Step<A, B>, bc: Step<B, C>, cd: Step<C, D>, de: Step<D, E>): E;
-function pipe<A, B, C, D, E, const Tail extends [AnyStep, ...Array<AnyStep>]>(
-  this: A,
-  ab: Step<A, B>,
-  bc: Step<B, C>,
-  cd: Step<C, D>,
-  de: Step<D, E>,
-  ...tail: Tail & Chain<E, Tail>
-): Tail extends [...Array<unknown>, Step<never, infer Last>] ? Last : unknown;
-function pipe(this: unknown, ...steps: Array<Step<unknown, unknown>>) {
-  return steps.reduce((value, step) => step(value), this);
-}
-
-type Pipeable = { readonly pipe: typeof pipe };
-
 export const node = Symbol('fudokit/Expr');
 declare const result: unique symbol;
 declare const accepts: unique symbol;
@@ -48,8 +22,7 @@ type Comparable<A extends Scalar, B> = [Expr<A>] extends [B]
     ? unknown
     : never;
 
-export type Expr<A extends Scalar> = Pipeable &
-  Wrapped<A> &
+export type Expr<A extends Scalar> = Wrapped<A> &
   (A extends number ? Numeric : unknown) & {
     eq(this: Expr<A>, right: A): Expr<boolean>;
     eq<const B extends Operand<A>>(this: Expr<A>, right: B & Comparable<A, B>): Expr<boolean>;
@@ -125,7 +98,6 @@ function binary<A extends Scalar>(op: BinaryOp, left: Expr<Scalar>, right: Opera
 // One method implementation for handles, read-only views and calculated values.
 // Keep methods on the wrapper so a spread copy retains the methods its type promises.
 const operators = /* @__PURE__ */ Object.freeze({
-  pipe,
   eq(this: Expr<Scalar>, right: Operand<Scalar>) {
     return binary<boolean>('Eq', this, right);
   },

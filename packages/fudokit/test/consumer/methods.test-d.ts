@@ -11,6 +11,19 @@ declare const idle: Expression<'idle'>;
 declare const count: Spec.State<number>;
 declare const limit: Spec.Read<number>;
 declare const step: Operand<number>;
+declare const key: number & { readonly id: unique symbol };
+
+it('preserves branded values in comparisons', () => {
+  const id = value(key);
+  expectTypeOf(id.neq(id)).toEqualTypeOf<Expression<boolean>>();
+  // @ts-expect-error A set of ordinary numbers is not a set of IDs.
+  id.inSet([1]);
+  // @ts-expect-error An ordinary number is not an ID.
+  id.eq(1);
+  // @ts-expect-error A symbolic number is not an ID.
+  id.eq(count);
+});
+
 declare const narrowChoice: Expression<'idle'> | Expression<'done'>;
 declare const upper: Spec.State<number, 'upper'>;
 declare const lower: Spec.State<number, 'lower'>;
@@ -32,8 +45,8 @@ it('chains numeric methods across handles, reads and lifted operands', () => {
   expectTypeOf(remaining).toEqualTypeOf<Expression<number>>();
   expectTypeOf(next).toEqualTypeOf<Expr.Expr<number>>();
   expectTypeOf(Spec.set(count, next)).toEqualTypeOf<Spec.Update>();
-  const bounded = and(count.gte(0), next.lte(limit));
-  const allowed = or(remaining.lt(limit), limit.inSet(range(count, 100)));
+  const bounded = and(count.gte(0), next.lte(limit), limit.gt(0));
+  const allowed = or(remaining.lt(limit), count.inSet([0, 1]), limit.inSet(range(count, 100)));
   expectTypeOf(implies(bounded, not(allowed))).toEqualTypeOf<Expression<boolean>>();
 
   // @ts-expect-error Arithmetic takes numeric operands, not predicates.
@@ -70,4 +83,20 @@ it('preserves literal domains without granting write access', () => {
   Spec.set(count.add(1), 0);
   // @ts-expect-error The right operand cannot widen the write target.
   Spec.set(phase, 'busy');
+});
+
+it('keeps logical operators uncurried and separate from methods', () => {
+  const p = phase.eq('idle');
+  type Methods = 'eq' | 'neq' | 'inSet' | 'add' | 'sub' | 'mul' | 'lt' | 'lte' | 'gt' | 'gte';
+  expectTypeOf<Extract<keyof typeof Expr, Methods>>().toBeNever();
+  type Keys = keyof typeof p | keyof typeof count | keyof typeof prior;
+  expectTypeOf<Extract<Keys, 'pipe' | 'and' | 'or' | 'not' | 'implies'>>().toBeNever();
+  // @ts-expect-error A conjunction needs at least two operands.
+  and(p);
+  // @ts-expect-error A disjunction needs at least two operands.
+  or(p);
+  // @ts-expect-error Implication is binary, not curried.
+  implies(p);
+  // @ts-expect-error The variadic tail must also be boolean.
+  and(p, true, count);
 });

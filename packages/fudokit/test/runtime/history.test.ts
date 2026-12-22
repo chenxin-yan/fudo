@@ -29,8 +29,8 @@ const Gate = Spec.define('Gate', {
   input: Schema.boolean(),
   state: { open: Schema.boolean(), primed: Schema.boolean() },
   rules: ({ open, primed }, empty) => [
-    Spec.init(Expr.eq(open, false)),
-    Spec.init(Expr.eq(primed, false)),
+    Spec.init(open.eq(false)),
+    Spec.init(primed.eq(false)),
     Spec.action('Prime', { when: Expr.not(open), updates: [Spec.set(primed, true)] }),
     Spec.action('Open', { updates: [Spec.set(open, true)] }),
     Spec.action('Use', { when: Expr.and(open, primed), updates: [Spec.set(primed, false)] }),
@@ -53,16 +53,16 @@ const Reservation = Spec.define('Reservation', {
     owner: Schema.literals('free', 'mine', 'other'),
   },
   rules: ({ phase, owner }, expiry) => {
-    const free = Expr.eq(owner, 'free');
-    const mine = Expr.eq(owner, 'mine');
-    const reserving = Expr.eq(phase, 'reserving');
-    const held = Expr.eq(phase, 'held');
-    const confirming = Expr.eq(phase, 'confirming');
+    const free = owner.eq('free');
+    const mine = owner.eq('mine');
+    const reserving = phase.eq('reserving');
+    const held = phase.eq('held');
+    const confirming = phase.eq('confirming');
     const finish = [Spec.set(phase, 'done')];
     return [
-      Spec.init(Expr.eq(phase, 'idle')),
+      Spec.init(phase.eq('idle')),
       Spec.init(free),
-      Spec.action('Reserve', { when: Expr.eq(phase, 'idle'), updates: [Spec.set(phase, 'reserving')] }),
+      Spec.action('Reserve', { when: phase.eq('idle'), updates: [Spec.set(phase, 'reserving')] }),
       Spec.action('Held', {
         when: Expr.and(reserving, free),
         updates: [Spec.set(phase, 'held'), Spec.set(owner, 'mine')],
@@ -71,10 +71,10 @@ const Reservation = Spec.define('Reservation', {
       Spec.action('Confirm', { when: held, updates: [Spec.set(phase, 'confirming')] }),
       Spec.action('Booked', { when: Expr.and(confirming, mine), updates: finish }),
       Spec.action('Denied', { when: Expr.and(confirming, Expr.not(mine)), updates: finish }),
-      Spec.action('Expire', { when: expiry ? held : Expr.gt(0, 1), updates: [Spec.set(owner, 'free')] }),
+      Spec.action('Expire', { when: expiry ? held : Expr.value(0).gt(1), updates: [Spec.set(owner, 'free')] }),
       Spec.action('TakeOther', { when: Expr.and(free, Expr.not(confirming)), updates: [Spec.set(owner, 'other')] }),
       Spec.action('AdminCancel', { when: held, updates: [Spec.set(owner, 'free')] }),
-      Spec.terminal(Expr.and(Expr.eq(phase, 'done'), Expr.not(free))),
+      Spec.terminal(Expr.and(phase.eq('done'), Expr.not(free))),
     ];
   },
 });

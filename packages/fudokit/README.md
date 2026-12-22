@@ -7,20 +7,20 @@ A model check verifies one finite instance of the specification. An implementati
 Install `fudokit` as a development dependency and [provision Java 21 and TLC v1.8.0](#operator-setup-and-timeouts).
 
 ```ts
-import { Expr, Schema, Spec } from 'fudokit';
+import { Schema, Spec } from 'fudokit';
 import { Tlc } from 'fudokit/checker';
 
 const Counter = Spec.define('Counter', {
   input: Schema.struct({ limit: Schema.natural(), stride: Schema.natural() }),
   state: { count: Schema.natural() },
   rules: ({ count }, { limit, stride }) => [
-    Spec.init(Expr.eq(count, 0)),
+    Spec.init(count.eq(0)),
     Spec.action('Increment', {
-      when: Expr.lt(count, limit),
-      updates: [Spec.set(count, Expr.add(count, stride))],
+      when: count.lt(limit),
+      updates: [Spec.set(count, count.add(stride))],
     }),
-    Spec.action('Reset', { when: Expr.gte(count, limit), updates: [Spec.set(count, 0)] }),
-    Spec.invariant('WithinLimit', Expr.lte(count, limit)),
+    Spec.action('Reset', { when: count.gte(limit), updates: [Spec.set(count, 0)] }),
+    Spec.invariant('WithinLimit', count.lte(limit)),
   ],
 });
 
@@ -35,15 +35,21 @@ Change `stride` to 3 and TLC reports `WithinLimit` failing at `0 → 3 → 6 →
 
 ## Authoring
 
-The root exports `Spec`, `Expr` and `Schema`. Named imports from `fudokit/spec`, `fudokit/expr` and `fudokit/schema` let bundlers omit unused operations. The checker contract and official TLC provider live at `fudokit/checker`, and implementation testing at `fudokit/testing`. Authoring entry points do not import Node, test runner, or JVM APIs.
+The root exports `Spec`, `Expr` and `Schema`. Named imports from `fudokit/spec`, `fudokit/expr` (`and`, `or`, `not`, `implies`, `range`, `value`) and `fudokit/schema` let bundlers tree-shake unused standalone helpers and schemas; expression methods remain on the symbolic expression core rather than tree-shaking individually. The checker contract and official TLC provider live at `fudokit/checker`, and implementation testing at `fudokit/testing`. Authoring entry points do not import Node, test runner, or JVM APIs.
 
 `Counter.name` and `Counter.inputSchema` are available without a build. Calling the definition creates a lazy instance. Omit `input` and call the definition without arguments for a fixed model. `rules(state, input, parts)` receives symbolic state references, decoded input and any fragment views. Return the declarations in a list. They describe the model; their order does not schedule its actions.
 
 Put `parts` before `rules` so TypeScript infers the mounted views before typing the rules callback. If `rules` comes first, annotate the input of `parts`, for example `parts: (count: number) => ({ nodes: Spec.each(count, Store) })`. Otherwise TypeScript can widen the mounted state and action names.
 
-Use direct calls for simple expressions, e.g. `Expr.add(count, 1)`. For composition, `count.pipe(Expr.add(1), Expr.lte(limit))` means `Expr.lte(Expr.add(count, 1), limit)`. Pipes put the reference on the left: `count.pipe(Expr.sub(3))` means `count - 3`.
+State handles, exposed reads (`Spec.read`) and expression values provide methods for equality (`.eq`, `.neq`), finite membership (`.inSet(values)` or numeric `.inSet(Expr.range(lo, hi))`), arithmetic (`.add`, `.sub`, `.mul`) and numeric comparisons (`.lt`, `.lte`, `.gt`, `.gte`). Chained calls group left-to-right rather than by operator precedence: `a.add(b).mul(c)` means `(a + b) * c`, so nest calls explicitly as `a.add(b.mul(c))` when you want `a + (b * c)`. For a concrete value on the left, write `Expr.value(100).sub(a)` for `100 - a`. You can also lift an existing `Expr.Operand`.
 
-Use `Expr.and(p, q)`, `Expr.or(p, q)` and `Expr.not(p)`. JavaScript sees truthy objects: `p && q` keeps only `q`, `p || q` keeps only `p` and `!p` produces a raw Boolean. TypeScript can reject the Boolean but cannot recover a discarded operand or a rule missing from the returned list.
+Two symbolic values must have the same domain for equality. Prefer `count.eq(0)` or `phase.eq('ready')`. If you need the literal on the left, specify the domain: `Expr.value<number>(0).eq(count)`. Without `<number>`, the lifted value has the narrower type `Expr.Expr<0>`.
+
+In a generic helper, type a right-hand state or read as `Expr.Expr<T>` when comparing it with `Expr.value<T>(expected)`. For example, `const rhs: Expr.Expr<T> = actual;` lets `Expr.value<T>(expected).eq(rhs)` keep the original operand order. TypeScript can otherwise reject a matching `Spec.State<T>` or `Spec.Read<T>`.
+
+Expression methods are pure and do not mutate state: `count.add(1)` only returns a symbolic expression, while `Spec.set(count, count.add(1))` records the next-state assignment in an action’s `updates` array. All updates in one action read the same previous state simultaneously, so `[Spec.set(a, b), Spec.set(b, a)]` swaps `a` and `b` rather than running one write before the next.
+
+Boolean combinators stay standalone functions rather than methods: `Expr.and(p, q, ...rest)` and `Expr.or(p, q, ...rest)` take two or more operands (left-folded), alongside `Expr.not(p)` and `Expr.implies(p, q)`. When reducing a nonempty array of expressions, use `conditions.reduce((a, b) => Expr.and(a, b))`, not `conditions.reduce(Expr.and)`: `reduce` also passes an index and the array. JavaScript sees truthy objects: `p && q` keeps only `q`, `p || q` keeps only `p` and `!p` produces a raw Boolean. TypeScript can reject the Boolean but cannot recover a discarded operand or a rule missing from the returned list.
 
 ## Inputs and state
 
@@ -55,17 +61,17 @@ Symbolic `state` needs constraints Fudo can translate exactly. Use `Schema.boole
 
 Numeric literals in symbolic expressions and domains must fit signed 32-bit integers. This is a checker limit, not a search range. Invalid literal assignments fail during construction. Computed out-of-domain values remain visible as schema violations, even in an initial state. Arithmetic overflow is an evaluation failure.
 
-All `Spec.init` predicates hold together. Supply a fixed value or finite choices such as `Expr.inSet(count, Expr.range(0, 10))`. Schema bounds do not select initial states. Collecting all constraints before computing the TLA+ binding order lets dependent equalities appear first. Unbound cycles and missing sources fail at build time. A completed search that finds no initial states is an invalid model.
+All `Spec.init` predicates hold together. Supply a fixed value or finite choices such as `count.inSet(Expr.range(0, 10))`. Schema bounds do not select initial states. Collecting all constraints before computing the TLA+ binding order lets dependent equalities appear first. Unbound cycles and missing sources fail at build time. A completed search that finds no initial states is an invalid model.
 
 ## Private fragments
 
 ```ts
 const Store = Spec.fragment({
   state: { saved: Schema.natural() },
-  rules: ({ saved }) => [Spec.init(Expr.eq(saved, 0))],
+  rules: ({ saved }) => [Spec.init(saved.eq(0))],
   expose: ({ saved }) => ({
     count: Spec.read(saved),
-    save: () => Spec.set(saved, Expr.add(saved, 1)),
+    save: () => Spec.set(saved, saved.add(1)),
   }),
 });
 
@@ -73,15 +79,15 @@ const Job = Spec.define('Job', {
   state: { phase: Schema.literals('queued', 'running', 'done') },
   parts: () => ({ store: Store }),
   rules: ({ phase }, _, { store }) => [
-    Spec.init(Expr.eq(phase, 'queued')),
-    Spec.action('Start', { when: Expr.eq(phase, 'queued'), updates: [Spec.set(phase, 'running')] }),
+    Spec.init(phase.eq('queued')),
+    Spec.action('Start', { when: phase.eq('queued'), updates: [Spec.set(phase, 'running')] }),
     Spec.action('Finish', {
-      when: Expr.eq(phase, 'running'),
+      when: phase.eq('running'),
       updates: [Spec.set(phase, 'done'), store.save()],
     }),
-    Spec.invariant('SavedOnce', Expr.lte(store.count, 1)),
-    Spec.terminal(Expr.eq(phase, 'done')),
-    Spec.reachable('Finished', Expr.eq(phase, 'done')),
+    Spec.invariant('SavedOnce', store.count.lte(1)),
+    Spec.terminal(phase.eq('done')),
+    Spec.reachable('Finished', phase.eq('done')),
   ],
 });
 ```
@@ -370,9 +376,9 @@ In `Spec.check`, bad inputs (`Spec.InputError`), invalid models (`Spec.InvalidMo
 
 For native TLC replay, save `report.safety`, `report.reachability`, and `report.progress`. Replay each run separately using its `evidence`. Write `artifacts.module` and `artifacts.config` as `Model.tla` and `Model.cfg` in a fresh directory with the verified `tla2tools.jar`, run `checker.command` there with the recorded JVM and timeout, and keep `artifacts.names` to map identifiers and interned strings back to author names.
 
-Use `Spec.terminal(Expr.eq(step, 2))` for intentional completion. It permits a state-preserving step only there. An earlier stall is a deadlock. Enabled ordinary work at the declared stop is a `terminal-overlap` violation. This does not require the stop to be reachable.
+Use `Spec.terminal(step.eq(2))` for intentional completion. It permits a state-preserving step only there. An earlier stall is a deadlock. Enabled ordinary work at the declared stop is a `terminal-overlap` violation. This does not require the stop to be reachable.
 
-`Spec.reachable('AtLimit', Expr.eq(count, limit))` requires at least one matching state. See `report.reachability` for each witness, including matches at the initial state. An inconclusive target keeps the underlying finding in `stop`, including the reason and any counterexample trace. Each target runs in a separate JVM with the same per-process budget and a negated invariant to obtain a trace. The overall result prioritizes a safety violation or deadlock, then a confirmed progress violation or deadlock. If safety passed, a proven miss gives `Unreachable` even when another target or progress check timed out. Otherwise, any incomplete run makes the overall result `Inconclusive`.
+`Spec.reachable('AtLimit', count.eq(limit))` requires at least one matching state. See `report.reachability` for each witness, including matches at the initial state. An inconclusive target keeps the underlying finding in `stop`, including the reason and any counterexample trace. Each target runs in a separate JVM with the same per-process budget and a negated invariant to obtain a trace. The overall result prioritizes a safety violation or deadlock, then a confirmed progress violation or deadlock. If safety passed, a proven miss gives `Unreachable` even when another target or progress check timed out. Otherwise, any incomplete run makes the overall result `Inconclusive`.
 
 ## Limits and query accounting
 

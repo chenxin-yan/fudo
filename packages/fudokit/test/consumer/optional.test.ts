@@ -1,9 +1,9 @@
-import { Expr, Schema, Spec } from 'fudokit';
+import { Schema, Spec } from 'fudokit';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 const Store = Spec.fragment({
   state: { saved: Schema.boolean() },
-  rules: ({ saved }) => [Spec.init(Expr.eq(saved, false)), Spec.action('Save', { updates: [Spec.set(saved, true)] })],
+  rules: ({ saved }) => [Spec.init(saved.eq(false)), Spec.action('Save', { updates: [Spec.set(saved, true)] })],
   expose: ({ saved }) => ({ reset: () => Spec.set(saved, false) }),
 });
 
@@ -20,7 +20,7 @@ it('retains possible private fields and actions without requiring a conditional 
         expectTypeOf(store).not.toHaveProperty('typo');
       }
       return [
-        Spec.init(Expr.eq(ready, true)),
+        Spec.init(ready.eq(true)),
         Spec.action('Stay', { updates: [Spec.set(ready, ready), ...(store ? [store.reset()] : [])] }),
       ];
     },
@@ -47,13 +47,13 @@ it('includes both root and private values when indexing a mixed snapshot', async
       if (!selected) {
         throw new Error('Missing store');
       }
-      return [Spec.init(Expr.eq(ready, true)), Spec.action('Reset', { updates: [selected.reset()] })];
+      return [Spec.init(ready.eq(true)), Spec.action('Reset', { updates: [selected.reset()] })];
     },
   });
   const Field = Spec.define('Field', {
     state: { [String('ready')]: Schema.boolean() },
     parts: () => ({ store: Store }),
-    rules: ({ ready }) => (ready ? [Spec.init(Expr.eq(ready, true))] : []),
+    rules: ({ ready }) => (ready ? [Spec.init(ready.eq(true))] : []),
   });
   type Mixed = boolean | { readonly saved: boolean } | undefined;
   type A = Spec.StateOf<typeof Mounted>;
@@ -77,7 +77,7 @@ it.each(['store', 'ready'])('allows the root field %s to occupy an absent mount'
       if (!field) {
         throw new Error('Missing field');
       }
-      return [Spec.init(Expr.eq(field, true))];
+      return [Spec.init(field.eq(true))];
     },
   });
   type Snapshot = Spec.StateOf<typeof Model>;
@@ -91,7 +91,7 @@ it('requires a presence check for a computed read alias', async () => {
   const alias: string = 'current';
   const Part = Spec.fragment({
     state: { saved: Schema.boolean() },
-    rules: ({ saved }) => [Spec.init(Expr.eq(saved, true))],
+    rules: ({ saved }) => [Spec.init(saved.eq(true))],
     expose: ({ saved }) => ({ [alias]: Spec.read(saved) }),
   });
   const Model = Spec.define('ComputedRead', {
@@ -116,7 +116,7 @@ it('requires narrowing for branch-selected and numeric mounts', async () => {
       expectTypeOf(parts.store).not.toBeAny();
       expectTypeOf<undefined>().toExtend<typeof parts.store>();
       expectTypeOf(parts[2].reset).returns.toEqualTypeOf<Spec.Update>();
-      return [Spec.init(Expr.eq(on, false)), Spec.action('Stay', { updates: [parts[2].reset()] })];
+      return [Spec.init(on.eq(false)), Spec.action('Stay', { updates: [parts[2].reset()] })];
     },
   });
   expectTypeOf<Spec.ActionOf<typeof Model>>().toEqualTypeOf<'Stay' | '2.Save' | 'store.Save'>();
@@ -126,7 +126,7 @@ it('requires narrowing for branch-selected and numeric mounts', async () => {
 it.each([true, false])('preserves mutually exclusive views and mounts (enabled: %s)', async enabled => {
   const Switch = Spec.fragment({
     state: { on: Schema.boolean() },
-    rules: ({ on }) => [Spec.init(Expr.eq(on, false))],
+    rules: ({ on }) => [Spec.init(on.eq(false))],
     expose: ({ on }) => (enabled ? { enable: () => Spec.set(on, true) } : { disable: () => Spec.set(on, false) }),
   });
   const left = { left: Switch };
@@ -160,7 +160,7 @@ it('checks computed input and state keys without inheriting undeclared fields', 
       if (!flag) {
         throw new Error('Missing flag');
       }
-      return [Spec.init(Expr.eq(flag, input.fixed))];
+      return [Spec.init(flag.eq(input.fixed))];
     },
   });
   await Spec.build(Model({ flag: true, fixed: false }));
@@ -195,8 +195,8 @@ it.each([false, true])('retains common input and state fields (debug: %s)', asyn
       expectTypeOf(input.limit).toBeNumber();
       expectTypeOf(input.debug).toEqualTypeOf<boolean | undefined>();
       return [
-        Spec.init(Expr.eq(state.limit, input.limit)),
-        ...(state.debug ? [Spec.init(Expr.eq(state.debug, input.debug ?? false))] : []),
+        Spec.init(state.limit.eq(input.limit)),
+        ...(state.debug ? [Spec.init(state.debug.eq(input.debug ?? false))] : []),
       ];
     },
   });
@@ -249,7 +249,7 @@ it('preserves repeated scopes when the later parts callback has an explicit para
 export function dynamic(fields: Record<string, Schema.Domain>) {
   return Spec.define('Dynamic', {
     state: fields,
-    rules: ({ flag }) => (flag ? [Spec.init(Expr.eq(flag, false))] : []),
+    rules: ({ flag }) => (flag ? [Spec.init(flag.eq(false))] : []),
   });
 }
 
@@ -270,7 +270,7 @@ it('does not unwrap a promise inside a Standard Schema success value', async () 
     rules: ({ on }, v) => {
       expectTypeOf(v).toEqualTypeOf<Promise<number>>();
       expect(v).toBe(pending);
-      return [Spec.init(Expr.eq(on, false))];
+      return [Spec.init(on.eq(false))];
     },
   });
   await Spec.build(Model('3'));

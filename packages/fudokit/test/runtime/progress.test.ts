@@ -8,18 +8,18 @@ conformance('progress under explicit scheduling assumptions', (check, checker) =
     input: Schema.boolean(),
     state: { phase: Schema.literals('ready', 'replied', 'down'), receipt: Schema.boolean() },
     rules: ({ phase, receipt }, fairReturns) => {
-      const ready = Expr.eq(phase, 'ready');
-      const replied = Expr.eq(phase, 'replied');
+      const ready = phase.eq('ready');
+      const replied = phase.eq('replied');
       return [
         Spec.init(ready),
-        Spec.init(Expr.eq(receipt, false)),
+        Spec.init(receipt.eq(false)),
         Spec.action('Commit', {
           fairness: 'weak',
           when: Expr.and(ready, Expr.not(receipt)),
           updates: [Spec.set(receipt, true), Spec.set(phase, 'replied')],
         }),
         Spec.action('Crash', { when: replied, updates: [Spec.set(phase, 'down')] }),
-        Spec.action('Retry', { when: Expr.eq(phase, 'down'), updates: [Spec.set(phase, 'ready')] }),
+        Spec.action('Retry', { when: phase.eq('down'), updates: [Spec.set(phase, 'ready')] }),
         Spec.action('ReturnReceipt', {
           ...(fairReturns && { fairness: 'weak' as const }),
           when: Expr.and(ready, receipt),
@@ -93,8 +93,8 @@ conformance('progress under explicit scheduling assumptions', (check, checker) =
       input: Schema.literals('weak', 'strong'),
       state: { online: Schema.boolean(), delivered: Schema.boolean() },
       rules: ({ online, delivered }, fairness) => [
-        Spec.init(Expr.eq(online, true)),
-        Spec.init(Expr.eq(delivered, false)),
+        Spec.init(online.eq(true)),
+        Spec.init(delivered.eq(false)),
         Spec.action('Toggle', { fairness: 'weak', updates: [Spec.set(online, Expr.not(online))] }),
         Spec.action('Send', {
           fairness,
@@ -123,10 +123,10 @@ conformance('progress under explicit scheduling assumptions', (check, checker) =
     const Replica = Spec.define('Replica', {
       state: { hub: Schema.boolean(), replica: Schema.boolean() },
       rules: ({ hub, replica }) => {
-        const current = Expr.eq(hub, replica);
+        const current = hub.eq(replica);
         return [
-          Spec.init(Expr.eq(hub, false)),
-          Spec.init(Expr.eq(replica, false)),
+          Spec.init(hub.eq(false)),
+          Spec.init(replica.eq(false)),
           Spec.action('Write', { when: Expr.not(hub), updates: [Spec.set(hub, true)] }),
           Spec.action('Repair', { fairness: 'weak', when: Expr.not(current), updates: [Spec.set(replica, hub)] }),
           Spec.action('Replay', { when: replica, updates: [Spec.set(replica, false)] }),
@@ -145,7 +145,7 @@ conformance('progress under explicit scheduling assumptions', (check, checker) =
     const Idle = Spec.define('Idle', {
       state: { ready: Schema.boolean() },
       rules: ({ ready }) => [
-        Spec.init(Expr.eq(ready, false)),
+        Spec.init(ready.eq(false)),
         Spec.action('Wait', { updates: [Spec.set(ready, ready)] }),
         Spec.invariant('AlwaysReady', ready),
         Spec.reachable('CanBeReady', ready),
@@ -167,7 +167,7 @@ conformance('progress under explicit scheduling assumptions', (check, checker) =
     const Idle = Spec.define('Idle', {
       state: { ready: Schema.boolean() },
       rules: ({ ready }) => [
-        Spec.init(Expr.eq(ready, false)),
+        Spec.init(ready.eq(false)),
         Spec.action('Idle', { updates: [Spec.set(ready, ready)] }),
         Spec.leadsTo('Response', { when: ready, eventually: Expr.not(ready) }),
         Spec.reachable('Trigger', ready),
@@ -190,7 +190,7 @@ conformance('progress under explicit scheduling assumptions', (check, checker) =
           Spec.fragment({
             state: { online: Schema.boolean() },
             rules: ({ online }) => [
-              Spec.init(Expr.eq(online, false)),
+              Spec.init(online.eq(false)),
               Spec.action('Toggle', {
                 ...(fair && { fairness: 'weak' as const }),
                 updates: [Spec.set(online, Expr.not(online))],

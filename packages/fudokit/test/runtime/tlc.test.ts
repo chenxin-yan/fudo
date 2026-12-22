@@ -42,10 +42,10 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
       input: Schema.boolean(),
       state: { n: Schema.integer() },
       rules: ({ n }, empty) => [
-        Spec.init(Expr.eq(n, 0)),
-        ...(empty ? [Spec.init(Expr.eq(n, 1))] : []),
+        Spec.init(n.eq(0)),
+        ...(empty ? [Spec.init(n.eq(1))] : []),
         Spec.action('Stay', { updates: [Spec.set(n, n)] }),
-        Spec.invariant('TypeOK', Expr.gt(0, 0)),
+        Spec.invariant('TypeOK', Expr.value(0).gt(0)),
       ],
     });
     vi.stubEnv('JAVA_TOOL_OPTIONS', '-Dreview.label=example_marker');
@@ -86,7 +86,7 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
 
   const Spin = Spec.define('Spin', {
     state: { n: Schema.natural() },
-    rules: ({ n }) => [Spec.init(Expr.eq(n, 0)), Spec.action('Count', { updates: [Spec.set(n, Expr.add(n, 1))] })],
+    rules: ({ n }) => [Spec.init(n.eq(0)), Spec.action('Count', { updates: [Spec.set(n, n.add(1))] })],
   });
 
   it('does not expose JVM option values when Java is terminated externally', async () => {

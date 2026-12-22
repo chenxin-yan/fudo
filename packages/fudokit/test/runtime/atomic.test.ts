@@ -5,10 +5,10 @@ import { conformance } from './providers.ts';
 
 const Entry = Spec.fragment({
   state: { count: Schema.natural() },
-  rules: ({ count }) => [Spec.init(Expr.eq(count, 0))],
+  rules: ({ count }) => [Spec.init(count.eq(0))],
   expose: ({ count }) => ({
     total: Spec.read(count),
-    add: () => Spec.set(count, Expr.add(count, 1)),
+    add: () => Spec.set(count, count.add(1)),
   }),
 });
 
@@ -17,8 +17,8 @@ const Payment = Spec.define('Payment', {
   state: {},
   parts: () => ({ ledger: Entry, receipts: Entry }),
   rules: (_, mode, { ledger, receipts }) => {
-    const start = Expr.eq(ledger.total, 0);
-    const complete = Expr.eq(receipts.total, 1);
+    const start = ledger.total.eq(0);
+    const complete = receipts.total.eq(1);
     return [
       Spec.action('Commit', {
         when: start,
@@ -32,7 +32,7 @@ const Payment = Spec.define('Payment', {
             }),
           ]
         : []),
-      Spec.invariant('Recorded', Expr.eq(ledger.total, receipts.total)),
+      Spec.invariant('Recorded', ledger.total.eq(receipts.total)),
       Spec.terminal(complete),
     ];
   },

@@ -34,7 +34,7 @@ function observation(artifacts: Artifacts): QueryObservation {
 const Replica = Spec.fragment({
   state: { online: Schema.boolean() },
   rules: ({ online }) => [
-    Spec.init(Expr.eq(online, false)),
+    Spec.init(online.eq(false)),
     Spec.action('Toggle', { updates: [Spec.set(online, Expr.not(online))], fairness: 'weak' }),
   ],
   expose: ({ online }) => ({ ready: Spec.read(online) }),
@@ -43,9 +43,9 @@ const Cluster = Spec.define('Cluster', {
   state: { phase: Schema.literals('start', 'done') },
   parts: () => ({ host: Replica, nodes: Spec.each(2, Replica) }),
   rules: ({ phase }, _, { host }) => [
-    Spec.init(Expr.eq(phase, 'start')),
+    Spec.init(phase.eq('start')),
     Spec.reachable('HostReady', host.ready),
-    Spec.eventually('Finished', Expr.eq(phase, 'done')),
+    Spec.eventually('Finished', phase.eq('done')),
   ],
 });
 const state = { phase: 'start', 'host.online': false, 'nodes[0].online': false, 'nodes[1].online': false };
@@ -234,9 +234,9 @@ it('asserts once and attaches both the counterexample and the native evidence', 
   const Counter = Spec.define('Counter', {
     state: { 'current count': Schema.natural() },
     rules: ({ 'current count': count }) => [
-      Spec.init(Expr.eq(count, 0)),
-      Spec.action('Add', { updates: [Spec.set(count, Expr.add(count, 3))] }),
-      Spec.invariant('WithinLimit', Expr.lte(count, 10)),
+      Spec.init(count.eq(0)),
+      Spec.action('Add', { updates: [Spec.set(count, count.add(3))] }),
+      Spec.invariant('WithinLimit', count.lte(10)),
     ],
   });
   let runs = 0;

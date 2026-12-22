@@ -1,4 +1,4 @@
-import { Expr, Schema, Spec } from 'fudokit';
+import { Schema, Spec } from 'fudokit';
 import type { Checker } from 'fudokit';
 import { Tlc } from 'fudokit/checker';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
@@ -26,7 +26,7 @@ it('accepts the encoded input and builds once per explicit snapshot, without a c
     rules: ({ count }, input) => {
       declarations++;
       expectTypeOf(input.limit).toEqualTypeOf<number>();
-      return [Spec.init(Expr.eq(count, input.limit))];
+      return [Spec.init(count.eq(input.limit))];
     },
   });
   expectTypeOf(Counter).parameter(0).toEqualTypeOf<{ readonly limit: string }>();
@@ -59,7 +59,7 @@ it('rejects unexpected arguments, including explicit undefined, before running a
   const name: string = 'Runtime';
   const Runtime = Spec.define(name, {
     state: { on: Schema.boolean() },
-    rules: ({ on }) => [Spec.init(Expr.eq(on, true))],
+    rules: ({ on }) => [Spec.init(on.eq(true))],
   });
   expectTypeOf(Runtime.name).toEqualTypeOf<string>();
   expectTypeOf((await Spec.build(Runtime())).name).toEqualTypeOf<string>();

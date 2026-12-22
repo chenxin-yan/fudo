@@ -11,7 +11,7 @@ import { conformance } from './providers.ts';
 const Pick = Spec.define('Pick', {
   state: { picked: Schema.boolean() },
   rules: ({ picked }) => [
-    Spec.init(Expr.eq(picked, false)),
+    Spec.init(picked.eq(false)),
     Spec.action('Pick', { updates: [Spec.set(picked, true)] }),
     Spec.reachable('Initial', Expr.not(picked)),
     Spec.reachable('Picked', picked),
@@ -35,7 +35,7 @@ const atomic: Boundary = {
 
 const Replica = Spec.fragment({
   state: { ready: Schema.boolean() },
-  rules: ({ ready }) => [Spec.init(Expr.eq(ready, false)), Spec.action('Start', { updates: [Spec.set(ready, true)] })],
+  rules: ({ ready }) => [Spec.init(ready.eq(false)), Spec.action('Start', { updates: [Spec.set(ready, true)] })],
   expose: ({ ready }) => ({ ready: Spec.read(ready) }),
 });
 
@@ -44,7 +44,7 @@ const Send = Spec.define('Send', {
   state: { pending: Schema.boolean() },
   parts: () => ({ nodes: Spec.each(2, Replica) }),
   rules: ({ pending }, canFail, { nodes }) => [
-    Spec.init(Expr.eq(pending, false)),
+    Spec.init(pending.eq(false)),
     Spec.action('Send', { when: Expr.not(pending), updates: [Spec.set(pending, true)] }),
     Spec.action('Fail', { when: Expr.and(pending, canFail), updates: [Spec.set(pending, false)] }),
     Spec.action('Done', { when: Expr.and(pending, nodes[1]!.ready), updates: [Spec.set(pending, false)] }),
@@ -117,8 +117,8 @@ conformance('bounded case generation', (_, checker) => {
     const Room = Spec.define('Room', {
       state: { asking: Schema.boolean(), taken: Schema.boolean() },
       rules: ({ asking, taken }) => [
-        Spec.init(Expr.eq(asking, false)),
-        Spec.init(Expr.eq(taken, attempt === 2)),
+        Spec.init(asking.eq(false)),
+        Spec.init(taken.eq(attempt === 2)),
         Spec.action('Reserve', { when: Expr.not(asking), updates: [Spec.set(asking, true)] }),
         Spec.action('Held', { when: Expr.and(asking, Expr.not(taken)), updates: [Spec.set(asking, false)] }),
         Spec.action('Rejected', { when: Expr.and(asking, taken), updates: [Spec.set(asking, false)] }),

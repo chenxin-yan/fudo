@@ -1,20 +1,17 @@
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
-import { Expr, Schema, Spec } from '../../src/index.ts';
+import { Schema, Spec } from '../../src/index.ts';
 
 const Replica = Spec.fragment({
   state: { active: Schema.boolean() },
-  rules: ({ active }) => [
-    Spec.init(Expr.eq(active, true)),
-    Spec.action('Reset', { updates: [Spec.set(active, false)] }),
-  ],
+  rules: ({ active }) => [Spec.init(active.eq(true)), Spec.action('Reset', { updates: [Spec.set(active, false)] })],
 });
 const Payment = Spec.define('Payment', {
   input: Schema.natural(),
   state: { pending: Schema.boolean() },
   parts: count => ({ replicas: Spec.each(count, Replica) }),
   rules: ({ pending }, count) => [
-    Spec.init(Expr.eq(pending, false)),
+    Spec.init(pending.eq(false)),
     Spec.action('Pay', { updates: [Spec.set(pending, true)] }),
     Spec.action('Interrupted', { updates: [Spec.set(pending, false)] }),
     Spec.action('LostReply', { updates: [Spec.set(pending, false)] }),
