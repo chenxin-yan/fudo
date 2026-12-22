@@ -1,6 +1,6 @@
 {
   "name": "fudokit",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Define finite models in TypeScript and check safety, reachability and progress with an explicit TLA+ checker. Test implementations against the same models.",
   "keywords": [
     "formal-verification",
