@@ -15,7 +15,7 @@ import type { History, Observation, Search } from './types.ts';
 type Query = Search;
 type Stop = Exclude<Query, { _tag: 'Passed' | 'Witness' }>;
 type Through = 'observation' | 'request';
-interface Diagnostic {
+export interface Diagnostic {
   readonly through: Through;
   readonly index: number;
   readonly result: Query;
