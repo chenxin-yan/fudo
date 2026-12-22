@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   candidate:
-    if: github.ref == 'refs/heads/main' && github.repository == 'chenxin-yan/fudo'
+    if: github.ref == 'refs/heads/main' && github.repository == 'chenxin-yan/fudokit'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -45,7 +45,7 @@ jobs:
       contents: read
 
   publish:
-    if: inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'chenxin-yan/fudo'
+    if: inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'chenxin-yan/fudokit'
     needs: verify
     runs-on: ubuntu-latest
     environment: crates-io
