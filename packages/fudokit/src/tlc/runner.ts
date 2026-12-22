@@ -98,7 +98,7 @@ async function launch(cwd: string, java: string, { signal, timeoutMs }: CheckOpt
 }
 
 async function execute(cwd: string, artifacts: Artifacts, options: Options & CheckOptions): Promise<TlcEvidence> {
-  const { jar, java: executable, signal } = options;
+  const { jar, java, signal } = options;
   const bytes = await io('Cannot read TLC v1.8.0 JAR at ' + jar, () => readFile(jar, { signal }));
   signal?.throwIfAborted();
   if (createHash('sha256').update(bytes).digest('hex') !== digest) {
@@ -110,7 +110,6 @@ async function execute(cwd: string, artifacts: Artifacts, options: Options & Che
     await writeFile(join(cwd, 'Model.tla'), artifacts.module, { signal });
     await writeFile(join(cwd, 'Model.cfg'), artifacts.config, { signal });
   });
-  const java = executable.includes('/') || executable.includes(sep) ? resolve(executable) : executable;
   const output = await launch(cwd, java, options);
   const messages = Array.from(
     output.stdout.matchAll(/@!@!@STARTMSG (\d+):(\d+) @!@!@\r?\n([\s\S]*?)\r?\n@!@!@ENDMSG \1 @!@!@/gu),
@@ -151,7 +150,7 @@ async function execute(cwd: string, artifacts: Artifacts, options: Options & Che
     timedOut: output.timedOut,
     checker: {
       release: 'v1.8.0',
-      jar: resolve(jar),
+      jar,
       sha256: digest,
       version: messages.find(m => m.code === 2262)?.text,
       jvm: output.stderr.match(/^(?:openjdk|java) version "[^"]+"/mu)?.[0] ?? '',
@@ -167,10 +166,13 @@ export async function run(artifacts: Artifacts, options: Options & CheckOptions)
   if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647)) {
     throw new CheckerError({ message: 'timeoutMs must be an integer in 1..2147483647' });
   }
+  // Resolve once before any asynchronous work: a later chdir must not change replay evidence.
+  const jar = resolve(options.jar);
+  const java = options.java.includes('/') || options.java.includes(sep) ? resolve(options.java) : options.java;
   try {
     const cwd = await io('Cannot create TLC directory', () => mkdtemp(join(tmpdir(), 'fudokit-')));
     try {
-      return await execute(cwd, artifacts, options);
+      return await execute(cwd, artifacts, { jar, java, signal, timeoutMs });
     } finally {
       await io('Cannot remove TLC directory', () => rm(cwd, { recursive: true, force: true }));
     }
