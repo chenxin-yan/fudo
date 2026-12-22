@@ -390,6 +390,11 @@ export class CaseError extends Error {
     // Node prints enumerable properties of uncaught errors, including the full execution history.
     Object.defineProperty(this, 'report', { enumerable: false });
   }
+
+  // Vitest serializes even non-enumerable error properties for CI unless we supply a summary.
+  toJSON() {
+    return { name: this.name, message: this.message };
+  }
 }
 
 /** Require success. The exception retains the same report; no checker is rerun. */

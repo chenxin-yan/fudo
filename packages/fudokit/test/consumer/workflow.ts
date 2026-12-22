@@ -143,6 +143,7 @@ export function workflow(checker: Checker) {
     expect(error.message).toBe('Case 2: Pay mismatch at observation 1. Sequence: Pay [afterMutation] → Pay');
     expect(error.report).toBe(report);
     expect(inspect(error, { depth: null })).not.toMatch(/payload|commits/u);
+    expect(error.toJSON()).toEqual({ name: 'CaseError', message: error.message });
     // Counting receipts alone would miss this durable debit and its duplicate on retry.
     expect(failure.history?.attempts.map(a => a.observed.commits)).toEqual([1, 2]);
     // The suite deliberately stops at the first mismatch. Exercise the other inputs separately.
