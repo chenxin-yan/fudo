@@ -34,7 +34,7 @@ export function increment<T extends number>(x: Expression<T>) {
 }
 
 export function matches<T extends string>(expected: T, actual: Expression<T>) {
-  return value<T>(expected).eq(actual);
+  return [value<T>(expected).eq(actual), actual.eq(expected), actual.neq(expected)];
 }
 
 it('chains numeric methods across handles, reads and lifted operands', () => {

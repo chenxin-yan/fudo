@@ -24,7 +24,9 @@ type Comparable<A extends Scalar, B> = [Expr<A>] extends [B]
 
 export type Expr<A extends Scalar> = Wrapped<A> &
   (A extends number ? Numeric : unknown) & {
+    eq(this: Expr<A>, right: A): Expr<boolean>;
     eq<const B extends Operand<A>>(this: Expr<A>, right: B & Comparable<A, B>): Expr<boolean>;
+    neq(this: Expr<A>, right: A): Expr<boolean>;
     neq<const B extends Operand<A>>(this: Expr<A>, right: B & Comparable<A, B>): Expr<boolean>;
     inSet(this: Expr<A>, values: ReadonlyArray<A>): Expr<boolean>;
     inSet(this: Expr<number>, range: Range): Expr<boolean>;
