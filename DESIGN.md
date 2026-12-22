@@ -34,7 +34,7 @@ The homepage and documentation share one theme preference. Follow the system unt
 
 ## Homepage: demonstrate one failure
 
-Keep the first screen compact enough to reveal the start of the demo on a typical laptop. Limit header links to Documentation and GitHub. “Inspect a failure” leads to the checkout. “View code” leads to the walkthrough.
+Keep the first screen compact enough to reveal the start of the demo on a typical laptop. Limit header links to Documentation and GitHub. Pair “Get started” (to Quickstart) with a compact copyable `npm install -D fudokit` pill in the hero, and keep the full package-manager switcher and setup links in **Try FudoKit** at the bottom.
 
 1. **Checkout.** Put the highlighted guard beside a ledger of orders, totals and outcomes. Show four capacity blocks and a striped fifth block for overflow. Keep the verdict beside the case number. Present the failing sequence immediately. The only choice is **Before** or **After fix**.
 2. **How it works.** Pair each explanation with a short excerpt from [the runnable guide](apps/web/content/docs/tickets.mdx). Show the model definition, initial state, order actions and invariant; the driver calling `nextSold`; then `Cases.check` and the failing sequence. Keep all three steps visible without tabs or a scrolling editor. Leave setup and replay in the guide.
