@@ -1,9 +1,9 @@
 import { describe } from 'vite-plus/test';
 
+import { Tlc } from '../../src/checker-public.ts';
 import type { CheckOptions } from '../../src/Checker.ts';
 import type { Checker } from '../../src/index.ts';
 import { Spec } from '../../src/index.ts';
-import { createTlcChecker } from '../../src/Tlc.ts';
 
 // Only the test entry point selects installed providers. Shared cases never read process.env.
 export const tlcOptions = { java: process.env.TLC_JAVA ?? 'java', jar: process.env.TLA2TOOLS_JAR ?? '' };
@@ -22,7 +22,7 @@ export function limitQuery(checker: Checker, selected: (artifacts: Parameters<Ch
   });
 }
 
-export const tlc = createTlcChecker(tlcOptions);
+export const tlc = Tlc.checker(tlcOptions);
 const providers = [{ name: 'TLC', enabled: !!tlcOptions.jar, checker: tlc }];
 
 export function conformance(suite: string, cases: (check: ReturnType<typeof checkWith>, checker: Checker) => void) {

@@ -8,7 +8,7 @@ Install `fudokit` as a development dependency and [provision Java 21 and TLC v1.
 
 ```ts
 import { Schema, Spec } from 'fudokit';
-import { createTlcChecker } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 
 const Counter = Spec.define('Counter', {
   input: Schema.struct({ limit: Schema.natural(), stride: Schema.natural() }),
@@ -24,7 +24,7 @@ const Counter = Spec.define('Counter', {
   ],
 });
 
-const checker = createTlcChecker({ java: 'java', jar: './tla2tools.jar' });
+const checker = Tlc.checker();
 await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker, timeoutMs: 30_000 });
 // 1 initial state, 11 distinct states
 ```
@@ -35,7 +35,7 @@ Change `stride` to 3 and TLC reports `WithinLimit` failing at `0 → 3 → 6 →
 
 ## Authoring
 
-The root exports `Spec`, `Expr` and `Schema`. Named imports from `fudokit/spec`, `fudokit/expr` (`and`, `or`, `not`, `implies`, `range`, `value`) and `fudokit/schema` let bundlers tree-shake unused standalone helpers and schemas; expression methods remain on the symbolic expression core rather than tree-shaking individually. The checker contract lives at `fudokit/checker`, the official TLC provider at `fudokit/checker/tlc` (`createTlcChecker`), and implementation testing at `fudokit/testing`. Authoring entry points do not import Node, test runner, or JVM APIs.
+The root exports `Spec`, `Expr` and `Schema`. Named imports from `fudokit/spec`, `fudokit/expr` (`and`, `or`, `not`, `implies`, `range`, `value`) and `fudokit/schema` let bundlers tree-shake unused standalone helpers and schemas; expression methods remain on the symbolic expression core rather than tree-shaking individually. The checker contract and official TLC provider live at `fudokit/checker`, and implementation testing at `fudokit/testing`. Authoring entry points do not import Node, test runner, or JVM APIs.
 
 `Counter.name` and `Counter.inputSchema` are available without a build. Calling the definition creates a lazy instance. Omit `input` and call the definition without arguments for a fixed model. `rules(state, input, parts)` receives symbolic state references, decoded input and any fragment views. Return the declarations in a list. They describe the model; their order does not schedule its actions.
 
@@ -47,7 +47,7 @@ Two symbolic values must have the same domain for equality. Prefer `count.eq(0)`
 
 Expression methods are pure and do not mutate state: `count.add(1)` only returns a symbolic expression, while `Spec.set(count, count.add(1))` records the next-state assignment in an action’s `updates` array. All updates in one action read the same previous state simultaneously, so `[Spec.set(a, b), Spec.set(b, a)]` swaps `a` and `b` rather than running one write before the next.
 
-Boolean combinators stay standalone functions rather than methods: `Expr.and(p, q, ...rest)` and `Expr.or(p, q, ...rest)` take two or more operands (left-folded), alongside `Expr.not(p)` and `Expr.implies(p, q)`. JavaScript sees truthy objects: `p && q` keeps only `q`, `p || q` keeps only `p` and `!p` produces a raw Boolean. TypeScript can reject the Boolean but cannot recover a discarded operand or a rule missing from the returned list.
+Boolean combinators stay standalone functions rather than methods: `Expr.and(p, q, ...rest)` and `Expr.or(p, q, ...rest)` take two or more operands (left-folded), alongside `Expr.not(p)` and `Expr.implies(p, q)`. When reducing a nonempty array of expressions, use `conditions.reduce((a, b) => Expr.and(a, b))`, not `conditions.reduce(Expr.and)`: `reduce` also passes an index and the array. JavaScript sees truthy objects: `p && q` keeps only `q`, `p || q` keeps only `p` and `!p` produces a raw Boolean. TypeScript can reject the Boolean but cannot recover a discarded operand or a rule missing from the returned list.
 
 ## Inputs and state
 
@@ -181,7 +181,7 @@ The [runnable SQLite example](https://github.com/chenxin-yan/fudo/tree/main/pack
 - `workflow.test.ts` runs the public API in Vitest. With those files next to the test, the passing test is:
 
 ```ts
-import { createTlcChecker } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 import * as Cases from 'fudokit/testing';
 import { test } from 'vitest';
 
@@ -189,7 +189,7 @@ import { pay, transactional } from './billing.ts';
 import { bounds, capabilities, Client, Payment } from './payment.ts';
 import { sqlitePayments } from './sqlite.ts';
 
-const checker = createTlcChecker({ java: 'java', jar: './tla2tools.jar' });
+const checker = Tlc.checker();
 const options = { checker, projection: Client };
 
 test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
@@ -340,7 +340,7 @@ Provision Java 21 and the official [TLC v1.8.0 JAR](https://github.com/tlaplus/t
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
 ```
 
-The `fudokit/checker/tlc` entry point is the Node.js provider. The separate `fudokit/testing` utilities also require Node.js for hashing and byte decoding. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. Supply the JAR path and Java executable to `createTlcChecker`. To use an environment variable (such as `TLA2TOOLS_JAR` or `TLC_JAVA`), read it in your test entry point.
+The `fudokit/checker` entry point is the Node.js provider. The separate `fudokit/testing` utilities also require Node.js for hashing and byte decoding. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. For each path, `Tlc.checker({ java, jar })` uses the explicit option first, then `TLC_JAVA` or `TLA2TOOLS_JAR`, then `java` on PATH or `./tla2tools.jar` in the working directory. The factory reads the environment when called. It does not open the JAR or start Java until a check runs.
 
 ### Timeouts and cancellation
 
