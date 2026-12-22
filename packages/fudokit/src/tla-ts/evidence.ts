@@ -8,7 +8,7 @@ export interface TlaTsEvidence {
   readonly native: string | undefined;
   readonly checker: {
     readonly version: '0.0.24';
-    readonly timeoutMs: number | undefined;
+    readonly timeoutMs: number;
     readonly workers: 1;
     readonly seed: '1';
     readonly fingerprintPolynomial: 0;

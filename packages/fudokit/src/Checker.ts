@@ -7,7 +7,7 @@ import type { TlcEvidence } from './tlc/evidence.ts';
 export type Evidence = TlcEvidence | TlaTsEvidence;
 
 export interface CheckOptions {
-  /** Wall-clock budget per query, including checker startup. */
+  /** Wall-clock budget per query, including checker startup. Both built-in providers default to 30,000 ms. */
   readonly timeoutMs?: number | undefined;
   /** Aborts the call, not just one query. */
   readonly signal?: AbortSignal | undefined;

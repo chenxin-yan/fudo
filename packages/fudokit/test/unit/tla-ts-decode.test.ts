@@ -21,7 +21,7 @@ const evidence: TlaTsEvidence = {
   },
   checker: {
     version: '0.0.24',
-    timeoutMs: undefined,
+    timeoutMs: 30_000,
     workers: 1,
     seed: '1',
     fingerprintPolynomial: 0,

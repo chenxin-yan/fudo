@@ -14,6 +14,6 @@ export interface TlcEvidence {
     readonly version: string | undefined;
     readonly jvm: string;
     readonly command: ReadonlyArray<string>;
-    readonly timeoutMs: number | undefined;
+    readonly timeoutMs: number;
   };
 }

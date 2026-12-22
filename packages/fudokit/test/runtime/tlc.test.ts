@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
 import { getEventListeners } from 'node:events';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
 
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -30,7 +31,11 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
       const explicit = Tlc.checker(tlcOptions);
       for (const provider of [fromEnv, explicit]) {
         const { evidence } = await checkWith(provider)(Retry(true));
-        expect(evidence).toMatchObject({ _tag: 'Tlc', checker: { jar: resolve(tlcOptions.jar) } });
+        if (evidence._tag !== 'Tlc') {
+          throw new Error('Expected TLC evidence');
+        }
+        expect(isAbsolute(evidence.checker.jar)).toBe(true);
+        expect(await realpath(evidence.checker.jar)).toBe(await realpath(tlcOptions.jar));
       }
       await expect(checkWith(Tlc.checker())(Retry(true))).rejects.toThrow('missing.jar');
     } finally {

@@ -52,10 +52,10 @@ const Counter = Spec.define('Counter', {
 const checker = Tlc.checker();
 
 // Passing regression test (throws Spec.VerificationError with report on non-pass)
-await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker, timeoutMs: 30_000 });
+await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker });
 
 // Expected violation with typed trace inspection
-const broken = await Spec.check(Counter({ limit: 10, stride: 3 }), { checker, timeoutMs: 30_000 });
+const broken = await Spec.check(Counter({ limit: 10, stride: 3 }), { checker });
 if (broken._tag !== 'Violation' || broken.reason !== 'invariant' || broken.property !== 'WithinLimit') {
   throw new Error(`Expected WithinLimit violation, got ${broken._tag}`);
 }
