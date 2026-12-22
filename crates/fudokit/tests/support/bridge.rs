@@ -1,17 +1,18 @@
 use super::{Adapter, HISTORY, SCENARIO};
 use fudokit::{BridgeError, Result, Runner};
 use serde_json::{Value, json};
-use std::{fs, io::ErrorKind, os::unix::fs::PermissionsExt, time::Duration};
+use std::{fs, io::ErrorKind, time::Duration};
 use tokio::time::{sleep, timeout};
 
 fn bridge(dir: &tempfile::TempDir, body: &str) -> Result<Runner> {
-    let path = dir.path().join("bridge");
-    fs::write(
-        &path,
-        format!("#!/bin/sh\nset -eu\nread -r header\n{body}\n"),
-    )?;
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
-    Ok(Runner::new(&path).node(path))
+    // Keep the executable immutable. Concurrent forks can inherit another test's open
+    // write handle, making a freshly written executable fail with ETXTBSY.
+    let path = dir.path().join("spec");
+    fs::write(&path, format!("set -eu\nread -r header\n{body}\n"))?;
+    Ok(Runner::new(path).node(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/support/bridge.sh"
+    )))
 }
 
 #[tokio::test]
