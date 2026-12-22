@@ -8,6 +8,7 @@ import { InvalidModel } from './model/domain.ts';
 import { InputError } from './Schema.ts';
 import { parse, scenarioId } from './testing.ts';
 import type { ExternalSuite, Report } from './testing.ts';
+import { mismatch } from './testing/mismatch.ts';
 
 function isSuite(value: unknown): value is { default: ExternalSuite } {
   return typeof value === 'object' && value !== null && 'default' in value && typeof value.default === 'function';
@@ -55,10 +56,9 @@ function diagnostic(report: Report) {
     return `Model ${model._tag}: ${obligation}`;
   }
   const index = report.cases.findIndex(c => c.status === report._tag);
-  const validation = report.cases[index]?.validation;
-  if (validation?._tag === 'Mismatch') {
-    const step = report.cases[index]?.scenario.steps[validation.index - 1];
-    return `Case ${index + 1}: ${step?.command.name ?? 'initial state'} mismatch at observation ${validation.index}. Replay report.executions[${index}].scenario`;
+  const result = report.cases[index];
+  if (result?.validation?._tag === 'Mismatch') {
+    return mismatch(index + 1, result.scenario, result.validation.index);
   }
   if (report.gaps.length) {
     return report.gaps.join('; ');

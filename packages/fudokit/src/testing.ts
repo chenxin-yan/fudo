@@ -10,6 +10,7 @@ import { generateCases } from './testing/generate.ts';
 import type { Generation } from './testing/generate.ts';
 import { validateHistory } from './testing/history.ts';
 import type { Validation } from './testing/history.ts';
+import { mismatch } from './testing/mismatch.ts';
 import type { Bounds, Capabilities, History, Scenario } from './testing/types.ts';
 import { canonical, identity, ObservationError, prepare, readHistory } from './testing/wire.ts';
 import { diagnostic as modelDiagnostic } from './verification/assert.ts';
@@ -370,9 +371,7 @@ function diagnostic(report: Report) {
     return `InvalidInput in case ${index + 1}: ${report.cause.message}`;
   }
   if (result?.validation?._tag === 'Mismatch') {
-    const { scenario, validation } = result;
-    const step = scenario.steps[validation.index - 1];
-    return `Case ${index + 1}: ${step?.command.name ?? 'initial state'} mismatch at observation ${validation.index}: ${canonical(validation.observed)}. Replay report.cases[${index}].scenario`;
+    return mismatch(index + 1, result.scenario, result.validation.index);
   }
   const model = report.model;
   if (model && model._tag !== 'Passed') {
@@ -388,6 +387,13 @@ export class CaseError extends Error {
     super(diagnostic(report), { cause: report.cause });
     this.name = 'CaseError';
     this.report = report;
+    // Node prints enumerable properties of uncaught errors, including the full execution history.
+    Object.defineProperty(this, 'report', { enumerable: false });
+  }
+
+  // Vitest serializes even non-enumerable error properties for CI unless we supply a summary.
+  toJSON() {
+    return { name: this.name, message: this.message };
   }
 }
 

@@ -155,8 +155,8 @@ async fn reproduce_the_same_failure_and_verify_the_fix() -> Result<()> {
     assert_eq!(report.executions.len(), 2);
     assert_eq!(report.cases[1].index, Some(1));
     assert_eq!(report.cases[2].status, fudokit::Status::Unattempted);
-    assert!(report.to_string().contains("report.executions[1].scenario"));
     let failed = &report.executions[1];
+    assert_eq!(failed.history.attempts[0].command["payload"], "42");
     let counts = |run: &fudokit::Execution| {
         run.history
             .attempts
@@ -174,6 +174,9 @@ async fn reproduce_the_same_failure_and_verify_the_fix() -> Result<()> {
     assert_eq!(counts(&fixed.executions[0]), [0, 1]);
     assert_eq!(fixed.executions[0].scenario, failed.scenario);
     let error = report.ensure_passed().unwrap_err();
-    assert!(error.to_string().contains("Pay mismatch at observation 1"));
+    assert_eq!(
+        error.to_string(),
+        "Mismatch: Case 2: Pay mismatch at observation 1. Sequence: Pay [afterMutation] → Pay"
+    );
     fixed.ensure_passed()
 }
