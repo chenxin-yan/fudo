@@ -115,7 +115,7 @@ function binary<A extends Scalar>(op: BinaryOp, left: Expr<Scalar>, right: Opera
 
 // One method implementation for handles, read-only views and calculated values.
 // Keep methods on the wrapper so a spread copy retains the methods its type promises.
-export const operators = Object.freeze({
+export const operators = /* @__PURE__ */ Object.freeze({
   pipe,
   eq(this: Expr<Scalar>, right: Operand<Scalar>) {
     return binary<boolean>('Eq', this, right);

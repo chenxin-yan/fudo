@@ -20,21 +20,30 @@ it('shares the same declarations and runtime between the root and named entry po
   expect((await Spec.build(Flag())).name).toBe('Flag');
 });
 
-it('drops unused operators and verification when bundling a model for the browser', async () => {
+async function bundle(entry: string) {
   const result = await build({
     configFile: false,
     logLevel: 'silent',
     build: {
-      lib: { entry: fileURLToPath(new URL('./authoring.ts', import.meta.url)), formats: ['es'], fileName: 'authoring' },
+      lib: { entry, formats: ['es'], fileName: 'authoring' },
       write: false,
       minify: false,
     },
   });
-  const js = [result]
+  return [result]
     .flat()
     .flatMap(bundle => ('output' in bundle ? bundle.output : []))
     .flatMap(file => (file.type === 'chunk' ? [file.code] : []))
     .join('\n');
+}
+
+it('drops symbolic operators from a schema-only browser bundle', async () => {
+  const js = await bundle(fileURLToPath(import.meta.resolve('fudokit/schema')));
+  expect(js).not.toContain('Lte');
+});
+
+it('drops unused logical helpers and verification when bundling a model for the browser', async () => {
+  const js = await bundle(fileURLToPath(new URL('./authoring.ts', import.meta.url)));
   expect(js).toContain('Flag');
   expect(js).not.toContain('Implies');
   expect(js).not.toContain('MODULE Model');
