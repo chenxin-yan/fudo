@@ -11,7 +11,7 @@ An ordinary test might never run the requests in that order. With FudoKit, you c
 
 ## What goes into a check?
 
-You write a _specification_: what can change, which steps are possible and what must stay true. You choose a finite case, such as one order and two requests. FudoKit translates it to TLA+ and runs the checker you supply: official TLC as the reference checker (`Tlc.checker()`), or the Java-free TLA-ts preview (`TlaTs.checker()`, which requires `tla@0.0.24`).
+You write a _specification_: what can change, which steps are possible and what must stay true. Choose a finite case, such as one order and two requests. FudoKit translates it to TLA+ and runs [the checker you choose](/docs/tlc): official TLC or TLA-ts.
 
 If the checker finds a double discount, you get a _counterexample_: the steps that broke the rule. If the check passes, the rule holds for that instance under the assumptions you made.
 
@@ -21,6 +21,6 @@ The checker doesn't read your application. If the model saves two changes togeth
 
 Once the model passes, FudoKit can derive bounded test cases from a projected boundary, drive a TypeScript or Rust implementation and validate each observed history against the same model. A passing suite covers only the executions it ran, not every possible interleaving or liveness property.
 
-Start with [Test an implementation](/docs/testing), [try a crash between writes](/docs/retries), or connect a Rust service with the [Rust adapter](/docs/rust).
+[Test a ticket checkout](/docs/tickets) in a single TypeScript file, [test retries after a crash](/docs/retries), or [run the payment model from Rust](/docs/rust).
 
 Already have a result? [Read a report](/docs/reports) or [look up a result or error](/docs/results).

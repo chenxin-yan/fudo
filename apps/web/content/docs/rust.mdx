@@ -3,36 +3,36 @@ title: Rust and external implementations
 description: Drive Rust services from cargo test against a TypeScript FudoKit specification, or integrate any other language with portable artifacts.
 ---
 
-You write the specification once in TypeScript and drive a real Rust implementation directly from `cargo test`. The `fudokit` crate executes your Rust `Driver` in-process, exchanges portable v1 JSON with the TypeScript model over a local Node bridge, and validates every observed history with your configured checker (TLC or the Java-free TLA-ts preview).
+Use `cargo test` to check a Rust implementation against a TypeScript specification. The Rust crate runs your driver in the test process. The npm package provides the Node.js bridge that generates test cases and checks the observed results.
 
 ## Prerequisites
 
-- **Rust 1.99.1** to reproduce this SQLite example with the [workspace toolchain](https://github.com/chenxin-yan/fudokit/blob/main/crates/fudokit/rust-toolchain.toml).
-- **Node.js 22.18 or later** and a TypeScript project with `"type": "module"` and `fudokit` installed.
-- **Java 21** and the official `tla2tools.jar`, or `tla@0.0.24` for the Java-free TLA-ts preview. See [Set up a checker](/docs/tlc) for checker and TypeScript package setup.
+Use **Rust 1.89 or later** for this SQLite example (the `fudokit` crate itself requires Rust 1.88) and **Node.js 22.18 or later**. Choose [official TLC with Java 21](/docs/tlc#official-tlc-reference-checker) or [TLA-ts without Java](/docs/tlc#java-free-tla-ts).
 
 ### Add `fudokit` as a Rust dev-dependency
 
-The Rust crate and npm package are published separately. Do not use the `0.0.0` placeholders.
+Install both packages in the same project. From the directory containing `Cargo.toml`, run the following commands. If the project already has an ES module `package.json`, skip the first two.
 
-For the preview, follow [Build the source preview](/docs/tlc#build-the-source-preview) to get the matching checkout and tarball. In a fresh Rust project beside the checkout, run `npm init -y`, `npm pkg set type=module`, and `npm install -D ../fudokit.tgz` so the spec can resolve the Node bridge. Use `npm install -D fudokit@0.1.0` instead if that version has been published to npm.
+```sh
+npm init -y
+npm pkg set type=module
+npm install -D fudokit@0.1.0
+```
 
-Add the following development dependencies to your Rust project for the SQLite walkthrough:
+Add the crate from crates.io and the example's test dependencies to `Cargo.toml`:
 
 ```toml title="Cargo.toml"
 [dev-dependencies]
-fudokit = { path = "../fudokit/crates/fudokit" }
+fudokit = "0.1.0"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
-**Once `0.1.0` is published to crates.io:** replace the `path` entry with `fudokit = "0.1.0"` (or run `cargo add --dev fudokit@0.1.0`).
-
 ## 1. Export the external suite in TypeScript
 
-Wrap your specification, conformance projection, static capabilities, bounds, and checker with `external` from `fudokit/testing`, and make it the module's default export. This example imports `./payment.ts` from [Test an implementation](/docs/testing#1-choose-a-conformance-projection) (source: [`payment.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/payment.ts)):
+Save [the payment model](/docs/testing#1-choose-a-conformance-projection) as `payment.ts` beside `Cargo.toml`. In the same directory, create `payment.external.ts`. Its default export connects the model to the bridge:
 
 ```ts title="payment.external.ts"
 import { Tlc } from 'fudokit/checker';
@@ -49,7 +49,7 @@ export default external(Payment(), {
 });
 ```
 
-`Tlc.checker()` reads `TLC_JAVA` and `TLA2TOOLS_JAR` from the environment (falling back to `java` and `./tla2tools.jar`). For the Java-free preview, import `TlaTs` from `fudokit/checker` and pass `TlaTs.checker()` with `tla@0.0.24` installed. See [Set up a checker](/docs/tlc) for full setup details.
+For TLC, put `tla2tools.jar` beside `payment.external.ts` or set `TLA2TOOLS_JAR` to its absolute path. For TLA-ts, run `npm install -D --save-exact tla@0.0.24` and replace `Tlc` with `TlaTs` in the import and the checker call.
 
 `driver` here is a static `CapabilitiesOf<typeof Client>` object (`revision`, `inputs`, `controls`, `supportedControls`). No TypeScript application `setup` function is needed.
 
@@ -285,7 +285,7 @@ async fn reproduce_split_write_and_verify_fix() -> Result<()> {
 }
 ```
 
-Run `TLA2TOOLS_JAR=/path/to/tla2tools.jar cargo test` (see [Set up a checker](/docs/tlc) for `TLC_JAVA` or the Java-free TLA-ts preview). `Report::ensure_passed()` checks report integrity against executed scenarios and returns `Err` for any verdict other than `Verdict::Passed` (matching [Implementation suite verdicts](/docs/results#implementation-suite-verdicts)).
+Run `cargo test --test payments` from the project root. Both tests should pass: the first checks the transactional handler, and the second confirms the failure before replaying the same input against the fix. `Report::ensure_passed()` checks the report against the executed scenarios and rejects any [verdict](/docs/results#implementation-suite-verdicts) other than `Verdict::Passed`.
 
 ## Configure `Runner`, timeouts, and errors
 
@@ -299,9 +299,10 @@ let runner = Runner::new(SPEC)
     .io_timeout(Duration::from_secs(60));
 ```
 
-- **Timeouts**: prefer `Runner::io_timeout` and the TypeScript suite's `timeoutMs` to dropping the future. Leave enough time for the whole planning phase before the first scenario arrives: this can take multiple checker queries. A driver call needs its own cancellation policy.
-- **Driver and cleanup errors**: `DriverError` preserves the failing case, earlier executions and the original cause. If only cleanup fails, it also includes the history. A `CleanupError` preserves both failures.
-- **Diagnostics**: inspect the error and its source chain. Keep secrets out of driver messages, fixtures and logs. The pinned preview can lose completed histories if the bridge fails and can leave a JVM running if you drop its future. Let the run finish or use the built-in timeouts.
+- **Timeouts**: `io_timeout` limits each bridge I/O wait, not the whole run. Planning can take several checker queries before the first scenario arrives. Set `timeoutMs` for each checker query and handle cancellation in the driver separately.
+- **Cancellation**: dropping an in-flight check or replay signals the bridge to stop. Cleanup can block for up to three seconds, plus one second to reap an unresponsive bridge.
+- **Driver failures**: `DriverError` retains the failing scenario, prior executions and the cause. If only cleanup fails, it also retains the history. If the driver and cleanup both fail, `CleanupError` preserves both errors.
+- **Bridge failures**: if the bridge fails after a case completes, inspect `BridgeError.executions` for the completed histories and `BridgeError.cause` for the failure. Keep sensitive data out of driver errors and logs.
 
 ## Standalone replay and other languages
 

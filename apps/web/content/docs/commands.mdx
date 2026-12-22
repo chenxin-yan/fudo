@@ -9,9 +9,9 @@ The checker sees every step in the model. A checkout client can ask for a discou
 
 Save this file next to the corrected [Quickstart model](/docs/checkout). This client can request `Redeem` or `Retry` and observe the discount count. It can't inspect the internal queue.
 
-```ts title="client.mts"
+```ts title="client.ts"
 import { Spec } from 'fudokit';
-import { Coupon } from './coupon.mts';
+import { Coupon } from './coupon.ts';
 
 const Checkout = Spec.project(Coupon, {
   commands: ['Redeem', 'Retry'],
@@ -24,7 +24,7 @@ const result = await client.decodeObservation({ uses: 1 });
 console.log(request.name, result.uses);
 ```
 
-Run `node client.mts`. Expect `Redeem 1`. This decodes the two values you supplied. It doesn't send a request or infer a response.
+Run `node client.ts`. Expect `Redeem 1`. This decodes the two values you supplied. It doesn't send a request or infer a response.
 
 Projections are callable functions:
 

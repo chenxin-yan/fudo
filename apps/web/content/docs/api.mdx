@@ -27,7 +27,7 @@ The `fudokit/checker` entry point imports Node.js APIs eagerly, while engine exe
 | `await Spec.check(instance, options)`  | [Report](/docs/results), including negative findings        |
 | `await Spec.assert(instance, options)` | Returns nothing on success. Throws for any non-pass.        |
 
-Both check operations also accept a built snapshot. Run options require `checker` and optionally accept `timeoutMs` and `signal`. From `fudokit/checker`, use `Tlc.checker()` (or `Tlc.checker({ java, jar })`) for official TLC, or `TlaTs.checker()` for the Java-free TLA-ts preview. [Set up a checker](/docs/tlc).
+Both check operations also accept a built snapshot. Run options require `checker` and optionally accept `timeoutMs` and `signal`. From `fudokit/checker`, use `Tlc.checker()` (or `Tlc.checker({ java, jar })`) for official TLC, or `TlaTs.checker()` for TLA-ts without Java. [Set up a checker](/docs/tlc).
 
 ## Definition options
 
@@ -134,7 +134,7 @@ Import `* as Cases from 'fudokit/testing'` to generate cases, drive TypeScript i
 
 Key exported types from `fudokit/testing` include `Driver`, `CapabilitiesOf`, `Context`, `Bounds`, `Scenario`, `History`, `ModelEvidence`, `Generation`, `Validation`, `Result`, `Report`, `Exchange` and `ExternalSuite`.
 
-For shared test helpers, 0.1.0 also exposes names for the parsed data (`Json`), scenario steps (`Input`), history entries (`Attempt`) and localization evidence (`Diagnostic`). See [Results](/docs/results) for partial checker errors.
+For shared test helpers, `fudokit/testing` exports types for parsed data (`Json`), scenario steps (`Input`), history entries (`Attempt`) and localization evidence (`Diagnostic`). See [Results](/docs/results) for partial checker errors.
 
 For out-of-process adapters such as Rust ([Rust adapter](/docs/rust)), `fudokit/testing/bridge` exports:
 

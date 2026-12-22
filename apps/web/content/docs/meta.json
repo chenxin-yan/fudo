@@ -16,6 +16,7 @@
     "reports",
     "assertions",
     "---Test an implementation---",
+    "tickets",
     "testing",
     "retries",
     "rust",

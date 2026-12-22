@@ -85,7 +85,7 @@ Every action in the concrete model instance must belong to exactly one role: `co
 
 ## 2. Write a typed driver
 
-A driver implements `Cases.Driver<typeof Client>` to connect wire requests and fault controls to a fresh instance of your application:
+A driver implements `Cases.Driver<typeof Client>` to connect requests and fault controls to a fresh instance of your application. This sketch shows the interface. For the runnable test, use [the SQLite driver](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/sqlite.ts) instead of the stub responses below.
 
 ```ts title="driver.ts"
 import type * as Cases from 'fudokit/testing';
@@ -133,11 +133,9 @@ Key driver fields and contracts:
 - **`observe(completion)`**: reads one coherent snapshot at the projected boundary. The first call receives `null` for the initial state; later calls receive `{ outcome, attempt }`. Read the ledger and receipt independently and reuse one consistent mapping for stored and returned receipt IDs across database reopens. Counting receipts instead of debits would hide a split-write defect.
 - **`close()`**: closes the session and removes temporary files. Once `setup` succeeds, FudoKit runs `close()` once in `finally`, even if a handler or observation fails.
 
-See the complete [SQLite adapter](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/sqlite.ts) for a working implementation.
-
 ## 3. Run generated cases and replay failures
 
-Set up Java and TLC as described in [TLC setup](/docs/tlc), enable ESM (`npm pkg set type=module`), and install Vitest (`npm install -D vitest`). Copy `billing.ts`, `payment.ts`, and `sqlite.ts` from the [consumer example](https://github.com/chenxin-yan/fudokit/tree/main/packages/fudokit/test/consumer) and put this file next to them. When type-checking those copied TypeScript sources with `tsc --noEmit`, enable `"allowImportingTsExtensions": true` in `tsconfig.json`. Your test runner needs no plugin:
+[Install FudoKit and set up TLC](/docs/tlc), then run `npm install -D vitest`. Save the model above as `payment.ts`. Put [`billing.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/billing.ts), [`sqlite.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/sqlite.ts) and the test below in the same directory. If you use `tsc --noEmit`, enable `"allowImportingTsExtensions": true` in `tsconfig.json`.
 
 ```ts title="payment.test.ts"
 import { test } from 'vitest';
@@ -162,13 +160,13 @@ test('payment retries', { timeout: 60_000 }, async ({ signal }) => {
 
 `Tlc.checker()` reads `TLC_JAVA` and `TLA2TOOLS_JAR` from the environment, falling back to `java` and `./tla2tools.jar`. For Java-free runs, you can instead import `TlaTs` from `fudokit/checker` and pass `TlaTs.checker()` with `tla@0.0.24` installed.
 
-Run it with `npx vitest run payment.test.ts` (naming the file avoids collecting `node:test` files such as `coupon.test.mts` in the same directory). With `maxCommands: 2` and `endOn: ['Respond']`, the model yields four cases: a normal payment, a repeat, a retry after interruption, and a retry after a lost reply. `Cases.assert` throws `Cases.CaseError` (carrying `.report` and `.cause`) on any verdict other than `Passed`.
+Run it with `npx vitest run payment.test.ts` (naming the file avoids collecting `node:test` files such as `coupon.node.test.ts` in the same directory). With `maxCommands: 2` and `endOn: ['Respond']`, the model yields four cases: a normal payment, a repeat, a retry after interruption, and a retry after a lost reply. `Cases.assert` throws `Cases.CaseError` (carrying `.report` and `.cause`) on any verdict other than `Passed`.
 
 ### Confirm a control reached its aimed outcome
 
-A control can fire and still yield a different legal outcome. For example, a delay need not cause expiry. In a generated 0.1.0 suite, a required aim must occur on at least one matched attempt with that control, or coverage is `Incomplete`. This does not turn a legal reply into a mismatch. Generation alone does not exercise the driver.
+A control can fire without producing its intended outcome. For example, a delay need not cause expiry. If a required control specifies an `aim`, a generated suite must observe that control and outcome together on at least one verified attempt. Otherwise coverage is `Incomplete`, even if every observed outcome was legal. Generation alone doesn't exercise the driver.
 
-The pinned source preview predates this coverage check. To verify a specific branch on either version, inspect the firing and the outcome on the **same** attempt:
+To inspect a specific branch, look for the control and outcome on the **same** attempt:
 
 ```ts title="payment.test.ts"
 test('afterMutation exercises interruption', { timeout: 60_000 }, async ({ signal }) => {

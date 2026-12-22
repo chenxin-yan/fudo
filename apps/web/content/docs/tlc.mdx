@@ -1,45 +1,27 @@
 ---
 title: Set up a checker
-description: Install fudokit and choose official TLC or the Java-free TLA-ts preview.
+description: Install FudoKit from npm and choose between official TLC and TLA-ts.
 ---
 
-Run the examples with **Node.js 22.18 or later**. Choose official TLC (the reference checker, which requires Java 21) or the Java-free TLA-ts preview.
+Use [official TLC](#official-tlc-reference-checker) with Java 21, or [TLA-ts](#java-free-tla-ts) to run checks in Node.js without Java. Both checkers run the same model. You choose one explicitly.
 
 ## Install FudoKit
 
-For **0.1.0**, create a project and install the matching release once it is available on npm:
+The examples use **Node.js 22.18 or later**. To start a new project:
 
 ```sh
 mkdir coupon-check
 cd coupon-check
 npm init -y
+npm pkg set type=module
 npm install -D fudokit@0.1.0
 ```
 
-If npm only has the `0.0.0` placeholder, use the source instructions below **instead**. The preview runs the examples but predates the stricter fault coverage and partial-error diagnostics described in [Results](/docs/results).
-
-### Build the source preview
-
-Build the preview from [the tested source revision](https://github.com/chenxin-yan/fudokit/tree/ad323f28ae8c53ad098ea388a2b1f070f9dbfcca). The registry version `0.0.0` is a placeholder. You need Git, **Node.js 26.14.0** and **pnpm 12.9.0** for this checkout. The commands below use a fresh parent directory and create the example outside the workspace.
-
-```sh
-git clone https://github.com/chenxin-yan/fudokit.git
-cd fudokit
-git checkout --detach ad323f28ae8c53ad098ea388a2b1f070f9dbfcca
-pnpm install --frozen-lockfile
-pnpm --filter fudokit pack --out "$PWD/../fudokit.tgz"
-cd ..
-mkdir coupon-check
-cd coupon-check
-npm init -y
-npm install -D ../fudokit.tgz
-```
-
-Keep the example files in `coupon-check`. Save them as `.mts` so Node runs them as ES modules even in a CommonJS project.
+In an existing project, run just `npm install -D fudokit@0.1.0`. The examples use `.ts` files with `import` and top-level `await`. For a CommonJS project, use `.mts` and update relative imports instead of changing the whole project's module type.
 
 ## Official TLC (reference checker)
 
-Official TLC requires **Java 21**. FudoKit doesn't download a checker for you. Download `tla2tools.jar` from [the official v1.8.0 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into the same directory:
+Official TLC requires **Java 21**. FudoKit doesn't download a checker for you. Download `tla2tools.jar` from [the official v1.8.0 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into the directory where you run the checks:
 
 ```sh
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
@@ -66,12 +48,12 @@ Calling `Tlc.checker()` is explicit and lazy: it doesn't download executables, o
 
 A missing executable or wrong JAR is a [checker error](/docs/results#rejected-calls), not a failed property.
 
-## Java-free TLA-ts preview
+## Java-free TLA-ts
 
 To run checks in Node.js without Java, install the exact optional peer version `tla@0.0.24`:
 
 ```sh
-npm install -D tla@0.0.24
+npm install -D --save-exact tla@0.0.24
 ```
 
 TLC users don't need `tla`. Keep your model unchanged and swap only the checker at the call site:
@@ -86,12 +68,4 @@ const checker = TlaTs.checker();
 
 There is no automatic fallback to TLC. If the engine is missing, incompatible, or fails to evaluate a query, `Spec.check` and `Spec.assert` reject with `Spec.CheckerError`. `Cases.check` instead returns an `Error` report: inspect `report.cause`. `Cases.assert` rejects with `Cases.CaseError` carrying that report. See [rejected calls](/docs/results#rejected-calls).
 
-| Shared controls                                                                       | Official TLC v1.8.0           | TLA-ts 0.0.24 |
-| ------------------------------------------------------------------------------------- | ----------------------------- | ------------- |
-| Finite scalar models, signed integer bounds, scoped fragments, labeled transitions    | Reference                     | Preview       |
-| Safety, deadlock, terminal overlap, reachability witnesses and completed misses       | Reference                     | Preview       |
-| Eventuality, stabilization, leads-to, weak and strong fairness, cycles and stuttering | Reference                     | Preview       |
-| Bounded generation, ordered history validation, SQLite failure and saved replay       | Reference                     | Preview       |
-| Empty initial set / arithmetic overflow                                               | Invalid model / checker error | Same          |
-
-This table covers FudoKit's generated queries, not arbitrary TLA+ or general equivalence (see [TLA-ts compatibility notes](https://tla-ts.com/docs/tlc-compatibility)). Traversal order, diagnostics and the chosen counterexample may differ. Confirm results with official TLC before relying on the preview.
+TLC is the reference checker. TLA-ts supports FudoKit's generated safety, reachability, progress and implementation queries. The engines can explore states in different orders and report different counterexamples. See the [TLA-ts compatibility notes](https://tla-ts.com/docs/tlc-compatibility) for limits beyond FudoKit's generated queries.

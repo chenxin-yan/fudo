@@ -5,17 +5,17 @@ description: Fail a regression test on a broken rule, a deadlock or an incomplet
 
 Use `Spec.assert` when the model must pass. It returns a Promise, so you can use it with any async test runner. If you expect a particular violation, [inspect the report instead](#expect-a-specific-failure).
 
-Choose one of the following examples. Both use the corrected [Quickstart model](/docs/checkout) and run from the directory containing `coupon.mts` (and `tla2tools.jar` when using official TLC).
+Choose one of the following examples. Both use the corrected [Quickstart model](/docs/checkout) and run from the directory containing `coupon.ts` (and `tla2tools.jar` when using official TLC).
 
 ## Assert a model directly
 
 For a single check, pass the checker to `Spec.assert`. This example uses Node's built-in test runner.
 
-```ts title="coupon.test.mts"
+```ts title="coupon.node.test.ts"
 import { test } from 'node:test';
 import { Spec } from 'fudokit';
 import { Tlc } from 'fudokit/checker';
-import { Coupon } from './coupon.mts';
+import { Coupon } from './coupon.ts';
 
 const checker = Tlc.checker();
 
@@ -24,7 +24,7 @@ test('one discount per order', async () => {
 });
 ```
 
-Run `node --test coupon.test.mts`. The corrected model passes. Restore the original `Apply` and remove `Reject` to see the test fail with `Violation (invariant): UseOnce`. The error is a `Spec.VerificationError`. Its `report` contains the finding, so you don't have to rerun the checker.
+Run `node --test coupon.node.test.ts`. The corrected model passes. Restore the original `Apply` and remove `Reject` to see the test fail with `Violation (invariant): UseOnce`. The error is a `Spec.VerificationError`. Its `report` contains the finding, so you don't have to rerun the checker.
 
 ## Inject verify with Vitest
 
@@ -32,7 +32,7 @@ When several tests share a checker, define a [Vitest fixture](https://vitest.dev
 
 ```ts title="coupon.test.ts"
 import { test } from './test.ts';
-import { Coupon } from './coupon.mts';
+import { Coupon } from './coupon.ts';
 
 test('one discount per order', ({ verify }) => verify(Coupon()));
 ```
@@ -76,4 +76,4 @@ The test now passes only for the intended failure. A missing JAR, mismatched `tl
 
 This test runs a checker against a model. It never calls your checkout endpoint. Use [the handler test cases](/docs/checkout#test-your-own-api) to check the actual write.
 
-To assert a real implementation against the same model, use `Cases.assert` from `fudokit/testing` ([Test an implementation](/docs/testing)). A multi-query suite starts the checker several times in sequence, so raise the per-test timeout (for example `{ timeout: 60_000 }`) and pass the test's `signal`. When a test must also confirm that a controlled attempt produced its aimed outcome rather than only checking that `context.fired()` ran, use `Cases.check` and inspect `report.cases`.
+To assert a real implementation against the same model, use `Cases.assert` from `fudokit/testing` ([Test an implementation](/docs/testing)). A multi-query suite starts the checker several times in sequence, so raise the per-test timeout (for example `{ timeout: 60_000 }`) and pass the test's `signal`. A generated suite checks required control aims. To inspect which attempts reached those outcomes, use `Cases.check` and inspect `report.cases`.

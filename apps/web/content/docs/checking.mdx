@@ -3,12 +3,12 @@ title: Run a check
 description: Choose a finite instance, supply a checker and inspect the result.
 ---
 
-[Set up a checker](/docs/tlc) and save [the conditional discount model](/docs/model#pick-a-boundary) as `discount.mts`. Put this file beside it:
+[Set up a checker](/docs/tlc) and save [the conditional discount model](/docs/model#pick-a-boundary) as `discount.ts`. Put this file beside it:
 
-```ts title="run.mts"
+```ts title="run.ts"
 import { Spec } from 'fudokit';
 import { Tlc } from 'fudokit/checker';
-import { Discount } from './discount.mts';
+import { Discount } from './discount.ts';
 
 const checker = Tlc.checker();
 const instance = Discount({ requests: 2 });
@@ -16,7 +16,7 @@ const report = await Spec.check(instance, { checker, timeoutMs: 30_000 });
 console.log(report._tag, report.distinctStates);
 ```
 
-To run the same check with the Java-free preview instead, swap `Tlc` for `TlaTs`:
+To run the same check without Java, [install the TLA-ts dependency](/docs/tlc#java-free-tla-ts) and replace the `Tlc` import and checker declaration:
 
 ```ts
 import { TlaTs } from 'fudokit/checker';
@@ -24,7 +24,7 @@ import { TlaTs } from 'fudokit/checker';
 const checker = TlaTs.checker();
 ```
 
-Run `node run.mts`. Expect `Passed 3`: the starting state, one applied discount and one rejected request. Try `requests: 1` instead. Only two states remain.
+Run `node run.ts`. Expect `Passed 3`: the starting state, one applied discount and one rejected request. Try `requests: 1` instead. Only two states remain.
 
 ## Set a budget
 
@@ -34,7 +34,7 @@ A check with a safety query and two reachability targets can start three checker
 
 ## Reuse a model
 
-Each check of a lazy instance builds its own snapshot. If an input validator is expensive or two consumers must use the same snapshot, replace the last two lines of `run.mts` with:
+Each check of a lazy instance builds its own snapshot. If an input validator is expensive or two consumers must use the same snapshot, replace the last two lines of `run.ts` with:
 
 ```ts
 const model = await Spec.build(instance);

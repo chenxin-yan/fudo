@@ -1,16 +1,14 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 
-import { appName, npmVersion } from '@/lib/shared';
+import { appName } from '@/lib/shared';
 
-const preview = npmVersion === '0.0.0';
-const target = preview ? '../fudokit.tgz' : 'fudokit@' + npmVersion;
 const managers = {
-  npm: 'npm install -D ' + target,
-  pnpm: 'pnpm add -D ' + target,
-  yarn: 'yarn add -D ' + target,
-  bun: 'bun add -d ' + target,
-  cargo: 'cargo add --dev --path ../fudokit/crates/fudokit',
+  npm: 'npm install -D fudokit',
+  pnpm: 'pnpm add -D fudokit',
+  yarn: 'yarn add -D fudokit',
+  bun: 'bun add -d fudokit',
+  cargo: 'cargo add --dev fudokit@0.1.0',
 };
 
 export function Install() {
@@ -52,19 +50,12 @@ export function Install() {
             className="guideLink"
             to="/docs/$"
             params={{ _splat: rust ? 'rust' : 'tlc' }}
-            hash={rust ? 'prerequisites' : preview ? 'build-the-source-preview' : 'install-fudokit'}
+            hash={rust ? 'prerequisites' : 'install-fudokit'}
           >
-            {rust ? 'Set up the Rust adapter' : preview ? 'Build the preview' : 'Set up a checker'} →
+            {rust ? 'Set up the Rust adapter' : 'Set up a checker'} →
           </Link>
         </div>
         <div className="pkg">
-          {(rust || preview) && (
-            <p className="install-note">
-              {rust
-                ? 'Use a local checkout next to your Rust project. The crate is released separately.'
-                : 'Build the preview first, then install the local tarball. Version 0.0.0 on npm is a placeholder.'}
-            </p>
-          )}
           <fieldset className="pm row" aria-label="Choose a package manager">
             {Object.entries(managers).map(([name, value]) => (
               <button

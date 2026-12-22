@@ -11,7 +11,7 @@ If you combine the read and the write into a single step, the checker can never 
 
 Try this smaller model when you want to check the opposite assumption: the store offers **one conditional write**. Each request either applies the discount or leaves the total alone.
 
-```ts title="discount.mts"
+```ts title="discount.ts"
 import { Expr, Schema, Spec } from 'fudokit';
 
 export const Discount = Spec.define('Discount', {

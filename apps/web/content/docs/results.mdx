@@ -32,7 +32,7 @@ Narrow by `reason`, not just `property`. A user invariant named `TypeOK` is diff
 
 A safety violation or deadlock takes priority, then a progress violation or deadlock. If safety passed, a confirmed unreachable target takes priority over another incomplete search. Otherwise an incomplete check prevents a pass.
 
-These priorities apply when each query returns an outcome, including a timeout. If a later query fails to evaluate, `Spec.check` and `Spec.assert` reject with a checker error instead of returning a verdict. In 0.1.0, `Spec.ModelCheckError.partial` preserves earlier findings with flat provider state keys. Do not treat partial evidence as a completed report.
+These priorities apply when each query returns an outcome, including a timeout. If a later query fails to evaluate, `Spec.check` and `Spec.assert` reject with a checker error instead of returning a verdict. For a `Spec.ModelCheckError`, `error.partial` contains the completed queries with flat provider state keys. Do not treat partial evidence as a completed report.
 
 Read `safety`, `reachability` and `progress` for each query. An inconclusive reachability entry includes its underlying `stop`. Counts such as `distinctStates` can be absent. See [Read a report](/docs/reports).
 
@@ -84,8 +84,10 @@ Every report also includes:
 
 Keep three edge cases in mind when branching on suite reports:
 
-- **Invalid observations**: in 0.1.0, a returned value outside its declared domain (such as negative natural stock) gives `InvalidInput`, with an observation index and field path. An observer that throws gives `Error`. A well-formed but impossible history gives `Mismatch` after a completed search. The pinned source preview can report invalid live observations as `Error`.
-- **Localization failures**: a checker failure during localization gives `Error`, not an invented mismatch index. In 0.1.0, `Cases.HistoryCheckError.partial` retains the full search and any completed diagnostic queries. The pinned preview lacks both partial-error types.
+- **Invalid observations**: if a driver returns a value outside its declared domain (such as a negative ticket count), the suite reports `InvalidInput`. Inspect `report.cause` for the observation index and field path. An observer that throws gives `Error`. A valid observation that no legal model path can explain gives `Mismatch` after a completed search.
+- **Localization failures**: if a checker query fails while locating the first mismatch, the suite reports `Error`. For a `Cases.HistoryCheckError`, `error.partial` contains the full search and completed diagnostic queries, not a confirmed mismatch index.
 - **Explicit narrowing**: check optional fields such as `report.model` and `result.validation` directly — TypeScript does not automatically narrow them from `report._tag` or `result.status`.
 
-`Cases.assert` accepts only `Passed`. For any other verdict, it throws `Cases.CaseError`, which exposes `error.report` and sets `error.cause` to `report.cause` without rerunning the checker. For `InvalidInput`, `Error` and `Cancelled` failures, inspect `error.cause` (such as a `Spec.CheckerError` or driver failure) for the underlying reason, since `error.message` summarizes the verdict. See [Test an implementation](/docs/testing).
+`Cases.assert` accepts only `Passed`. Otherwise it throws `Cases.CaseError` with `error.report` and `error.cause` without rerunning the checker. For a mismatch, the message identifies the case, observation index and command sequence, including controls. It omits payloads and observed values. Inspect `error.report` locally for those details. For `InvalidInput`, `Error` or `Cancelled`, check `error.cause`.
+
+See [Test an implementation](/docs/testing).

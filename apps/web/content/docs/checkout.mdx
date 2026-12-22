@@ -17,7 +17,7 @@ We only need two counts: `pending` requests that saw an unused coupon and `uses`
 
 A request reads (`Redeem`) and writes (`Apply`) in separate steps. Another request can run between them. Limit the model to two pending requests. A retry after success leaves the order unchanged.
 
-```ts title="coupon.mts"
+```ts title="coupon.ts"
 import { Expr, Schema, Spec } from 'fudokit';
 
 export const Coupon = Spec.define('Coupon', {
@@ -52,12 +52,12 @@ The last line of the rule list is the _invariant_: every reachable state must ha
 
 ## Find the race
 
-Save this second file beside `coupon.mts`. The definition describes the model. Only `Spec.check` starts the checker.
+Save this second file beside `coupon.ts`. The definition describes the model. Only `Spec.check` starts the checker.
 
-```ts title="check.mts"
+```ts title="check.ts"
 import { Spec } from 'fudokit';
 import { Tlc } from 'fudokit/checker';
-import { Coupon } from './coupon.mts';
+import { Coupon } from './coupon.ts';
 
 const checker = Tlc.checker();
 const report = await Spec.check(Coupon(), { checker });
@@ -73,10 +73,10 @@ if (report._tag === 'Violation') {
 }
 ```
 
-If you don't have Java, install `tla@0.0.24` and pass `TlaTs.checker()` from `fudokit/checker` instead.
+To run without Java, [set up TLA-ts](/docs/tlc#java-free-tla-ts) and replace `Tlc` with `TlaTs` in the import and checker call.
 
 ```sh
-node check.mts
+node check.ts
 ```
 
 Expect a failure on the first run:
@@ -101,9 +101,9 @@ B writes because its request is pending. Nothing checks whether A has used the c
 
 ## Check again at write time
 
-In `coupon.mts`, replace **only** the `Apply` entry with these two entries. A pending request now either applies an unused coupon or leaves without a discount.
+In `coupon.ts`, replace **only** the `Apply` entry with these two entries. A pending request now either applies an unused coupon or leaves without a discount.
 
-```ts title="coupon.mts"
+```ts title="coupon.ts"
 Spec.action('Apply', {
   when: Expr.and(ready, unused),
   updates: [
@@ -117,7 +117,7 @@ Spec.action('Reject', {
 }),
 ```
 
-Run `node check.mts` again. Expect `Passed`. The same rule holds in the corrected model, even when both requests read first. This does not check your database.
+Run `node check.ts` again. Expect `Passed`. The same rule holds in the corrected model, even when both requests read first. This does not check your database.
 
 ## Test your own API
 
@@ -140,4 +140,4 @@ In each case, assert **one discount and a $40 total**. In the third case, the fi
 
 To drive an implementation from a checked model instead of writing scenarios by hand, declare a conformance boundary with `Spec.project` ([Commands and observations](/docs/commands)) and run `Cases.assert` from `fudokit/testing` ([Test an implementation](/docs/testing), or [Rust adapter](/docs/rust) for Rust services). `fudokit/testing` executes one request at a time per case, so exercising the third case above still requires synchronizing the two concurrent requests inside your test or driver.
 
-[Keep the model check in your tests](/docs/assertions) or [compare the two writes on the homepage](/#tests).
+[Keep the model check in your tests](/docs/assertions) or [run a checkout test with generated orders](/docs/tickets).
