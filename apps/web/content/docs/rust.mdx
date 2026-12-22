@@ -236,10 +236,12 @@ Every `Driver` method has a strict role:
 - **`decode(request)`**: validates and converts every step before `setup()` opens any resource. `Request` provides `name`, `payload: Option<&Value>`, 1-based `attempt`, and `control: Option<&str>`.
 - **`setup()`**: creates an isolated session per case.
 - **`execute(command, ctx)`**: run one request and return the actual outcome as a serializable string. Call `ctx.fired()` exactly once at the injection point if a control was requested, never otherwise. The hook and its outcome are distinct. Inspect `history.attempts` to see what happened.
-- **`observe()`**: returns a flat `Serialize` object of JSON scalar values (`string`, `bool`, or safe integer).
+- **`observe()`**: returns a flat `Serialize` object of JSON scalar values (`string`, `bool`, or safe integer). Observe independent facts (here, the ledger debit count and stored receipt separately) rather than deriving one from the other.
 - **`close(self)`**: optional (defaults to `Ok(())`). Runs after every case once `setup()` succeeds, even when `execute` or `observe` returns an error.
 
-**Check every verdict.** `Ok(report)` means the runner obtained a report, not that the implementation passed. Use `fudokit::assert` for a pass/fail test, or inspect the report and call `ensure_passed()`. The second test below expects a mismatch before replaying the failing input against the fix.
+Use `fudokit::assert` in an ordinary Rust integration test. FudoKit generates cases in memory. If a case exposes a bug, fix the Rust handler and rerun `cargo test`.
+
+The second test shows optional replay in memory. It expects a mismatch from `BrokenPayments` and retries that input against `Payments`. **Check every verdict:** `Ok(report)` from `Runner::check` means you got a report, not that the test passed. Inspect it and call `ensure_passed()` when you expect success.
 
 ```rust title="tests/payments.rs"
 #[tokio::test]
@@ -308,7 +310,7 @@ let runner = Runner::new(SPEC)
 
 ### Replay a saved scenario in Rust without Node
 
-When you already have a `scenario/1` file (for example, committed as a regression fixture), `fudokit::run` drives a `Driver` directly with no Node process or checker launch.
+You don't need a file for normal runs. If you choose to keep a synthetic `scenario/1` fixture, check [replay compatibility](/docs/artifacts#identity-digests-and-driverrevision). `fudokit::run` executes it through a `Driver` without Node or a checker.
 
 **Warning: `fudokit::run` does not check the model.** Returning `Ok(history)` only proves the scenario parsed, decoded, and executed without a driver error — a buggy driver (such as one that debits twice with `commits: 2`) still returns `Ok(history)`.
 

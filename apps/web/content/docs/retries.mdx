@@ -40,9 +40,9 @@ Fail the test if a debit survives without its receipt, even if the retry repairs
 
 FudoKit turns this retry table into an executable suite driven by one model:
 
-1. **Model and project the boundary**: the `Payment` specification tracks `commits`, `receipt`, and `reply` with `AtMostOnce` (`commits <= 1`). Its conformance projection (`Client`) exposes `Pay` with outcomes `Respond`, `LostReply`, and `Interrupted`, while marking internal commits (`Commit_r1`, `Commit_r2`, `Reuse`) as `hidden`.
-2. **Declare fault controls**: the driver exposes `afterMutation` (interrupt right after the ledger debit) and `dropReply` (commit, then suppress the reply) on attempt `1`, and reads `commits` and `receipt` separately after reopening the database.
-3. **Localize the split write and replay against the fix**: `Cases.check` runs the bounded cases against the split-write handler (`pay`) and reports a `Mismatch` at observation `1` (`commits: 1`, `receipt: 'none'`) — catching the durable debit before the retry creates a second debit (`[1, 2]`). Saving `Cases.canonical(failure.scenario)` and passing `cases: [saved]` to `Cases.assert` replays that exact `scenario/1` against the transactional handler (`transactional`), which records `[0, 1]` and passes with `generation: 0`.
+1. **Model the guarantee.** The `Payment` model requires `AtMostOnce` (`commits <= 1`). The client can request `Pay`; it can't choose whether the server commits a debit or reuses a receipt.
+2. **Observe the ledger and receipt separately.** Interrupt the first attempt after the debit (`afterMutation`) or suppress the reply after commit (`dropReply`). Reopen the database before reading either fact.
+3. **Fix the handler and rerun the same test.** With separate writes, the first incompatible observation is already at index 1: one debit and no receipt. The retry brings the total to two debits. Commit both writes in one transaction and rerun. The interrupted attempt now leaves zero debits and the retry leaves one. No saved file is needed.
 
 These are tests of particular executions against the checked model.
 

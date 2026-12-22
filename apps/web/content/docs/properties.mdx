@@ -25,6 +25,8 @@ Spec.reachable('DiscountApplied', uses.eq(1)),
 
 One path to a matching state is a _witness_. It can start and end at the initial state. A witness doesn't mean every request succeeds. Finding one doesn't stop the safety check.
 
+Name properties for the guarantee, not the mechanism. `UseOnce` still makes sense if you replace a transaction with another way to enforce it. Pair it with `DiscountApplied` so the test fails if a guard accidentally prevents every discount.
+
 ## Must it happen?
 
 In the [model with a fixed number of attempts](/docs/model), let `done` mean `left.eq(0)` and `waiting` mean `left.gt(0)`. Choose the claim you need:
