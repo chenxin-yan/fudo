@@ -277,11 +277,6 @@ async function run<I extends Instance>(
       active = undefined;
       switch (validation._tag) {
         case 'Matched':
-          for (const { fired, outcome } of history.attempts) {
-            if (fired !== null && pendingAims.get(fired) === outcome) {
-              pendingAims.delete(fired);
-            }
-          }
           break;
         case 'Mismatch':
           return report('Mismatch');
@@ -290,6 +285,15 @@ async function run<I extends Instance>(
         case 'Unavailable':
           gaps.push(`Case ${index}, request ${validation.index} unavailable on observed branch`);
           break;
+      }
+      // An unavailable request still has a verified prefix. Never credit its unverified suffix.
+      for (const { attempt, fired, outcome } of history.attempts) {
+        if (validation._tag === 'Unavailable' && attempt >= validation.index) {
+          break;
+        }
+        if (fired !== null && pendingAims.get(fired) === outcome) {
+          pendingAims.delete(fired);
+        }
       }
     }
     // Only generated executions promise coverage. An explicit replay checks just its supplied history.
