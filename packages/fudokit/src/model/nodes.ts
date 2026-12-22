@@ -9,20 +9,23 @@ declare const accepts: unique symbol;
 export type Scalar = boolean | number | string;
 export type Operand<A extends Scalar> = A | Expr<A>;
 
-interface Wrapped<A extends Scalar> {
-  readonly [result]?: A;
-  readonly [node]: Term;
-}
-
 // A literal can be a member of the receiver's domain. Two symbolic operands
 // must have the same domain: never silently compare unrelated IDs or widen an enum.
-type Compatible<A, B> = B extends Wrapped<infer C> ? ([A, C] extends [C, A] ? B : never) : B extends A ? B : never;
-type Comparable<A, B> = B & ([B] extends [Compatible<A, B>] ? unknown : never);
+interface Wrapped<A extends Scalar> {
+  readonly [result]?: () => A;
+  readonly [node]: Term;
+}
+type Compatible<A, B> = B extends Wrapped<infer C> ? ([A] extends [C] ? B : never) : B;
+type Comparable<A extends Scalar, B> = [Expr<A>] extends [B]
+  ? unknown
+  : [B] extends [Compatible<A, B>]
+    ? unknown
+    : never;
 
 export type Expr<A extends Scalar> = Wrapped<A> &
-  ([A] extends [number] ? Numeric : unknown) & {
-    eq<const B extends Operand<Scalar>>(this: Expr<A>, right: A | Comparable<A, B>): Expr<boolean>;
-    neq<const B extends Operand<Scalar>>(this: Expr<A>, right: A | Comparable<A, B>): Expr<boolean>;
+  (A extends number ? Numeric : unknown) & {
+    eq<const B extends Operand<A>>(this: Expr<A>, right: B & Comparable<A, B>): Expr<boolean>;
+    neq<const B extends Operand<A>>(this: Expr<A>, right: B & Comparable<A, B>): Expr<boolean>;
     inSet(this: Expr<A>, values: ReadonlyArray<A>): Expr<boolean>;
     inSet(this: Expr<number>, range: Range): Expr<boolean>;
   };
@@ -92,7 +95,7 @@ function binary<A extends Scalar>(op: BinaryOp, left: Expr<Scalar>, right: Opera
 
 // One method implementation for handles, read-only views and calculated values.
 // Keep methods on the wrapper so a spread copy retains the methods its type promises.
-export const operators = /* @__PURE__ */ Object.freeze({
+const operators = /* @__PURE__ */ Object.freeze({
   eq(this: Expr<Scalar>, right: Operand<Scalar>) {
     return binary<boolean>('Eq', this, right);
   },
@@ -108,7 +111,9 @@ export const operators = /* @__PURE__ */ Object.freeze({
       set: node in set ? set[node] : Object.freeze({ _tag: 'Values', values: Object.freeze([...set]) }),
     });
   },
+});
 
+const numeric = /* @__PURE__ */ Object.assign({}, operators, {
   add(this: Expr<number>, right: Operand<number>) {
     return binary<number>('Add', this, right);
   },
@@ -138,8 +143,23 @@ export const operators = /* @__PURE__ */ Object.freeze({
   },
 });
 
-export function expression<A extends Scalar>(value: Term): Expr<A> {
-  return Object.freeze({ ...operators, [node]: Object.freeze(value) });
+// Keep runtime method presence consistent with TypeScript's 'add' in value narrowing.
+export function operatorsFor(value: Term) {
+  if (!isObject(value)) {
+    return typeof value === 'number' ? numeric : operators;
+  }
+  if (value._tag === 'State') {
+    const domain = value.domain;
+    return domain._tag === 'Integer' || (domain._tag === 'Literals' && domain.values.every(v => typeof v === 'number'))
+      ? numeric
+      : operators;
+  }
+  return value._tag === 'Add' || value._tag === 'Sub' || value._tag === 'Mul' ? numeric : operators;
+}
+
+export function expression<A extends Scalar>(value: Term): Expr<A>;
+export function expression(value: Term) {
+  return Object.freeze({ ...operatorsFor(value), [node]: Object.freeze(value) });
 }
 
 export type Predicate = Expression | boolean;

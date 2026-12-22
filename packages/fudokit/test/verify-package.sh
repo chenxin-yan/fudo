@@ -14,6 +14,7 @@ trap 'rm -rf -- "$consumer"' EXIT
 pnpm pack --pack-destination "$consumer"
 mkdir -p "$consumer"/{consumer,fixtures/payment,node_modules/fudokit}
 cp test/consumer/{billing,payment,reservation,sqlite,workflow.test}.ts "$consumer/consumer/"
+cp test/consumer/rules.test.ts "$consumer/rules.ts"
 cp test/fixtures/payment/scenario.json "$consumer/fixtures/payment/"
 
 # Smoke-test the exact archive before installing any dev tools.
@@ -34,6 +35,9 @@ pnpm --filter fudokit deploy --optional --ignore-scripts --frozen-lockfile "$con
   test ! -e node_modules/effect
   for exact in true false; do
     ./node_modules/.bin/tsc --ignoreConfig --noEmit --strict --allowImportingTsExtensions --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" consumer/*.ts
+    # Exported rule helpers must be nameable outside the package, and readable by a second consumer.
+    ./node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" --declaration --emitDeclarationOnly rules.ts
+    ./node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" --noEmit rules.d.ts
   done
   # Runtime discovery must collect the suite without launching the JVM.
   JAVA_TOOL_OPTIONS="-Xlog:arguments=trace:file=$PWD/discovery-jvm.log" npm test -- list --no-static-parse --json=collected.json
