@@ -1,6 +1,6 @@
 import { expect, it } from 'vite-plus/test';
 
-import { Expr, Schema, Spec } from '../../src/index.ts';
+import { Schema, Spec } from '../../src/index.ts';
 import { check } from '../../src/testing.ts';
 import { identity, makeScenario } from '../../src/testing/wire.ts';
 import { conformance } from './providers.ts';
@@ -8,7 +8,7 @@ import { conformance } from './providers.ts';
 const Switch = Spec.define('Switch', {
   state: { on: Schema.boolean() },
   rules: ({ on }) => [
-    Spec.init(Expr.eq(on, false)),
+    Spec.init(on.eq(false)),
     Spec.action('Set', { updates: [Spec.set(on, true)] }),
     Spec.action('Clear', { updates: [Spec.set(on, false)] }),
   ],

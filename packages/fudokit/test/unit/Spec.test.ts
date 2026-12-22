@@ -3,7 +3,7 @@ import { expect, expectTypeOf, it } from 'vite-plus/test';
 import { Expr, Schema, Spec } from '../../src/index.ts';
 import { belongsTo, hasRootAction, modelOf, selectableField, statePath } from '../../src/model/builder.ts';
 import type { Typed } from '../../src/model/builder.ts';
-import { assignment, declarations } from '../../src/model/nodes.ts';
+import { assignment, declarations, node } from '../../src/model/nodes.ts';
 
 async function dataOf(instance: Spec.Instance) {
   return modelOf(await Spec.build(instance))[declarations];
@@ -16,7 +16,7 @@ it('builds a lazy instance afresh but reuses an explicit snapshot', async () => 
     rules: ({ count }, input) => {
       expectTypeOf(input).toBeUndefined();
       builds++;
-      return [Spec.init(Expr.eq(count, 0))];
+      return [Spec.init(count.eq(0))];
     },
   });
   expect(Counter.name).toBe('Counter');
@@ -53,7 +53,7 @@ it('decodes encoded input once per build before evaluating rules', async () => {
   const Counter = Spec.define('Counter', {
     input,
     state: { count: Schema.natural() },
-    rules: ({ count }, n) => [Spec.init(Expr.eq(count, n))],
+    rules: ({ count }, n) => [Spec.init(count.eq(n))],
   });
   expect(Counter.inputSchema).toBe(input);
   expectTypeOf(Counter).parameter(0).toEqualTypeOf<string>();
@@ -93,14 +93,14 @@ it('captures field definitions, predicates and updates before callers reuse thei
     input: Schema.struct({ limit: Schema.natural() }),
     state,
     rules: ({ count }, { limit }) => {
-      const updates = [Spec.set(count, Expr.add(count, 1))];
-      const increment = Spec.action('Increment', { when: Expr.lt(count, limit), updates });
+      const updates = [Spec.set(count, count.add(1))];
+      const increment = Spec.action('Increment', { when: count.lt(limit), updates });
       updates[0] = Spec.set(count, 0);
       return [
-        Spec.init(Expr.eq(count, 0)),
+        Spec.init(count.eq(0)),
         increment,
-        Spec.action('Reset', { when: Expr.eq(count, limit), updates }),
-        Spec.invariant('WithinLimit', Expr.lte(count, limit)),
+        Spec.action('Reset', { when: count.eq(limit), updates }),
+        Spec.invariant('WithinLimit', count.lte(limit)),
       ];
     },
   });
@@ -130,7 +130,7 @@ it('keeps the validated assignment even for copied updates and actions', async (
       Object.assign(write, Spec.set(n, 2));
       writes.push(write);
       const two = { ...Spec.action('Two', { updates: writes }), updates: writes };
-      return [Spec.init(Expr.eq(n, 0)), one, two];
+      return [Spec.init(n.eq(0)), one, two];
     },
   });
   const { actions } = await dataOf(Counter());
@@ -141,7 +141,7 @@ it('keeps the validated assignment even for copied updates and actions', async (
 const Store = Spec.fragment({
   state: { saved: Schema.natural() },
   rules: ({ saved }) => [
-    Spec.init(Expr.eq(saved, 0)),
+    Spec.init(saved.eq(0)),
     Spec.action('Reset', { fairness: 'weak', updates: [Spec.set(saved, 0)] }),
   ],
   expose: ({ saved }) => ({ count: Spec.read(saved), save: (value: Expr.Operand<number>) => Spec.set(saved, value) }),
@@ -152,7 +152,7 @@ it('combines private operations from independent owners in one simultaneous root
     state: { done: Schema.boolean() },
     parts: () => ({ left: Store, right: Store }),
     rules: ({ done }, _, { left, right }) => [
-      Spec.init(Expr.eq(done, false)),
+      Spec.init(done.eq(false)),
       Spec.action('Swap', { updates: [left.save(right.count), right.save(left.count), Spec.set(done, true)] }),
     ],
   });
@@ -181,8 +181,7 @@ it('isolates dynamic groups across concurrent builds and preserves per-member fa
     input: Schema.struct({ replicas: Schema.natural() }),
     state: {},
     parts: ({ replicas }) => ({ nodes: Spec.each(replicas, Store) }),
-    rules: (_, __, { nodes }) =>
-      nodes.map((part, index) => Spec.invariant('Nonnegative ' + index, Expr.gte(part.count, 0))),
+    rules: (_, __, { nodes }) => nodes.map((part, index) => Spec.invariant('Nonnegative ' + index, part.count.gte(0))),
   });
   expectTypeOf<Spec.StateOf<typeof Cluster>['nodes']>().toEqualTypeOf<ReadonlyArray<{ readonly saved: number }>>();
   expectTypeOf<Spec.ActionOf<typeof Cluster>>().toEqualTypeOf<`nodes[${number}].Reset`>();
@@ -228,7 +227,7 @@ it('rejects a stale read view in a repeated part even when no rule references it
   let previous: Spec.Read<boolean> | undefined;
   const Toggle = Spec.fragment({
     state: { on: Schema.boolean() },
-    rules: ({ on }) => [Spec.init(Expr.eq(on, false))],
+    rules: ({ on }) => [Spec.init(on.eq(false))],
     expose: ({ on }) => ({ enabled: (previous ??= Spec.read(on)) }),
   });
   const Group = Spec.define('Group', { state: {}, parts: () => ({ nodes: Spec.each(2, Toggle) }), rules: () => [] });
@@ -239,7 +238,7 @@ it('rejects a private operation that writes a sibling mount instead of its own s
   let first: Spec.State<boolean> | undefined;
   const Toggle = Spec.fragment({
     state: { on: Schema.boolean() },
-    rules: ({ on }) => [Spec.init(Expr.eq(on, false))],
+    rules: ({ on }) => [Spec.init(on.eq(false))],
     expose: ({ on }) => {
       const target = (first ??= on);
       return { enable: () => Spec.set(target, true) };
@@ -256,12 +255,12 @@ it('rejects a private operation that writes a sibling mount instead of its own s
 it('restricts terminal conditions to one declaration at the root', async () => {
   const Halt = Spec.fragment({
     state: { done: Schema.boolean() },
-    rules: ({ done }) => [Spec.init(Expr.eq(done, false)), Spec.terminal(done)],
+    rules: ({ done }) => [Spec.init(done.eq(false)), Spec.terminal(done)],
   });
   const Nested = Spec.define('Nested', { state: {}, parts: () => ({ halt: Halt }), rules: () => [] });
   const Twice = Spec.define('Twice', {
     state: { done: Schema.boolean() },
-    rules: ({ done }) => [Spec.init(Expr.eq(done, false)), Spec.terminal(done), Spec.terminal(Expr.not(done))],
+    rules: ({ done }) => [Spec.init(done.eq(false)), Spec.terminal(done), Spec.terminal(Expr.not(done))],
   });
   for (const item of [Nested(), Twice()]) {
     await expect(Spec.build(item)).rejects.toMatchObject({ _tag: 'InvalidModel', path: 'terminal' });
@@ -276,8 +275,8 @@ it.each(['target', 'value.left'])('rejects prior-build references at the update 
       const old = previous ?? count;
       previous = count;
       const target = location === 'target' ? old : count;
-      const value = Expr.add(location === 'value.left' ? old : count, 1);
-      return [Spec.init(Expr.eq(count, 0)), Spec.action('Increment', { updates: [Spec.set(target, value)] })];
+      const value = (location === 'value.left' ? old : count).add(1);
+      return [Spec.init(count.eq(0)), Spec.action('Increment', { updates: [Spec.set(target, value)] })];
     },
   });
   const item = Counter();
@@ -288,21 +287,21 @@ it.each(['target', 'value.left'])('rejects prior-build references at the update 
   });
 });
 
-it('retains literal domains and the left operand in pipes', async () => {
+it('retains literal domains and the left operand in state expressions', async () => {
   const Phases = Spec.define('Phases', {
     state: { phase: Schema.literals('ready', 'down'), count: Schema.natural() },
     rules: ({ phase, count }) => {
-      const ready = phase.pipe(Expr.eq('ready'));
-      expect(ready).toEqual(Expr.eq(phase, 'ready'));
-      expect(count.pipe(Expr.sub(3))).toEqual(Expr.sub(count, 3));
+      const ready = phase.eq('ready');
+      expect(ready[node]).toEqual({ _tag: 'Eq', left: phase[node], right: 'ready' });
+      expect(count.sub(3)[node]).toEqual({ _tag: 'Sub', left: count[node], right: 3 });
       expectTypeOf<Readonly<typeof phase>>().not.toExtend<Spec.State<string>>();
       expectTypeOf(phase).toEqualTypeOf<Spec.State<'ready' | 'down', 'phase'>>();
-      expectTypeOf(ready).not.toExtend<Parameters<typeof Expr.add>[0]>();
+      expectTypeOf(ready).not.toExtend<Parameters<typeof count.add>[0]>();
       expectTypeOf<boolean>().not.toExtend<Parameters<typeof Spec.init>[0]>();
       expectTypeOf<boolean | number>().not.toExtend<Spec.ActionOptions['when']>();
       expectTypeOf<'redy'>().not.toExtend<Parameters<typeof Spec.set<'ready' | 'down'>>[1]>();
       expectTypeOf(Spec.read(phase)).not.toExtend<Spec.State<'ready' | 'down'>>();
-      return [Spec.init(ready), Spec.init(Expr.eq(count, 0))];
+      return [Spec.init(ready), Spec.init(count.eq(0))];
     },
   });
   expect((await dataOf(Phases())).init).toHaveLength(2);
@@ -314,7 +313,7 @@ it('only promises actions and fields present across conditional rule lists and p
     state: { n: Schema.natural() },
     parts: enabled => (enabled ? { store: Store } : {}),
     rules: ({ n }, enabled) => {
-      const start = Spec.init(Expr.eq(n, 0));
+      const start = Spec.init(n.eq(0));
       const stay = Spec.action('Stay', { updates: [Spec.set(n, n)] });
       return enabled ? [start, stay, Spec.action('Reset', { updates: [Spec.set(n, 0)] })] : [stay, start];
     },
@@ -350,7 +349,7 @@ it('does not retain a caller-owned range object in the model', async () => {
   const bounds = { ...Expr.range(0, 10) };
   const Bounds = Spec.define('Bounds', {
     state: { n: Schema.natural() },
-    rules: ({ n }) => [Spec.init(Expr.inSet(n, bounds))],
+    rules: ({ n }) => [Spec.init(n.inSet(bounds))],
   });
   const data = await dataOf(Bounds());
   Object.assign(bounds, Expr.range(0, 20));
@@ -361,11 +360,11 @@ it('validates deep predicates with shared subexpressions without recursive expan
   const Deep = Spec.define('Deep', {
     state: { n: Schema.natural() },
     rules: ({ n }) => {
-      let predicate = Expr.eq(n, 0);
+      let predicate = n.eq(0);
       for (let i = 0; i < 10_000; i++) {
         predicate = Expr.or(predicate, predicate);
       }
-      return [Spec.init(Expr.eq(n, 0)), Spec.invariant('Zero', predicate)];
+      return [Spec.init(n.eq(0)), Spec.invariant('Zero', predicate)];
     },
   });
   expect((await dataOf(Deep())).invariants).toHaveLength(1);
@@ -385,7 +384,7 @@ it.each([
       } else if (kind === 'duplicate') {
         options.updates.push(Spec.set(x, 2));
       }
-      return [Spec.init(Expr.eq(x, 0)), Spec.action('Move', options)];
+      return [Spec.init(x.eq(0)), Spec.action('Move', options)];
     },
   });
   await expect(Spec.build(Move())).rejects.toMatchObject({ _tag: 'InvalidModel', path });

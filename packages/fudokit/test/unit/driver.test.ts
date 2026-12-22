@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, it, vi } from 'vite-plus/test';
 
-import { Expr, Schema, Spec } from '../../src/index.ts';
+import { Schema, Spec } from '../../src/index.ts';
 import type { Driver, RuntimeDriver } from '../../src/testing/driver.ts';
 import { execute } from '../../src/testing/driver.ts';
 import type { Prepared } from '../../src/testing/types.ts';
@@ -9,9 +9,9 @@ import { scenarioId } from '../../src/testing/wire.ts';
 const Store = Spec.define('Store', {
   state: { count: Schema.natural() },
   rules: ({ count }) => [
-    Spec.init(Expr.eq(count, 0)),
+    Spec.init(count.eq(0)),
     Spec.action('Add', { updates: [Spec.set(count, count)] }),
-    Spec.action('Saved', { updates: [Spec.set(count, Expr.add(count, 1))] }),
+    Spec.action('Saved', { updates: [Spec.set(count, count.add(1))] }),
     Spec.action('Interrupted', { updates: [Spec.set(count, count)] }),
     Spec.action('close', { updates: [Spec.set(count, 0)] }),
   ],

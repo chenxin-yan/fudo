@@ -6,12 +6,12 @@ it('rejects symbol declarations instead of skipping a fragment or field', async 
   const id = Symbol('store');
   const part = Spec.fragment({
     state: { saved: Schema.boolean() },
-    rules: ({ saved }) => [Spec.init(Expr.eq(saved, false)), Spec.invariant('Impossible', saved)],
+    rules: ({ saved }) => [Spec.init(saved.eq(false)), Spec.invariant('Impossible', saved)],
   });
   const root = Spec.define('Symbol', {
     state: { ok: Schema.boolean() },
     parts: () => ({ [id]: part }),
-    rules: ({ ok }) => [Spec.init(Expr.eq(ok, true))],
+    rules: ({ ok }) => [Spec.init(ok.eq(true))],
   });
   await expect(Spec.build(root())).rejects.toThrow(/symbol/iu);
   const state = { ok: Schema.boolean(), [id]: Schema.boolean() };
@@ -21,12 +21,12 @@ it('rejects symbol declarations instead of skipping a fragment or field', async 
 });
 
 it('rejects inherited mounts and explicitly undefined entries rather than dropping a rule', async () => {
-  const Part = Spec.fragment({ state: { on: Schema.boolean() }, rules: ({ on }) => [Spec.init(Expr.eq(on, true))] });
+  const Part = Spec.fragment({ state: { on: Schema.boolean() }, rules: ({ on }) => [Spec.init(on.eq(true))] });
   for (const entry of [{ __proto__: Part }, { store: undefined }]) {
     const M = Spec.define('Model', {
       state: { flag: Schema.boolean() },
       parts: () => entry,
-      rules: ({ flag }) => [Spec.init(Expr.eq(flag, false))],
+      rules: ({ flag }) => [Spec.init(flag.eq(false))],
     });
     await expect(Spec.build(M())).rejects.toThrow(/parts/u);
   }
@@ -35,7 +35,7 @@ it('rejects inherited mounts and explicitly undefined entries rather than droppi
 it('does not treat inherited properties as present optional mounts', async () => {
   const Part = Spec.fragment({
     state: { on: Schema.boolean() },
-    rules: ({ on }) => [Spec.init(Expr.eq(on, true))],
+    rules: ({ on }) => [Spec.init(on.eq(true))],
     expose: ({ on }) => ({ reset: () => Spec.set(on, false) }),
   });
   const M = Spec.define('Model', {
@@ -43,7 +43,7 @@ it('does not treat inherited properties as present optional mounts', async () =>
     state: { flag: Schema.boolean() },
     parts: enabled => ({ ...(enabled && { toString: Part }) }),
     rules: ({ flag }, _, { toString: store }) => [
-      Spec.init(Expr.eq(flag, false)),
+      Spec.init(flag.eq(false)),
       ...(store ? [Spec.action('Reset', { updates: [store.reset()] })] : []),
     ],
   });
@@ -54,10 +54,7 @@ it('does not treat inherited properties as present optional mounts', async () =>
 it('rejects a misspelled guard even on a spread copy of an action', async () => {
   const Model = Spec.define('Typo', {
     state: { on: Schema.boolean() },
-    rules: ({ on }) => [
-      Spec.init(Expr.eq(on, false)),
-      { ...Spec.action('Go', { updates: [Spec.set(on, on)] }), whne: on },
-    ],
+    rules: ({ on }) => [Spec.init(on.eq(false)), { ...Spec.action('Go', { updates: [Spec.set(on, on)] }), whne: on }],
   });
   await expect(Spec.build(Model())).rejects.toMatchObject({ _tag: 'InvalidModel', path: 'actions.Go.whne' });
 });
@@ -66,7 +63,7 @@ it('cannot redirect a read by reusing a mutable copy for another mount', async (
   let shared: Spec.Read<boolean> | undefined;
   const Child = Spec.fragment({
     state: { on: Schema.boolean() },
-    rules: ({ on }) => [Spec.init(Expr.eq(on, false))],
+    rules: ({ on }) => [Spec.init(on.eq(false))],
     expose: ({ on }) => {
       shared = shared ? Object.assign(shared, Spec.read(on)) : { ...Spec.read(on) };
       return { on: shared };
@@ -84,7 +81,7 @@ it('rejects a sibling read hidden inside a fragment predicate', async () => {
   let first: Spec.State<boolean> | undefined;
   const Child = Spec.fragment({
     state: { on: Schema.boolean() },
-    rules: ({ on }) => [Spec.init(Expr.eq(on, true)), Spec.invariant('Own', Expr.not((first ??= on)))],
+    rules: ({ on }) => [Spec.init(on.eq(true)), Spec.invariant('Own', Expr.not((first ??= on)))],
   });
   const M = Spec.define('M', { state: {}, parts: () => ({ nodes: Spec.each(2, Child) }), rules: () => [] });
   await expect(Spec.build(M())).rejects.toThrow(/another fragment/u);
@@ -94,7 +91,7 @@ it('rejects operations and updates with attached guards instead of dropping them
   for (const decorate of ['operation', 'update']) {
     const Gate = Spec.fragment({
       state: { ready: Schema.boolean() },
-      rules: ({ ready }) => [Spec.init(Expr.eq(ready, false))],
+      rules: ({ ready }) => [Spec.init(ready.eq(false))],
       expose: ({ ready }) => ({
         close:
           decorate === 'operation'
@@ -117,7 +114,7 @@ it('rejects a parent write made directly with a leaked private handle', async ()
     state: { ready: Schema.boolean() },
     rules: ({ ready }) => {
       leaked = ready;
-      return [Spec.init(Expr.eq(ready, false))];
+      return [Spec.init(ready.eq(false))];
     },
     expose: ({ ready }) => ({ close: () => Spec.set(ready, false) }),
   });
@@ -136,7 +133,7 @@ it('rejects unknown rule kinds instead of compiling stabilization', async () => 
   const M = Spec.define('Model', {
     state: { on: Schema.boolean() },
     // @ts-expect-error unknown rule from JavaScript
-    rules: ({ on }) => [Spec.init(Expr.eq(on, true)), { kind: 'other', name: 'Other', predicate: on }],
+    rules: ({ on }) => [Spec.init(on.eq(true)), { kind: 'other', name: 'Other', predicate: on }],
   });
   await expect(Spec.build(M())).rejects.toThrow(/Unknown rule/u);
 });
@@ -147,7 +144,7 @@ it('rejects sibling writes from a fragment-local action', async () => {
     state: { on: Schema.boolean() },
     rules: ({ on }) => {
       first ??= on;
-      return [Spec.init(Expr.eq(on, false)), Spec.action('Enable', { updates: [Spec.set(first, true)] })];
+      return [Spec.init(on.eq(false)), Spec.action('Enable', { updates: [Spec.set(first, true)] })];
     },
   });
   const Model = Spec.define('Model', { state: {}, parts: () => ({ nodes: Spec.each(2, Node) }), rules: () => [] });
@@ -157,7 +154,7 @@ it('rejects sibling writes from a fragment-local action', async () => {
 it('rejects a frozen read carrying a private write handle before the parent runs', async () => {
   const Store = Spec.fragment({
     state: { saved: Schema.boolean() },
-    rules: ({ saved }) => [Spec.init(Expr.eq(saved, false))],
+    rules: ({ saved }) => [Spec.init(saved.eq(false))],
     expose: ({ saved }) => ({ saved: Object.freeze({ ...Spec.read(saved), ...saved }) }),
   });
   const Model = Spec.define('Mixed', {
@@ -171,14 +168,14 @@ it('rejects a frozen read carrying a private write handle before the parent runs
 it('does not grant write access by copying a state marker onto a read view', async () => {
   const Child = Spec.fragment({
     state: { n: Schema.natural() },
-    rules: ({ n }) => [Spec.init(Expr.eq(n, 0))],
+    rules: ({ n }) => [Spec.init(n.eq(0))],
     expose: ({ n }) => ({ n: Spec.read(n) }),
   });
   const Model = Spec.define('Model', {
     state: { own: Schema.natural() },
     parts: () => ({ child: Child }),
     rules: ({ own }, _, { child }) => [
-      Spec.init(Expr.eq(own, 0)),
+      Spec.init(own.eq(0)),
       Spec.action('Change', { updates: [Spec.set(Object.assign({}, own, child.n), 42)] }),
     ],
   });
@@ -188,7 +185,7 @@ it('does not grant write access by copying a state marker onto a read view', asy
 it('preserves the receiver when forwarding operations on exposed views', async () => {
   const Store = Spec.fragment({
     state: { on: Schema.boolean() },
-    rules: ({ on }) => [Spec.init(Expr.eq(on, false))],
+    rules: ({ on }) => [Spec.init(on.eq(false))],
     expose: ({ on }) => ({
       save: () => Spec.set(on, true),
       complete(): Spec.Update {

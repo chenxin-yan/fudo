@@ -7,16 +7,16 @@ const Counter = Spec.define('Counter', {
   input: Schema.boolean(),
   state: { n: Schema.natural() },
   rules: ({ n }, unsafe) => [
-    Spec.init(Expr.eq(n, 0)),
-    Spec.action('Inc', { when: Expr.lt(n, 2), updates: [Spec.set(n, Expr.add(n, 1))] }),
-    Spec.terminal(Expr.eq(n, 2)),
+    Spec.init(n.eq(0)),
+    Spec.action('Inc', { when: n.lt(2), updates: [Spec.set(n, n.add(1))] }),
+    Spec.terminal(n.eq(2)),
     ...(unsafe
       ? [
-          Spec.reachable('Enabled', Expr.gt(2, 0)),
-          Spec.reachable('one', Expr.eq(n, 1)),
-          Spec.invariant('BelowTwo', Expr.lt(n, 2)),
+          Spec.reachable('Enabled', Expr.value(2).gt(0)),
+          Spec.reachable('one', n.eq(1)),
+          Spec.invariant('BelowTwo', n.lt(2)),
         ]
-      : [0, 1, 2, 3].map(target => Spec.reachable('visit ' + target, Expr.eq(n, target)))),
+      : [0, 1, 2, 3].map(target => Spec.reachable('visit ' + target, n.eq(target)))),
   ],
 });
 
@@ -52,12 +52,12 @@ conformance('reachability', (check, checker) => {
     const Fork = Spec.define('Fork', {
       state: { n: Schema.natural() },
       rules: ({ n }) => [
-        Spec.init(Expr.eq(n, 0)),
-        Spec.action('Stall', { when: Expr.eq(n, 0), updates: [Spec.set(n, 1)] }),
-        Spec.action('Continue', { when: Expr.eq(n, 0), updates: [Spec.set(n, 2)] }),
-        Spec.action('Finish', { when: Expr.eq(n, 2), updates: [Spec.set(n, 3)] }),
-        Spec.reachable('Finish', Expr.eq(n, 3)),
-        Spec.reachable('Beyond', Expr.eq(n, 4)),
+        Spec.init(n.eq(0)),
+        Spec.action('Stall', { when: n.eq(0), updates: [Spec.set(n, 1)] }),
+        Spec.action('Continue', { when: n.eq(0), updates: [Spec.set(n, 2)] }),
+        Spec.action('Finish', { when: n.eq(2), updates: [Spec.set(n, 3)] }),
+        Spec.reachable('Finish', n.eq(3)),
+        Spec.reachable('Beyond', n.eq(4)),
       ],
     });
     expect(await check(Fork())).toMatchObject({
@@ -73,10 +73,10 @@ conformance('reachability', (check, checker) => {
     const Early = Spec.define('Early', {
       state: { n: Schema.natural() },
       rules: ({ n }) => [
-        Spec.init(Expr.eq(n, 0)),
-        Spec.action('Inc', { when: Expr.lt(n, 2), updates: [Spec.set(n, Expr.add(n, 1))] }),
-        Spec.terminal(Expr.eq(n, 1)),
-        Spec.reachable('Two', Expr.eq(n, 2)),
+        Spec.init(n.eq(0)),
+        Spec.action('Inc', { when: n.lt(2), updates: [Spec.set(n, n.add(1))] }),
+        Spec.terminal(n.eq(1)),
+        Spec.reachable('Two', n.eq(2)),
       ],
     });
     const report = await check(Early());
@@ -92,10 +92,10 @@ conformance('reachability', (check, checker) => {
     const Balance = Spec.define('Balance', {
       state: { n: Schema.natural() },
       rules: ({ n }) => [
-        Spec.init(Expr.eq(n, 0)),
-        Spec.action('Debit', { updates: [Spec.set(n, Expr.sub(n, 1))] }),
-        Spec.invariant('Positive', Expr.gt(n, 0)),
-        Spec.reachable('Surplus', Expr.gt(n, 1)),
+        Spec.init(n.eq(0)),
+        Spec.action('Debit', { updates: [Spec.set(n, n.sub(1))] }),
+        Spec.invariant('Positive', n.gt(0)),
+        Spec.reachable('Surplus', n.gt(1)),
       ],
     });
     const report = await check(Balance());
@@ -121,10 +121,10 @@ conformance('reachability', (check, checker) => {
       input: Schema.boolean(),
       state: { n: Schema.integer() },
       rules: ({ n }, includeMisses) => [
-        Spec.init(Expr.eq(n, 0)),
+        Spec.init(n.eq(0)),
         Spec.action('Stay', { updates: [Spec.set(n, n)] }),
-        Spec.reachable('slow', Expr.eq(n, 0)),
-        ...(includeMisses ? [Spec.reachable('one', Expr.eq(n, 1)), Spec.reachable('two', Expr.eq(n, 2))] : []),
+        Spec.reachable('slow', n.eq(0)),
+        ...(includeMisses ? [Spec.reachable('one', n.eq(1)), Spec.reachable('two', n.eq(2))] : []),
       ],
     });
     const limited = limitQuery(checker, artifacts => artifacts.names.invariants.NoWitness === 'slow');
@@ -146,13 +146,13 @@ conformance('reachability', (check, checker) => {
   it('distinguishes a computed mount from a root scalar when iterating a witness', async () => {
     const Store = Spec.fragment({
       state: { saved: Schema.boolean() },
-      rules: ({ saved }) => [Spec.init(Expr.eq(saved, false))],
+      rules: ({ saved }) => [Spec.init(saved.eq(false))],
     });
     const Model = Spec.define('Mixed', {
       input: Schema.literals('store', 'cache'),
       state: { ready: Schema.boolean() },
       parts: name => ({ [name]: Store }),
-      rules: ({ ready }) => [Spec.init(Expr.eq(ready, true)), Spec.terminal(ready), Spec.reachable('Ready', ready)],
+      rules: ({ ready }) => [Spec.init(ready.eq(true)), Spec.terminal(ready), Spec.reachable('Ready', ready)],
     });
     const [target] = (await check(Model('store'))).reachability;
     if (target?._tag !== 'Reached') {
@@ -171,13 +171,13 @@ conformance('reachability', (check, checker) => {
   it('does not invent an optional mount from the object prototype in a witness', async () => {
     const Store = Spec.fragment({
       state: { on: Schema.boolean() },
-      rules: ({ on }) => [Spec.init(Expr.eq(on, false))],
+      rules: ({ on }) => [Spec.init(on.eq(false))],
     });
     const Model = Spec.define('Optional', {
       input: Schema.boolean(),
       state: { ready: Schema.boolean() },
       parts: enabled => ({ ...(enabled && { toString: Store }) }),
-      rules: ({ ready }) => [Spec.init(Expr.eq(ready, true)), Spec.terminal(ready), Spec.reachable('Ready', ready)],
+      rules: ({ ready }) => [Spec.init(ready.eq(true)), Spec.terminal(ready), Spec.reachable('Ready', ready)],
     });
     for (const enabled of [false, true]) {
       const [target] = (await check(Model(enabled))).reachability;
@@ -195,7 +195,7 @@ conformance('reachability', (check, checker) => {
     const Replica = Spec.fragment({
       state: { saved: Schema.boolean() },
       rules: ({ saved }) => [
-        Spec.init(Expr.eq(saved, false)),
+        Spec.init(saved.eq(false)),
         Spec.action('Save', { updates: [Spec.set(saved, true)] }),
         Spec.reachable('Saved', saved),
       ],

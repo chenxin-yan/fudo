@@ -7,17 +7,17 @@ export const Reservation = Spec.define('Reservation', {
     owner: Schema.literals('free', 'mine', 'other', 'booked'),
   },
   rules: ({ phase, owner }) => {
-    const idle = Expr.eq(phase, 'idle');
-    const pending = Expr.eq(phase, 'pending');
-    const mine = Expr.eq(owner, 'mine');
-    const free = Expr.eq(owner, 'free');
-    const confirming = Expr.eq(phase, 'confirming');
+    const idle = phase.eq('idle');
+    const pending = phase.eq('pending');
+    const mine = owner.eq('mine');
+    const free = owner.eq('free');
+    const confirming = phase.eq('confirming');
     return [
       Spec.init(idle),
       Spec.init(free),
       Spec.action('Reserve', { when: idle, updates: [Spec.set(phase, 'asking')] }),
       Spec.action('Held', {
-        when: Expr.eq(phase, 'asking'),
+        when: phase.eq('asking'),
         updates: [Spec.set(phase, 'pending'), Spec.set(owner, 'mine')],
       }),
       Spec.action('Expire', { when: Expr.and(pending, mine), updates: [Spec.set(owner, 'free')] }),
@@ -29,7 +29,7 @@ export const Reservation = Spec.define('Reservation', {
         updates: [Spec.set(owner, 'booked'), Spec.set(phase, 'done')],
       }),
       Spec.action('Denied', { when: Expr.and(confirming, Expr.not(mine)), updates: [Spec.set(phase, 'done')] }),
-      Spec.terminal(Expr.eq(phase, 'done')),
+      Spec.terminal(phase.eq('done')),
     ];
   },
 });

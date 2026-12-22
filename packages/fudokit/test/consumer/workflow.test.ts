@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { Expr, Schema, Spec } from 'fudokit';
+import { Schema, Spec } from 'fudokit';
 import { createTlcChecker } from 'fudokit/checker/tlc';
 import { CaseError, assert, check, canonical } from 'fudokit/testing';
 import { describe, expect, test } from 'vitest';
@@ -27,7 +27,7 @@ describe.skipIf(!jar)('implementation testing', () => {
     const Door = Spec.define('Door', {
       state: { open: Schema.boolean() },
       rules: ({ open }) => [
-        Spec.init(Expr.eq(open, false)),
+        Spec.init(open.eq(false)),
         Spec.action('Close', { updates: [Spec.set(open, false)] }),
         Spec.reachable('Opens', open),
       ],

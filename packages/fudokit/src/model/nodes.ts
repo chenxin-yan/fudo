@@ -2,32 +2,6 @@ export function isObject<T>(value: T): value is T & object {
   return typeof value === 'object' && value !== null;
 }
 
-type Step<A, B> = (value: A) => B;
-type AnyStep = Step<never, unknown>;
-type Chain<A, Steps extends Array<unknown>> = Steps extends [Step<never, infer B>, ...infer Rest]
-  ? [Step<A, B>, ...Chain<B, Rest>]
-  : Steps;
-
-// Overloads contextually type inline callbacks. In longer chains, each output feeds the next step.
-function pipe<A>(this: A): A;
-function pipe<A, B>(this: A, ab: Step<A, B>): B;
-function pipe<A, B, C>(this: A, ab: Step<A, B>, bc: Step<B, C>): C;
-function pipe<A, B, C, D>(this: A, ab: Step<A, B>, bc: Step<B, C>, cd: Step<C, D>): D;
-function pipe<A, B, C, D, E>(this: A, ab: Step<A, B>, bc: Step<B, C>, cd: Step<C, D>, de: Step<D, E>): E;
-function pipe<A, B, C, D, E, const Tail extends [AnyStep, ...Array<AnyStep>]>(
-  this: A,
-  ab: Step<A, B>,
-  bc: Step<B, C>,
-  cd: Step<C, D>,
-  de: Step<D, E>,
-  ...tail: Tail & Chain<E, Tail>
-): Tail extends [...Array<unknown>, Step<never, infer Last>] ? Last : unknown;
-function pipe(this: unknown, ...steps: Array<Step<unknown, unknown>>) {
-  return steps.reduce((value, step) => step(value), this);
-}
-
-type Pipeable = { readonly pipe: typeof pipe };
-
 export const node = Symbol('fudokit/Expr');
 declare const result: unique symbol;
 declare const accepts: unique symbol;
@@ -35,17 +9,20 @@ declare const accepts: unique symbol;
 export type Scalar = boolean | number | string;
 export type Operand<A extends Scalar> = A | Expr<A>;
 
+interface Wrapped<A extends Scalar> {
+  readonly [result]?: A;
+  readonly [node]: Term;
+}
+
 // A literal can be a member of the receiver's domain. Two symbolic operands
 // must have the same domain: never silently compare unrelated IDs or widen an enum.
-type Compatible<A, B> = B extends Expr<infer C> ? ([A, C] extends [C, A] ? B : never) : B extends A ? B : never;
-type Comparable<A, B> = A | (B & ([B] extends [Compatible<A, B>] ? unknown : never));
+type Compatible<A, B> = B extends Wrapped<infer C> ? ([A, C] extends [C, A] ? B : never) : B extends A ? B : never;
+type Comparable<A, B> = B & ([B] extends [Compatible<A, B>] ? unknown : never);
 
-export type Expr<A extends Scalar> = Pipeable &
+export type Expr<A extends Scalar> = Wrapped<A> &
   ([A] extends [number] ? Numeric : unknown) & {
-    readonly [result]?: A;
-    readonly [node]: Term;
-    eq<const B extends Operand<Scalar>>(this: Expr<A>, right: Comparable<A, B>): Expr<boolean>;
-    neq<const B extends Operand<Scalar>>(this: Expr<A>, right: Comparable<A, B>): Expr<boolean>;
+    eq<const B extends Operand<Scalar>>(this: Expr<A>, right: A | Comparable<A, B>): Expr<boolean>;
+    neq<const B extends Operand<Scalar>>(this: Expr<A>, right: A | Comparable<A, B>): Expr<boolean>;
     inSet(this: Expr<A>, values: ReadonlyArray<A>): Expr<boolean>;
     inSet(this: Expr<number>, range: Range): Expr<boolean>;
   };
@@ -116,7 +93,6 @@ function binary<A extends Scalar>(op: BinaryOp, left: Expr<Scalar>, right: Opera
 // One method implementation for handles, read-only views and calculated values.
 // Keep methods on the wrapper so a spread copy retains the methods its type promises.
 export const operators = /* @__PURE__ */ Object.freeze({
-  pipe,
   eq(this: Expr<Scalar>, right: Operand<Scalar>) {
     return binary<boolean>('Eq', this, right);
   },

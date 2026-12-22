@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { Expr, Schema, Spec } from 'fudokit';
 import type { Checker } from 'fudokit';
 import type { Checker as Provider } from 'fudokit/checker';
-import { eq } from 'fudokit/expr';
+import { value } from 'fudokit/expr';
 import { boolean } from 'fudokit/schema';
 import { define } from 'fudokit/spec';
 import { build } from 'vite-plus';
@@ -15,7 +15,7 @@ it('shares the same declarations and runtime between the root and named entry po
   expectTypeOf<Provider>().toEqualTypeOf<Checker>();
   expect(boolean).toBe(Schema.boolean);
   expect(define).toBe(Spec.define);
-  expect(eq).toBe(Expr.eq);
+  expect(value).toBe(Expr.value);
   expectTypeOf<Spec.StateOf<typeof Flag>>().toExtend<{ readonly on: boolean }>();
   expect((await Spec.build(Flag())).name).toBe('Flag');
 });

@@ -1,24 +1,22 @@
 import { expect, it } from 'vite-plus/test';
 
 import type { Checker } from '../../src/index.ts';
-import { Expr, Schema, Spec } from '../../src/index.ts';
+import { Schema, Spec } from '../../src/index.ts';
 import { conformance } from './providers.ts';
 
 const Workflow = Spec.define('Workflow', {
   input: Schema.literals('done', 'stuck', 'early', 'other', 'final', 'no-stop', 'TerminalIsIdle', 'terminal'),
   state: { step: Schema.natural() },
   rules: ({ step }, scenario) => [
-    Spec.init(Expr.eq(step, 0)),
+    Spec.init(step.eq(0)),
     Spec.action('Advance', {
-      when: Expr.lt(step, scenario === 'stuck' ? 1 : 2),
-      updates: [Spec.set(step, Expr.add(step, 1))],
+      when: step.lt(scenario === 'stuck' ? 1 : 2),
+      updates: [Spec.set(step, step.add(1))],
     }),
-    ...(scenario === 'no-stop' ? [] : [Spec.terminal(Expr.eq(step, scenario === 'early' ? 1 : 2))]),
-    ...(scenario === 'other'
-      ? [Spec.action('Transfer', { when: Expr.eq(step, 2), updates: [Spec.set(step, 0)] })]
-      : []),
-    ...(scenario === 'TerminalIsIdle' || scenario === 'terminal' ? [Spec.invariant(scenario, Expr.lt(step, 2))] : []),
-    ...(scenario === 'final' ? [Spec.invariant('BeforeEnd', Expr.lt(step, 2))] : []),
+    ...(scenario === 'no-stop' ? [] : [Spec.terminal(step.eq(scenario === 'early' ? 1 : 2))]),
+    ...(scenario === 'other' ? [Spec.action('Transfer', { when: step.eq(2), updates: [Spec.set(step, 0)] })] : []),
+    ...(scenario === 'TerminalIsIdle' || scenario === 'terminal' ? [Spec.invariant(scenario, step.lt(2))] : []),
+    ...(scenario === 'final' ? [Spec.invariant('BeforeEnd', step.lt(2))] : []),
   ],
 });
 

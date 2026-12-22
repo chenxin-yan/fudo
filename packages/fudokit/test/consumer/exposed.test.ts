@@ -11,7 +11,7 @@ describe.skipIf(!jar)('exposed fragment operations', () => {
   it('keeps prototype methods and their receiver when capturing a definition', async () => {
     const Part = Spec.fragment({
       state: { ready: Schema.boolean() },
-      rules: ({ ready }) => [Spec.init(Expr.eq(ready, false)), Spec.invariant('Ready', ready)],
+      rules: ({ ready }) => [Spec.init(ready.eq(false)), Spec.invariant('Ready', ready)],
     });
     class Definition {
       readonly #part = Part;
@@ -20,7 +20,7 @@ describe.skipIf(!jar)('exposed fragment operations', () => {
         return { job: this.#part };
       }
       rules({ on }: { on: Spec.State<boolean> }) {
-        return [Spec.init(Expr.eq(on, true)), Spec.action('Stay', { updates: [Spec.set(on, on)] })];
+        return [Spec.init(on.eq(true)), Spec.action('Stay', { updates: [Spec.set(on, on)] })];
       }
     }
     const Model = Spec.define('Methods', new Definition());
@@ -31,7 +31,7 @@ describe.skipIf(!jar)('exposed fragment operations', () => {
     const options = {
       state: { ready: Schema.boolean() },
       rules: ({ ready }: { ready: Spec.State<boolean> }): ReadonlyArray<Spec.Rule> => [
-        Spec.init(Expr.eq(ready, false)),
+        Spec.init(ready.eq(false)),
         Spec.invariant('Ready', ready),
         Spec.action('Stay', { updates: [Spec.set(ready, ready)] }),
       ],
@@ -59,7 +59,7 @@ describe.skipIf(!jar)('exposed fragment operations', () => {
     let reads = 0;
     const Child = Spec.fragment({
       state: { ready: Schema.boolean() },
-      rules: ({ ready }) => [Spec.init(Expr.eq(ready, false)), Spec.invariant('Off', Expr.not(ready))],
+      rules: ({ ready }) => [Spec.init(ready.eq(false)), Spec.invariant('Off', Expr.not(ready))],
       expose: ({ ready }) =>
         Object.freeze({
           get enable() {
@@ -81,9 +81,9 @@ describe.skipIf(!jar)('exposed fragment operations', () => {
     const Model = Spec.define('Model', {
       state: { ready: Schema.boolean() },
       rules: ({ ready }) => {
-        const p = { ...Expr.eq(ready, true) };
+        const p = { ...ready.eq(true) };
         const invariant = Spec.invariant('Ready', p);
-        Object.assign(p, Expr.eq(ready, false));
+        Object.assign(p, ready.eq(false));
         return [Spec.init(p), Spec.action('Stay', { updates: [Spec.set(ready, ready)] }), invariant];
       },
     });

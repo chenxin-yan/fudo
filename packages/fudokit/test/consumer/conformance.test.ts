@@ -1,10 +1,10 @@
-import { Expr, Schema, Spec } from 'fudokit';
+import { Schema, Spec } from 'fudokit';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 const Reservation = Spec.define('Reservation', {
   state: { owner: Schema.literals('none', 'me', 'other') },
   rules: ({ owner }) => [
-    Spec.init(Expr.eq(owner, 'none')),
+    Spec.init(owner.eq('none')),
     Spec.action('Reserve', { updates: [Spec.set(owner, 'me')] }),
     Spec.action('Held', { updates: [Spec.set(owner, 'me')] }),
     Spec.action('Confirm', { updates: [Spec.set(owner, 'me')] }),
@@ -68,7 +68,7 @@ it('checks a computed command and its non-atomic completion at binding', async (
     input: Schema.natural(),
     state: { busy: Schema.boolean() },
     rules: ({ busy }, id) => [
-      Spec.init(Expr.eq(busy, false)),
+      Spec.init(busy.eq(false)),
       Spec.action('Start' + id, { updates: [Spec.set(busy, true)] }),
       Spec.action('Done', { updates: [Spec.set(busy, false)] }),
     ],
@@ -92,7 +92,7 @@ it('allows either participant to select one request from a union', async () => {
   const Link = Spec.define('Link', {
     state: { sent: Schema.boolean() },
     rules: ({ sent }) => [
-      Spec.init(Expr.eq(sent, false)),
+      Spec.init(sent.eq(false)),
       Spec.action('Ping', { updates: [Spec.set(sent, true)] }),
       Spec.action('Pong', { updates: [Spec.set(sent, false)] }),
     ],

@@ -12,13 +12,13 @@ function counter(increment: number) {
     input: Schema.struct({ limit: Schema.natural() }),
     state: { 'current count': Schema.natural() },
     rules: ({ 'current count': count }, { limit }) => [
-      Spec.init(Expr.eq(count, 0)),
+      Spec.init(count.eq(0)),
       Spec.action('Add one step', {
-        when: Expr.lt(count, limit),
-        updates: [Spec.set(count, Expr.add(count, increment))],
+        when: count.lt(limit),
+        updates: [Spec.set(count, count.add(increment))],
       }),
-      Spec.action('Reset', { when: Expr.eq(count, limit), updates: [Spec.set(count, 0)] }),
-      Spec.invariant('WithinLimit', Expr.lte(count, limit)),
+      Spec.action('Reset', { when: count.eq(limit), updates: [Spec.set(count, 0)] }),
+      Spec.invariant('WithinLimit', count.lte(limit)),
     ],
   });
 }
@@ -62,15 +62,11 @@ const Shared = Spec.define('Shared', {
   input: Schema.struct({ depth: Schema.natural(), initial: Schema.integer(), identical: Schema.boolean() }),
   state: { n: Schema.integer() },
   rules: ({ n }, { depth, initial, identical }) => {
-    let ok = Expr.eq(n, 0);
+    let ok = n.eq(0);
     for (let i = 0; i < depth; i++) {
       ok = Expr.or(ok, identical ? ok : Expr.not(ok));
     }
-    return [
-      Spec.init(Expr.eq(n, initial)),
-      Spec.action('Stay', { updates: [Spec.set(n, n)] }),
-      Spec.invariant('Zero', ok),
-    ];
+    return [Spec.init(n.eq(initial)), Spec.action('Stay', { updates: [Spec.set(n, n)] }), Spec.invariant('Zero', ok)];
   },
 });
 
@@ -110,11 +106,11 @@ conformance('safety', (check, checker) => {
     const Overlap = Spec.define('Overlap', {
       state: { n: Schema.integer() },
       rules: ({ n }) => {
-        let guard = Expr.eq(n, 0);
+        let guard = n.eq(0);
         for (let i = 1; i <= 12; i++) {
-          guard = Expr.and(guard, Expr.or(Expr.lte(n, i), Expr.gte(n, -i)));
+          guard = Expr.and(guard, Expr.or(n.lte(i), n.gte(-i)));
         }
-        return [Spec.init(Expr.eq(n, 0)), Spec.action('Stay', { when: guard, updates: [Spec.set(n, n)] })];
+        return [Spec.init(n.eq(0)), Spec.action('Stay', { when: guard, updates: [Spec.set(n, n)] })];
       },
     });
     expect(await check(Overlap())).toMatchObject({ _tag: 'Passed', distinctStates: 1, generatedStates: 2 });
@@ -123,10 +119,7 @@ conformance('safety', (check, checker) => {
   it('treats overflow as evaluation failure, not a finding', async () => {
     const Overflow = Spec.define('Overflow', {
       state: { n: Schema.integer() },
-      rules: ({ n }) => [
-        Spec.init(Expr.eq(n, 2_147_483_647)),
-        Spec.action('Overflow', { updates: [Spec.set(n, Expr.add(n, 1))] }),
-      ],
+      rules: ({ n }) => [Spec.init(n.eq(2_147_483_647)), Spec.action('Overflow', { updates: [Spec.set(n, n.add(1))] })],
     });
     await expect(check(Overflow())).rejects.toMatchObject({
       _tag: 'CheckerError',

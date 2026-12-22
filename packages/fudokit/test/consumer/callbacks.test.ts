@@ -4,7 +4,7 @@ import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 const base = {
   state: { ready: Schema.boolean() },
-  rules: ({ ready }: { ready: Spec.State<boolean> }) => [Spec.init(Expr.eq(ready, false))],
+  rules: ({ ready }: { ready: Spec.State<boolean> }) => [Spec.init(ready.eq(false))],
 };
 const expose = ({ ready }: { ready: Spec.State<boolean> }) => ({ ready: Spec.read(ready) });
 const Gate = Spec.fragment({ ...base, expose });
@@ -76,7 +76,7 @@ it('accepts typed action options but rejects misspelled guards', async () => {
       const options: Spec.ActionOptions = { updates: [Spec.set(ready, ready)] };
       // @ts-expect-error a misspelled guard must not silently become unconditional
       expect(() => Spec.action('Typo', { ...options, whne: ready })).toThrow(Spec.InvalidModel);
-      return [Spec.init(Expr.eq(ready, false)), Spec.action('Stay', options)];
+      return [Spec.init(ready.eq(false)), Spec.action('Stay', options)];
     },
   });
   await Spec.build(Model());
@@ -90,7 +90,7 @@ it.each(['direct', 'copied'])('never treats an absent optional read as an uncond
       parts: () => ({ gate }),
       rules: ({ n }, _, views) => {
         const updates = [Spec.set(n, n)];
-        const init = Spec.init(Expr.eq(n, 0));
+        const init = Spec.init(n.eq(0));
         if (mode === 'direct') {
           // Simulate an untyped caller, independent of exactOptionalPropertyTypes.
           const options: Spec.ActionOptions = { updates };
