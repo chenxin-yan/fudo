@@ -51,7 +51,7 @@ conformance('required control coverage', (_, checker) => {
     expect(report.cases.map(c => c.status)).toEqual(['Matched', 'Matched']);
     expect(report._tag).toBe('Incomplete');
     expect(new CaseError(report).message).toContain('delay');
-    expect(report.gaps).toEqual(['Required control delay never produced Late']);
+    expect(report.gaps).toEqual(['No verified attempt with control delay produced Late']);
     const replay = await check(Request(), { ...options, cases: report.scenarios });
     expect(replay._tag).toBe('Passed');
     expect(replay.queries.generation).toBe(0);

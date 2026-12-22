@@ -302,7 +302,7 @@ async function run<I extends Instance>(
     // Only generated executions promise coverage. An explicit replay checks just its supplied history.
     if (evidence.generation) {
       for (const [name, aim] of pendingAims) {
-        gaps.push(`Required control ${name} never produced ${aim}`);
+        gaps.push(`No verified attempt with control ${name} produced ${aim}`);
       }
     }
     return report(gaps.length ? 'Incomplete' : 'Passed');

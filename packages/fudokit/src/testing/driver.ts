@@ -36,7 +36,11 @@ type Names<P extends Conformance> = Command<P>['name'];
 type Reply<P extends Conformance, K extends string> = K extends keyof Outcomes<P> ? Outcome<K, Outcomes<P>[K]> : string;
 type Intervention<P extends Conformance> = Omit<Control, 'command' | 'aim'> &
   {
-    [K in Names<P>]: { readonly command: K; readonly aim?: Reply<P, K> };
+    [K in Names<P>]: {
+      readonly command: K;
+      /** In generated runs, a required control must reach its aim on a verified attempt with that control. */
+      readonly aim?: Reply<P, K>;
+    };
   }[Names<P>];
 
 type Handler<C, Reply> = C extends { payload: infer Payload }
