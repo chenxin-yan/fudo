@@ -48,7 +48,7 @@ pnpm --filter web build         # build only the web app
 pnpm --filter web preview       # run the built Worker locally
 ```
 
-Keep both READMEs short: purpose, availability and links. Put user guidance in [Fumadocs](apps/web/content/docs) and contributor instructions here.
+Keep both READMEs short: purpose, availability and links. Keep one runnable example in the package README so it works without the site. Put user guidance in [Fumadocs](apps/web/content/docs) and contributor instructions here.
 
 Follow [DESIGN.md](DESIGN.md) when writing or editing pages. Give each page one purpose. Use a descriptive title and summary in frontmatter, then start with the task or question. Show prerequisites before commands and the expected result after them. Check examples against the built package. Add new pages to [the sidebar](apps/web/content/docs/meta.json). Check the rendered page and its Markdown export so people and agents get the same information.
 

@@ -6,7 +6,7 @@ Describe a finite protocol in TypeScript. Check its design with official TLC or 
 
 ## Try it
 
-The `0.0.0` registry packages are placeholders. [Build a local package](apps/web/content/docs/tlc.mdx#install-fudokit), then [find and fix a double discount](apps/web/content/docs/checkout.mdx). The example uses two requests, one order and one rule.
+[Install FudoKit or build it locally](apps/web/content/docs/tlc.mdx#install-fudokit), then [find and fix a double discount](apps/web/content/docs/checkout.mdx). The example uses two requests, one order and one rule.
 
 To read the handbook locally, follow [development setup](CONTRIBUTING.md#development), run `pnpm dev` from the repository root and open [the docs](http://localhost:3000/docs).
 
