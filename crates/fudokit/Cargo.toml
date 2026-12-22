@@ -2,12 +2,14 @@
 name = "fudokit"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
+readme = "README.md"
 description = "Drive Rust implementations against finite FudoKit models and replay portable scenarios"
 license = "MIT"
 repository = "https://github.com/chenxin-yan/fudo"
 categories = ["development-tools::testing"]
 keywords = ["model-checking", "testing", "tlaplus", "verification"]
-include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE"]
+include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE", "/README.md"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

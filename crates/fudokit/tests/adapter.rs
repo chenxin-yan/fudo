@@ -2,6 +2,10 @@ use fudokit::{Context, Driver, DriverError, Identity, Request, Result, run};
 use serde_json::{Value, json};
 use std::cell::Cell;
 
+#[cfg(unix)]
+#[path = "support/bridge.rs"]
+mod bridge;
+
 const SCENARIO: &[u8] =
     include_bytes!("../../../packages/fudokit/test/fixtures/payment/scenario.json");
 const HISTORY: &[u8] =
