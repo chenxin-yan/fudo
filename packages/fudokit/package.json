@@ -38,6 +38,7 @@
     "build": "vp run build:task",
     "prepack": "vp pack",
     "test": "vp run test:task",
+    "verify:package": "bash test/verify-package.sh",
     "check:types": "vp run check:types:task"
   },
   "devDependencies": {

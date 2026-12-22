@@ -7,7 +7,7 @@ license = "MIT"
 repository = "https://github.com/chenxin-yan/fudo"
 categories = ["development-tools::testing"]
 keywords = ["model-checking", "testing", "tlaplus", "verification"]
-include = ["src/**", "Cargo.toml", "Cargo.lock", "LICENSE"]
+include = ["/src/**", "/Cargo.toml", "/Cargo.lock", "/LICENSE"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

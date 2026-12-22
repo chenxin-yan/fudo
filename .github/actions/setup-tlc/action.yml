@@ -1,0 +1,23 @@
+name: Set up TLC
+description: Provide Java 21 and the official TLC v1.8.0 JAR. FudoKit verifies the JAR digest before execution.
+outputs:
+  java:
+    description: Java 21 executable
+    value: ${{ steps.tlc.outputs.java }}
+  jar:
+    description: Official TLC JAR
+    value: ${{ steps.tlc.outputs.jar }}
+runs:
+  using: composite
+  steps:
+    - name: Provision official TLC v1.8.0
+      id: tlc
+      shell: bash
+      run: |
+        java="${JAVA_HOME_21_X64:?}/bin/java"
+        jar="$RUNNER_TEMP/tla2tools.jar"
+        test -x "$java"
+        curl -fsSL --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o "$jar"
+        test -s "$jar"
+        echo "java=$java" >> "$GITHUB_OUTPUT"
+        echo "jar=$jar" >> "$GITHUB_OUTPUT"

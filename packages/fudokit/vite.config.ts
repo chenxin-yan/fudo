@@ -1,6 +1,11 @@
+import { resolve } from 'node:path';
+
 import { defineConfig } from 'vite-plus';
 
 import { taskInputs, typecheck } from '../../vite.shared.ts';
+
+const fixture = 'test/fixtures/payment/rust';
+const binary = resolve(import.meta.dirname, fixture, 'target/debug/payment-fixture');
 
 export default defineConfig({
   pack: {
@@ -23,7 +28,11 @@ export default defineConfig({
     sourcemap: true,
   },
   // Each integration worker starts its own JVMs. Bound contention without changing test budgets.
-  test: { testTimeout: 20_000, ...(process.env.TLA2TOOLS_JAR && { maxWorkers: process.env.CI ? 1 : 3 }) },
+  test: {
+    testTimeout: 20_000,
+    ...(process.env.TLA2TOOLS_JAR && { maxWorkers: process.env.CI ? 1 : 3 }),
+    ...(process.env.CI && { env: { FUDOKIT_PAYMENT_FIXTURE: binary } }),
+  },
   run: {
     tasks: {
       ...typecheck,
@@ -31,8 +40,14 @@ export default defineConfig({
         command: 'vp pack',
         cache: { input: [...taskInputs], output: ['dist/**'] },
       },
+      // This independent consumer intentionally does not depend on the Rust SDK.
+      'test:fixture': {
+        cwd: fixture,
+        command: ['cargo test --locked --target-dir target', 'cargo build --locked --target-dir target'],
+        cache: false,
+      },
       'test:task': {
-        dependsOn: ['build:task'],
+        dependsOn: process.env.CI ? ['build:task', 'test:fixture'] : ['build:task'],
         command: [
           'tsc --project test/consumer/tsconfig.json',
           'tsc --project test/consumer/tsconfig.json --exactOptionalPropertyTypes false',

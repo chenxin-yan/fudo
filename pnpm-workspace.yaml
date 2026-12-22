@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - crates/*
   - packages/*
 disallowWorkspaceCycles: true
 strictPeerDependencies: true
