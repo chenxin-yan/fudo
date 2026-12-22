@@ -45,6 +45,8 @@ State handles, exposed reads (`Spec.read`) and expression values provide methods
 
 Two symbolic values must have the same domain for equality. Prefer `count.eq(0)` or `phase.eq('ready')`. If you need the literal on the left, specify the domain: `Expr.value<number>(0).eq(count)`. Without `<number>`, the lifted value has the narrower type `Expr.Expr<0>`.
 
+In a generic helper, type a right-hand state or read as `Expr.Expr<T>` when comparing it with `Expr.value<T>(expected)`. For example, `const rhs: Expr.Expr<T> = actual;` lets `Expr.value<T>(expected).eq(rhs)` keep the original operand order. TypeScript can otherwise reject a matching `Spec.State<T>` or `Spec.Read<T>`.
+
 Expression methods are pure and do not mutate state: `count.add(1)` only returns a symbolic expression, while `Spec.set(count, count.add(1))` records the next-state assignment in an action’s `updates` array. All updates in one action read the same previous state simultaneously, so `[Spec.set(a, b), Spec.set(b, a)]` swaps `a` and `b` rather than running one write before the next.
 
 Boolean combinators stay standalone functions rather than methods: `Expr.and(p, q, ...rest)` and `Expr.or(p, q, ...rest)` take two or more operands (left-folded), alongside `Expr.not(p)` and `Expr.implies(p, q)`. When reducing a nonempty array of expressions, use `conditions.reduce((a, b) => Expr.and(a, b))`, not `conditions.reduce(Expr.and)`: `reduce` also passes an index and the array. JavaScript sees truthy objects: `p && q` keeps only `q`, `p || q` keeps only `p` and `!p` produces a raw Boolean. TypeScript can reject the Boolean but cannot recover a discarded operand or a rule missing from the returned list.
