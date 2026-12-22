@@ -45,6 +45,17 @@ jobs:
           TLC_JAVA: ${{ steps.tlc.outputs.java }}
           TLA2TOOLS_JAR: ${{ steps.tlc.outputs.jar }}
 
+  tla-ts:
+    name: TLA-ts qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - run: pnpm --filter fudokit verify:tla-ts
+
   packages:
     name: Packages
     runs-on: ubuntu-latest
@@ -63,12 +74,12 @@ jobs:
 
   passed:
     name: CI passed
-    needs: [check, test, packages]
+    needs: [check, test, tla-ts, packages]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Require all jobs to succeed
-        if: needs.check.result != 'success' || needs.test.result != 'success' || needs.packages.result != 'success'
+        if: needs.check.result != 'success' || needs.test.result != 'success' || needs.tla-ts.result != 'success' || needs.packages.result != 'success'
         run: exit 1

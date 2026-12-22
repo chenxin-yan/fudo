@@ -15,7 +15,9 @@ Fudo keeps its claims distinct so you know what evidence you have:
 - **Implementation testing** (`Cases.check`, `Cases.assert`) derives bounded input sequences from the model, drives a real implementation through an adapter, and checks every observed history against the same model. A pass shows those bounded observed executions matched the model; it does not prove liveness or cover unexercised inputs and schedules.
 - **Portable replay** (`scenario/1`, `history/1`) saves failing inputs as strict UTF-8 JSON so you can reproduce a discrepancy locally or across languages without regenerating cases.
 
-Seeded simulation, trace minimization, CLI workflows, and alternative checkers are planned after this milestone.
+Official TLC is the reference checker. For the Java-free preview, install `tla@0.0.24` as a development dependency and use `TlaTs.checker()` from `fudokit/checker` instead of the TLC provider. Both accept the same models. Fudo does not switch engines automatically.
+
+Seeded simulation, trace minimization, and CLI workflows are planned after this milestone.
 
 ## Quick start
 

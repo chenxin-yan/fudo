@@ -38,10 +38,20 @@
     "prepack": "vp run --no-cache build:task",
     "test": "vp run test:task",
     "verify:package": "vp run verify:package:task",
+    "verify:tla-ts": "vp run verify:tla-ts:task",
     "check:types": "vp run check:types:task"
+  },
+  "peerDependencies": {
+    "tla": "0.0.24"
+  },
+  "peerDependenciesMeta": {
+    "tla": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "tla": "0.0.24",
     "typescript": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:"

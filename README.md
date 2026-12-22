@@ -1,8 +1,8 @@
 # Fudo
 
-Fudo is a formal verification toolkit in TypeScript. Describe a finite model of your system and the properties it must satisfy, check an instance with an explicitly supplied TLC checker, and test real implementations against the same model without changing production code or depending on Effect.
+Fudo is a formal verification toolkit in TypeScript. Describe a finite model of your system and the properties it must satisfy, check an instance with an explicitly selected checker, and test real implementations against the same model without changing production code or depending on Effect.
 
-The library supports finite model checking (safety, reachability, and progress), conformance projections, bounded test case generation, constrained history validation, and v1 portable replay artifacts (`scenario/1` and `history/1`). Seeded simulation, trace minimization, CLI workflows, and alternative checkers remain future work.
+The library supports finite model checking (safety, reachability, and progress), conformance projections, bounded test case generation, constrained history validation, and v1 portable replay artifacts (`scenario/1` and `history/1`). Official TLC is the reference checker. The optional [TLA-ts preview](packages/fudokit/README.md#java-free-tla-ts-preview) runs the same generated queries without Java. Seeded simulation, trace minimization and CLI workflows remain future work.
 
 The private workspace root manages two projects:
 
@@ -25,11 +25,12 @@ pnpm build:pkgs  # build only the publishable packages
 
 ### Library layout
 
-In [`packages/fudokit/src`](packages/fudokit/src), `index.ts` exposes the `Expr`, `Schema` and `Spec` namespaces and the `Checker` type. Named imports are available from `fudokit/expr`, `fudokit/schema` and `fudokit/spec`. `testing.ts` is the `fudokit/testing` entry point for implementation testing and portable artifacts. `checker-public.ts` exposes the checker contract and `Tlc` namespace at `fudokit/checker`. Keep Node, test, and JVM dependencies out of the authoring entry points.
+In [`packages/fudokit/src`](packages/fudokit/src), `index.ts` exposes the `Expr`, `Schema` and `Spec` namespaces and the `Checker` type. Named imports are available from `fudokit/expr`, `fudokit/schema` and `fudokit/spec`. `testing.ts` is the `fudokit/testing` entry point for implementation testing and portable artifacts. `checker-public.ts` exposes the checker contract and the `Tlc` and `TlaTs` namespaces at `fudokit/checker`. Keep Node, test, and JVM dependencies out of the authoring entry points.
 
 - `model/` builds and validates the symbolic model, private fragment state, and decode-only or conformance projections.
 - `tla/` translates that model into TLA+ and a configuration for each query.
 - `tlc/` runs official TLC and decodes its output into a query result.
+- `tla-ts/` runs the optional TLA-ts engine in an isolated worker and decodes its native result.
 - `verification/` runs queries through `Checker` and selects the overall verdict and evidence. A provider reports what happened in one run; it does not decide whether the whole spec passed.
 - `testing/` implements v1 portable wire parsing and canonical SHA-256 identities (`scenario/1`, `history/1`, `model-evidence/1`), bounded case generation, driver execution, and constrained history validation.
 
@@ -60,6 +61,8 @@ Vite+ runs each project's `:task` definitions from its own `vite.config.ts`. Sha
 In `packages/fudokit`, name tests `*.test.ts` and put them in `test/unit/`, `test/runtime/` or `test/consumer/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
 
 To run the official TLC integration and consumer implementation suites, [provision Java 21 and the JAR](packages/fudokit/README.md#operator-setup-and-timeouts) and run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm test`. Set `TLC_JAVA` to select a Java executable instead of `java` on `PATH`. Explicit `Tlc.checker({ java, jar })` options take precedence over the environment. CI runs the JVM cases. Local runs without `TLA2TOOLS_JAR` skip them.
+
+Run `pnpm --filter fudokit verify:tla-ts` for the separate Java-free qualification job. It runs the shared runtime controls and the packed-consumer implementation suite with the pinned optional peer. The TLC package check runs without that peer.
 
 To also run the cross-language Rust interoperability checks (Stage A saved pair and Stage B generated suite validation), build [`packages/fudokit/test/fixtures/payment/rust`](packages/fudokit/test/fixtures/payment/README.md) with Cargo and pass the absolute binary path in `FUDOKIT_PAYMENT_FIXTURE`. Ordinary TypeScript consumers do not need Cargo.
 

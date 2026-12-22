@@ -17,6 +17,7 @@ export default defineConfig({
       'src/Expr.ts',
       'src/Spec.ts',
       'src/schema-public.ts',
+      'src/tla-ts/worker.ts',
       'src/testing.ts',
       'src/bridge.ts',
       'src/model/builder.ts',
@@ -40,6 +41,14 @@ export default defineConfig({
         cache: { input: [...taskInputs], output: ['dist/**'] },
       },
       'verify:package:task': { command: 'bash test/verify-package.sh', cache: false },
+      'verify:tla-ts:task': {
+        dependsOn: ['build:task'],
+        command: [
+          'env TLA2TOOLS_JAR= FUDOKIT_TLA_TS=1 vp test run test/runtime --maxWorkers=2',
+          'bash test/verify-package.sh --tla-ts',
+        ],
+        cache: false,
+      },
       // This independent consumer intentionally does not depend on the Rust SDK.
       'test:fixture': {
         cwd: fixture,

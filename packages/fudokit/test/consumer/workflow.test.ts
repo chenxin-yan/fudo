@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import { Schema, Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker';
+import { Tlc, TlaTs } from 'fudokit/checker';
 import { CaseError, assert, check, canonical } from 'fudokit/testing';
 import { describe, expect, test } from 'vitest';
 
@@ -11,14 +11,15 @@ import { bookingBounds, Guest, Reservation, reservations } from './reservation.t
 import { sqlitePayments } from './sqlite.ts';
 
 const jar = process.env.TLA2TOOLS_JAR;
-if (process.env.CI && !jar) {
+const tlaTs = process.env.FUDOKIT_TLA_TS === '1';
+if (process.env.CI && !jar && !tlaTs) {
   throw new Error('CI requires TLA2TOOLS_JAR for the implementation tests');
 }
-const checker = Tlc.checker();
+const checker = tlaTs ? TlaTs.checker() : Tlc.checker();
 const saved = readFileSync(new URL('../fixtures/payment/scenario.json', import.meta.url), 'utf8');
 const options = { checker, projection: Client, driver: sqlitePayments(transactional) };
 
-describe.skipIf(!jar)('implementation testing', () => {
+describe.skipIf(!jar && !tlaTs)('implementation testing', () => {
   test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
     await expect(assert(Payment(), { ...options, signal, generate: bounds })).resolves.toBeUndefined();
   });

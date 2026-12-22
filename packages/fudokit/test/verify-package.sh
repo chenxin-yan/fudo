@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# pnpm enters the package before running this script. Resolve paths from its caller.
-caller=${INIT_CWD:-$PWD}
-: "${TLA2TOOLS_JAR:?Set TLA2TOOLS_JAR to the official TLC v1.8.0 JAR}"
-[[ "$TLA2TOOLS_JAR" = /* ]] || export TLA2TOOLS_JAR="$caller/$TLA2TOOLS_JAR"
-if [[ ${TLC_JAVA:-java} == */* && $TLC_JAVA != /* ]]; then
-  export TLC_JAVA="$caller/$TLC_JAVA"
+if [[ ${1:-} == --tla-ts ]]; then
+  export FUDOKIT_TLA_TS=1
+  unset TLA2TOOLS_JAR
+else
+  unset FUDOKIT_TLA_TS
+  # pnpm enters the package before running this script. Resolve paths from its caller.
+  caller=${INIT_CWD:-$PWD}
+  : "${TLA2TOOLS_JAR:?Set TLA2TOOLS_JAR to the official TLC v1.8.0 JAR}"
+  [[ "$TLA2TOOLS_JAR" = /* ]] || export TLA2TOOLS_JAR="$caller/$TLA2TOOLS_JAR"
+  if [[ ${TLC_JAVA:-java} == */* && $TLC_JAVA != /* ]]; then
+    export TLC_JAVA="$caller/$TLC_JAVA"
+  fi
 fi
 
 consumer=$(mktemp -d)
@@ -25,7 +31,17 @@ cp test/fixtures/payment/scenario.json "$consumer/fixtures/payment/"
   tar -xzf fudokit-*.tgz --strip-components=1 -C node_modules/fudokit
   test ! -e node_modules/vitest
   test ! -L node_modules/fudokit
-  node --input-type=module -e 'import { Spec } from "fudokit"; import { Payment } from "./consumer/payment.ts"; await Spec.build(Payment())'
+  test ! -e node_modules/tla
+  node --input-type=module <<'JS'
+import { rejects } from 'node:assert/strict';
+import { Spec } from 'fudokit';
+import { TlaTs } from 'fudokit/checker';
+import { Payment } from './consumer/payment.ts';
+const payment = await Spec.build(Payment());
+await rejects(Spec.check(payment, { checker: TlaTs.checker() }), {
+  name: 'CheckerError', message: /Install tla@0\.0\.24/,
+});
+JS
 )
 
 pnpm --filter fudokit deploy --optional --ignore-scripts --frozen-lockfile "$consumer/tools"
@@ -39,6 +55,10 @@ pnpm --filter fudokit deploy --optional --ignore-scripts --frozen-lockfile "$con
     ./node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" --declaration --emitDeclarationOnly rules.ts
     ./node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" --noEmit rules.d.ts
   done
+  # Declarations must work without the optional peer. Only opt in for the Java-free run.
+  if [[ ${FUDOKIT_TLA_TS:-} == 1 ]]; then
+    ln -s ../tools/node_modules/tla node_modules/
+  fi
   # Runtime discovery must collect the suite without launching the JVM.
   JAVA_TOOL_OPTIONS="-Xlog:arguments=trace:file=$PWD/discovery-jvm.log" npm test -- list --no-static-parse --json=collected.json
   grep -Fq 'payment retries' collected.json

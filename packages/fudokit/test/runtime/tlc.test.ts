@@ -58,7 +58,7 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
         trace: [{ state: { n: 0 } }],
       });
       expect(result.evidence._tag).toBe('Tlc');
-      expect(result.evidence.checker.jvm).toContain('version');
+      expect(result.evidence._tag === 'Tlc' && result.evidence.checker.jvm).toContain('version');
       expect(JSON.stringify(result.evidence)).not.toContain('example_marker');
       await expect(check(Positive(true))).rejects.toBeInstanceOf(Spec.InvalidModel);
     } finally {
