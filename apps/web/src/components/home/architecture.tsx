@@ -8,8 +8,8 @@ const tools = [
     role: 'checker',
     wire: 'M0 120H38Q63 120 63 95V45Q63 20 88 20H130',
     choices: [
-      ['Official TLC', 'Reference JVM checker'],
-      ['TLA-ts', 'Pure TypeScript preview'],
+      ['TLC', 'TLA+ checker in Java'],
+      ['TLA-ts', 'TLA+ checker in TypeScript'],
     ],
   },
   {
