@@ -11,6 +11,18 @@ declare const idle: Expression<'idle'>;
 declare const count: Spec.State<number>;
 declare const limit: Spec.Read<number>;
 declare const step: Operand<number>;
+declare const narrowChoice: Expression<'idle'> | Expression<'done'>;
+declare const upper: Spec.State<number, 'upper'>;
+declare const lower: Spec.State<number, 'lower'>;
+declare const high: boolean;
+
+export function increment<T extends number>(x: Expression<T>) {
+  return x.add(1);
+}
+
+export function matches<T extends string>(expected: T, actual: Expression<T>) {
+  return value<T>(expected).eq(actual);
+}
 
 it('chains numeric methods across handles, reads and lifted operands', () => {
   expectTypeOf<Operand<number>>().toEqualTypeOf<Expr.Operand<number>>();
@@ -34,6 +46,10 @@ it('chains numeric methods across handles, reads and lifted operands', () => {
 });
 
 it('preserves literal domains without granting write access', () => {
+  expectTypeOf(count.eq(high ? upper : lower)).toEqualTypeOf<Expression<boolean>>();
+  expectTypeOf(count.neq(high ? lower : upper)).toEqualTypeOf<Expression<boolean>>();
+  // @ts-expect-error A choice of narrower symbolic operands cannot widen their domains.
+  phase.eq(narrowChoice);
   expectTypeOf(phase.eq(prior)).toEqualTypeOf<Expression<boolean>>();
   expectTypeOf(prior.neq('done')).toEqualTypeOf<Expression<boolean>>();
   expectTypeOf(value(phase).inSet(['idle'] as const)).toEqualTypeOf<Expression<boolean>>();

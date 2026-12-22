@@ -1,5 +1,5 @@
 import { Schema, Spec } from 'fudokit';
-import { expect, it } from 'vite-plus/test';
+import { expect, it } from 'vitest';
 
 // The consumer project emits declarations for this inferred rule list.
 export function counterRules({ count }: { readonly count: Spec.State<number> }) {
@@ -8,6 +8,22 @@ export function counterRules({ count }: { readonly count: Spec.State<number> }) 
   const next = { ...view.add(1) };
   return [Spec.init(current.eq(0)), Spec.invariant('Bounded', next.lte(10))];
 }
+
+it('exposes arithmetic only on numeric values at runtime', async () => {
+  const Model = Spec.define('Types', {
+    state: { n: Schema.literals(1, 2), flag: Schema.boolean(), phase: Schema.literals('ready', 'done') },
+    rules: ({ n, flag, phase }) => {
+      expect('add' in n).toBe(true);
+      expect('add' in Spec.read(n)).toBe(true);
+      expect('add' in n.add(1)).toBe(true);
+      expect('add' in flag).toBe(false);
+      expect('add' in Spec.read(phase)).toBe(false);
+      expect('add' in n.eq(1)).toBe(false);
+      return [Spec.init(n.eq(1)), Spec.init(flag.eq(false)), Spec.init(phase.eq('ready'))];
+    },
+  });
+  await Spec.build(Model());
+});
 
 it('keeps symbolic methods on copies of handles, reads and derived values', async () => {
   const Counter = Spec.define('Counter', { state: { count: Schema.natural() }, rules: counterRules });

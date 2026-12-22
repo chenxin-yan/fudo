@@ -1,4 +1,4 @@
-import { assignment, expression, node, operators, term } from './nodes.ts';
+import { assignment, expression, node, operatorsFor, term } from './nodes.ts';
 import type { Expr, Expression, Fairness, Operand, Scalar, State, StateNode, Term, Update } from './nodes.ts';
 import { invalid } from './validate.ts';
 
@@ -6,7 +6,7 @@ const writable = Symbol('writable');
 const view = Symbol('view');
 
 export function handle(state: StateNode) {
-  return Object.freeze({ ...operators, [node]: state, [writable]: state });
+  return Object.freeze({ ...operatorsFor(state), [node]: state, [writable]: state });
 }
 
 function targetOf<A extends Scalar>(target: State<A>) {
@@ -28,8 +28,10 @@ export type Read<A extends Scalar> = Expr<A> & {
   readonly [view]: true;
 };
 
-export function read<A extends Scalar>(target: State<A>): Read<A> {
-  return Object.freeze({ ...operators, [node]: targetOf(target), [view]: true as const });
+export function read<A extends Scalar>(target: State<A>): Read<A>;
+export function read<A extends Scalar>(target: State<A>) {
+  const state = targetOf(target);
+  return Object.freeze({ ...operatorsFor(state), [node]: state, [view]: true as const });
 }
 
 // Plain --strict can infer an omitted view as an optional undefined key.
