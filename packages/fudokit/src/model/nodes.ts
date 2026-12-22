@@ -114,17 +114,16 @@ function binary<A extends Scalar>(op: BinaryOp, left: Expr<Scalar>, right: Opera
 }
 
 // One method implementation for handles, read-only views and calculated values.
-// Only the type surface depends on the scalar domain.
-export class Operators {
-  readonly pipe = pipe;
-
+// Keep methods on the wrapper so a spread copy retains the methods its type promises.
+export const operators = Object.freeze({
+  pipe,
   eq(this: Expr<Scalar>, right: Operand<Scalar>) {
     return binary<boolean>('Eq', this, right);
-  }
+  },
 
   neq(this: Expr<Scalar>, right: Operand<Scalar>) {
-    return expression<boolean>({ _tag: 'Not', operand: term(this.eq(right)) });
-  }
+    return expression<boolean>({ _tag: 'Not', operand: term(binary<boolean>('Eq', this, right)) });
+  },
 
   inSet(this: Expr<Scalar>, set: Range | ReadonlyArray<Scalar>) {
     return expression<boolean>({
@@ -132,40 +131,39 @@ export class Operators {
       operand: term(this),
       set: node in set ? set[node] : Object.freeze({ _tag: 'Values', values: Object.freeze([...set]) }),
     });
-  }
+  },
 
   add(this: Expr<number>, right: Operand<number>) {
     return binary<number>('Add', this, right);
-  }
+  },
 
   sub(this: Expr<number>, right: Operand<number>) {
     return binary<number>('Sub', this, right);
-  }
+  },
 
   mul(this: Expr<number>, right: Operand<number>) {
     return binary<number>('Mul', this, right);
-  }
+  },
 
   lt(this: Expr<number>, right: Operand<number>) {
     return binary<boolean>('Lt', this, right);
-  }
+  },
 
   lte(this: Expr<number>, right: Operand<number>) {
     return binary<boolean>('Lte', this, right);
-  }
+  },
 
   gt(this: Expr<number>, right: Operand<number>) {
     return binary<boolean>('Gt', this, right);
-  }
+  },
 
   gte(this: Expr<number>, right: Operand<number>) {
     return binary<boolean>('Gte', this, right);
-  }
-}
-Object.freeze(Operators.prototype);
+  },
+});
 
 export function expression<A extends Scalar>(value: Term): Expr<A> {
-  return Object.freeze(Object.assign(new Operators(), { [node]: Object.freeze(value) }));
+  return Object.freeze({ ...operators, [node]: Object.freeze(value) });
 }
 
 export type Predicate = Expression | boolean;

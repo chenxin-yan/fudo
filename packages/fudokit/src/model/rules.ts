@@ -1,4 +1,4 @@
-import { assignment, expression, node, Operators, term } from './nodes.ts';
+import { assignment, expression, node, operators, term } from './nodes.ts';
 import type { Expr, Expression, Fairness, Operand, Scalar, State, StateNode, Term, Update } from './nodes.ts';
 import { invalid } from './validate.ts';
 
@@ -6,7 +6,7 @@ const writable = Symbol('writable');
 const view = Symbol('view');
 
 export function handle(state: StateNode) {
-  return Object.freeze(Object.assign(new Operators(), { [node]: state, [writable]: state }));
+  return Object.freeze({ ...operators, [node]: state, [writable]: state });
 }
 
 function targetOf<A extends Scalar>(target: State<A>) {
@@ -29,7 +29,7 @@ export type Read<A extends Scalar> = Expr<A> & {
 };
 
 export function read<A extends Scalar>(target: State<A>): Read<A> {
-  return Object.freeze(Object.assign(new Operators(), { [node]: targetOf(target), [view]: true as const }));
+  return Object.freeze({ ...operators, [node]: targetOf(target), [view]: true as const });
 }
 
 // Plain --strict can infer an omitted view as an optional undefined key.
@@ -48,16 +48,14 @@ export function set<A extends Scalar>(target: State<A>, value: Operand<NoInfer<A
   return update(targetOf(target), term(value));
 }
 
-type Predicate = Expr<boolean>;
-
 // Snapshot the node, not a caller-owned expression wrapper that may be reused.
-function capture(predicate: Predicate): Predicate {
+function capture(predicate: Expr<boolean>): Expr<boolean> {
   return expression<boolean>(predicate?.[node]);
 }
 
 export interface ActionOptions {
   readonly fairness?: Fairness;
-  readonly when?: Predicate;
+  readonly when?: Expr<boolean>;
   readonly updates: ReadonlyArray<Update>;
 }
 
@@ -92,7 +90,7 @@ export const unconditional = Symbol('unconditional');
 export interface ActionRule<Name extends string> {
   readonly kind: 'action';
   readonly name: Name;
-  readonly when: Predicate | typeof unconditional;
+  readonly when: Expr<boolean> | typeof unconditional;
   readonly fairness: Fairness | undefined;
   readonly updates: ReadonlyArray<Update>;
 }
@@ -128,32 +126,32 @@ export function action<Name extends string>(name: Name, options: ActionOptions):
   } as const);
 }
 
-export function init(predicate: Predicate) {
+export function init(predicate: Expr<boolean>) {
   return Object.freeze({ kind: 'init', predicate: capture(predicate) } as const);
 }
 
 /** Permit stuttering at the declared stop, without disabling any ordinary action. */
-export function terminal(predicate: Predicate) {
+export function terminal(predicate: Expr<boolean>) {
   return Object.freeze({ kind: 'terminal', predicate: capture(predicate) } as const);
 }
 
-export function invariant(name: string, predicate: Predicate) {
+export function invariant(name: string, predicate: Expr<boolean>) {
   return Object.freeze({ kind: 'invariant', name, predicate: capture(predicate) } as const);
 }
 
-export function reachable(name: string, predicate: Predicate) {
+export function reachable(name: string, predicate: Expr<boolean>) {
   return Object.freeze({ kind: 'reachable', name, predicate: capture(predicate) } as const);
 }
 
-export function eventually(name: string, predicate: Predicate) {
+export function eventually(name: string, predicate: Expr<boolean>) {
   return Object.freeze({ kind: 'eventually', name, predicate: capture(predicate) } as const);
 }
 
-export function stabilizes(name: string, predicate: Predicate) {
+export function stabilizes(name: string, predicate: Expr<boolean>) {
   return Object.freeze({ kind: 'stabilizes', name, predicate: capture(predicate) } as const);
 }
 
-export function leadsTo(name: string, rule: { readonly when: Predicate; readonly eventually: Predicate }) {
+export function leadsTo(name: string, rule: { readonly when: Expr<boolean>; readonly eventually: Expr<boolean> }) {
   return Object.freeze({
     kind: 'leadsTo',
     name,
