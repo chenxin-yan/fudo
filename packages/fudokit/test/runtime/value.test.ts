@@ -32,7 +32,7 @@ const client = Spec.project(Gate, {
 conformance('value expressions', (check, checker) => {
   it('neither generates nor accepts a command with a lifted false guard', async () => {
     const built = await build(Gate());
-    const boundary = await client.bind(built);
+    const boundary = await client(built);
     const model = modelOf(built);
     const generated = await generateCases(
       model,

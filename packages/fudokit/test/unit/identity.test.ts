@@ -154,7 +154,7 @@ it('includes observation paths, roles, timing, payload bindings and the trusted 
     throw new Error('Expected selectable fields');
   }
   const boundary: Boundary = {
-    ...(await Spec.project(Fleet, { commands: ['Show'], observations: ['host.online'] }).bind(built)),
+    ...(await Spec.project(Fleet, { commands: ['Show'], observations: ['host.online'] })(built)),
     outcomes: { Show: 'atomic' },
     hidden: ['host.Start', 'nodes[0].Start'],
     excluded: ['nodes[1].Start'],

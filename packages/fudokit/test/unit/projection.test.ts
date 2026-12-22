@@ -32,29 +32,29 @@ const client = {
 it('checks scoped membership against each concrete snapshot, not the static name pattern', async () => {
   const projection = Spec.project(Payment, client);
   const built = await Spec.build(Payment(1));
-  const bound = await projection.bind(built);
+  const bound = await projection(built);
   expect(bound.fields.get('pending')?.name).toBe('pending');
   expect(bound.outcomes).toEqual(client.outcomes);
   expect(bound.hidden).toEqual(['replicas[0].Reset']);
   await expect(bound.decodeCommand({ name: 'replicas[0].Reset' })).rejects.toThrow('Unknown command');
-  await expect(projection.bind(Payment(2))).rejects.toThrow('Flush1');
+  await expect(projection(Payment(2))).rejects.toThrow('Flush1');
   const incomplete = Spec.project(Payment, { ...client, excluded: ['Flush2'] });
-  await expect(incomplete.bind(Payment(2))).rejects.toThrow('replicas[1].Reset');
+  await expect(incomplete(Payment(2))).rejects.toThrow('replicas[1].Reset');
   const stale = Spec.project(Payment, { ...client, hidden: ['replicas[1].Reset'] });
-  await expect(stale.bind(built)).rejects.toThrow('replicas[1].Reset');
+  await expect(stale(built)).rejects.toThrow('replicas[1].Reset');
   // @ts-expect-error A private transition is not a command.
   const privateAction = Spec.project(Payment, { ...client, commands: ['replicas[0].Reset'] });
-  await expect(privateAction.bind(built)).rejects.toThrow('replicas[0].Reset');
+  await expect(privateAction(built)).rejects.toThrow('replicas[0].Reset');
   const Pay = [...client.outcomes.Pay, 'replicas[0].Reset'] as const;
   // @ts-expect-error Private work can only be hidden or excluded.
   const privateReply = Spec.project(Payment, { ...client, outcomes: { Pay } });
-  await expect(privateReply.bind(built)).rejects.toThrow('replicas[0].Reset');
+  await expect(privateReply(built)).rejects.toThrow('replicas[0].Reset');
   const mixed = (key: string) => {
     const outcomes = { Pay, [key]: 'atomic' } as const;
     // @ts-expect-error A computed key does not make private completions valid.
     return Spec.project(Payment, { ...client, commands: ['Pay', 'Flush1'], outcomes, excluded: [] });
   };
-  await expect(mixed('Flush1').bind(built)).rejects.toThrow('replicas[0].Reset');
+  await expect(mixed('Flush1')(built)).rejects.toThrow('replicas[0].Reset');
 });
 
 it('allows a different participant to drive a computed root action only when present', async () => {
@@ -69,24 +69,24 @@ it('allows a different participant to drive a computed root action only when pre
       observeAt: 'outcome',
     });
   };
-  const bound = await operator(1).bind(Payment(1));
+  const bound = await operator(1)(Payment(1));
   expectTypeOf<keyof typeof bound.outcomes>().toBeNever();
   await expect(bound.decodeCommand({ name: 'Flush1' })).resolves.toEqual({ name: 'Flush1' });
-  await expect(operator(2).bind(Payment(1))).rejects.toThrow('Flush2');
+  await expect(operator(2)(Payment(1))).rejects.toThrow('Flush2');
 });
 
 it('rejects duplicate classifications even within an outcome list or across commands', async () => {
   const duplicate = Spec.project(Payment, { ...client, outcomes: { Pay: [...client.outcomes.Pay, 'Respond'] } });
-  await expect(duplicate.bind(Payment(1))).rejects.toThrow('Respond');
+  await expect(duplicate(Payment(1))).rejects.toThrow('Respond');
   const shared = Spec.project(Payment, {
     ...client,
     commands: ['Pay', 'Flush1'],
     outcomes: { Pay: client.outcomes.Pay, Flush1: ['LostReply'] },
     excluded: [],
   });
-  await expect(shared.bind(Payment(1))).rejects.toThrow('LostReply');
+  await expect(shared(Payment(1))).rejects.toThrow('LostReply');
   const overlap = Spec.project(Payment, { ...client, hidden: [...client.hidden, 'Flush1'] });
-  await expect(overlap.bind(Payment(1))).rejects.toThrow('Flush1');
+  await expect(overlap(Payment(1))).rejects.toThrow('Flush1');
 });
 
 it('captures the declared roles once and rejects unsupported command bindings', async () => {
@@ -95,7 +95,7 @@ it('captures the declared roles once and rejects unsupported command bindings', 
   const projection = Spec.project(Payment, { ...client, outcomes, hidden });
   hidden.length = 0;
   outcomes.Pay.length = 0;
-  const bound = await projection.bind(Payment(1));
+  const bound = await projection(Payment(1));
   expectTypeOf(bound.outcomes.Pay).toEqualTypeOf<Readonly<typeof outcomes.Pay>>();
   expect(bound.hidden).toEqual(client.hidden);
   expect(bound.outcomes).toEqual(client.outcomes);

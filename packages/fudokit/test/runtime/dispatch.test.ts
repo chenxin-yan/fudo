@@ -37,7 +37,7 @@ class SwitchCommands {
 conformance('method dispatch', (_, checker) => {
   it.each(['class', 'object'])('preserves the %s receiver for payload and bare commands', async kind => {
     const built = await Spec.build(Switch());
-    const scenario = makeScenario(identity(built, await projection.bind(built), '1'), [
+    const scenario = makeScenario(identity(built, await projection(built), '1'), [
       { command: { name: 'Set', payload: true }, control: null },
       { command: { name: 'Clear' }, control: null },
     ]);
