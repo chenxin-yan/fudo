@@ -23,7 +23,7 @@ export type {
   Outcomes,
   Projection,
 } from './model/projection.ts';
-export type { Fairness, State, Update } from './model/nodes.ts';
+export type { Expr, Fairness, State, Update } from './model/nodes.ts';
 export {
   action,
   eventually,

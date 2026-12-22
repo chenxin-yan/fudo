@@ -4,7 +4,18 @@ import type { Domain, InputError, MissingKey, Out } from '../Schema.ts';
 import { checkWrite } from './domain.ts';
 import { checkInitialLiterals, validateInit } from './init.ts';
 import { assignment, declarations, node } from './nodes.ts';
-import type { Action, Expr, Expression, Invariant, Model, State, StateNode, Temporal, Update } from './nodes.ts';
+import type {
+  Action,
+  Expr,
+  Expression,
+  Invariant,
+  Model,
+  Predicate,
+  State,
+  StateNode,
+  Temporal,
+  Update,
+} from './nodes.ts';
 import { captureUpdate, captureUpdates, handle, isRead, unconditional, validateActionKeys } from './rules.ts';
 import type { Rule, Views } from './rules.ts';
 import { bindCallback, entriesOf, invalid, segment, validateTerm } from './validate.ts';
@@ -48,10 +59,10 @@ export class Assembly {
   readonly invariants = new Map<string, Invariant>();
   readonly targets = new Map<string, Invariant>();
   readonly temporal = new Map<string, Temporal>();
-  readonly init: Array<Expression> = [];
+  readonly init: Array<Predicate> = [];
   readonly fields = new Map<string, StateNode>();
   readonly commands = new Set<string>();
-  terminal?: Expression;
+  terminal?: Predicate;
 
   allocate<S extends Fields>(scope: Scope, fields: S): Handles<S>;
   allocate(scope: Scope, fields: Fields) {
@@ -116,9 +127,9 @@ export class Assembly {
     return Object.freeze(exposed);
   }
 
-  predicate(scope: Scope, predicate: Expr<boolean>, at: string) {
+  predicate(scope: Scope, predicate: Expr<boolean>, at: string): Predicate {
     const expression = predicate?.[node];
-    if (!expression) {
+    if (typeof expression !== 'boolean' && (!expression || typeof expression !== 'object')) {
       invalid(at, 'Expected a symbolic predicate');
     }
     validateTerm(this.states, expression, at, qualify(scope, ''));
@@ -157,7 +168,7 @@ export class Assembly {
     }
     this.actions.set(
       name,
-      Object.freeze({ name, ...(guard && { when: guard }), ...(fairness && { fairness }), updates }),
+      Object.freeze({ name, ...(guard !== undefined && { when: guard }), ...(fairness && { fairness }), updates }),
     );
   }
 
@@ -173,7 +184,7 @@ export class Assembly {
         continue;
       }
       if (rule.kind === 'terminal') {
-        if (scope.length || this.terminal) {
+        if (scope.length || this.terminal !== undefined) {
           invalid('terminal', 'Declare one model-wide terminal condition at the root');
         }
         this.terminal = this.predicate(scope, rule.predicate, 'terminal');
@@ -229,7 +240,7 @@ export class Assembly {
     const data = Object.freeze({
       states,
       init: Object.freeze(this.init),
-      ...(this.terminal && { terminal: this.terminal }),
+      ...(this.terminal !== undefined && { terminal: this.terminal }),
       actions: Object.freeze([...this.actions.values()]),
       temporal: Object.freeze([...this.temporal.values()]),
       targets: Object.freeze([...this.targets.values()]),

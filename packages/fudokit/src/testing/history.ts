@@ -53,7 +53,7 @@ function at(index: number): Expression {
 }
 
 function guard(action: Action, gate: Expression): Expression {
-  return action.when ? { _tag: 'And', left: gate, right: action.when } : gate;
+  return action.when !== undefined ? { _tag: 'And', left: gate, right: action.when } : gate;
 }
 
 function monitor(model: Model, boundary: Boundary, history: History, index: number, through: Through) {

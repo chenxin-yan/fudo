@@ -61,7 +61,7 @@ export function generationQuery(
     return { sequence, matches };
   });
   function add(action: Action, guard: Expression, ...updates: Array<Update>) {
-    const when = action.when ? and(guard, action.when) : guard;
+    const when = action.when !== undefined ? and(guard, action.when) : guard;
     actions.push({ ...action, when, updates: [...action.updates, ...updates] });
   }
   const ready = and(eq(pending, false), { _tag: 'Lt', left: count, right: bounds.maxCommands });

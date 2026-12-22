@@ -80,7 +80,7 @@ export function instanceId(built: Built): string {
     states: named(data.states, state => ({ path: statePath(state), domain: state.domain })),
     init: data.init.map(term),
     actions: named(data.actions, action => ({
-      when: action.when ? term(action.when) : null,
+      when: action.when !== undefined ? term(action.when) : null,
       fairness: action.fairness ?? null,
       writes: Object.fromEntries(
         action.updates.map(write => {
@@ -89,7 +89,7 @@ export function instanceId(built: Built): string {
         }),
       ),
     })),
-    terminal: data.terminal ? term(data.terminal) : null,
+    terminal: data.terminal !== undefined ? term(data.terminal) : null,
     invariants: named(data.invariants, rule => term(rule.predicate)),
     targets: named(data.targets, rule => term(rule.predicate)),
     temporal: named(data.temporal, rule => ({

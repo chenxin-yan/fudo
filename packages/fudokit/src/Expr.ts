@@ -3,6 +3,11 @@ import type { BinaryOp, Expr, Operand, Range, Scalar } from './model/nodes.ts';
 
 export type { Expr, Operand, Range };
 
+/** Start a calculation with a concrete value or an operand that may be symbolic. */
+export function value<A extends Scalar>(input: Operand<A>): Expr<A> {
+  return expression<A>(term(input));
+}
+
 function dual<L, R, V>(fn: (left: L, right: R) => V) {
   function apply(right: R): (left: L) => V;
   function apply(left: L, right: R): V;
