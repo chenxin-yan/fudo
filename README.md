@@ -25,7 +25,7 @@ pnpm build:pkgs  # build only the publishable packages
 
 ### Library layout
 
-In [`packages/fudokit/src`](packages/fudokit/src), `index.ts` exposes the `Expr`, `Schema` and `Spec` namespaces and the `Checker` type. Named imports are available from `fudokit/expr`, `fudokit/schema` and `fudokit/spec`. `testing.ts` is the `fudokit/testing` entry point for implementation testing and portable artifacts. `Tlc.ts` is the separate `fudokit/checker/tlc` entry point. Keep Node, test, and JVM dependencies out of the authoring entry points.
+In [`packages/fudokit/src`](packages/fudokit/src), `index.ts` exposes the `Expr`, `Schema` and `Spec` namespaces and the `Checker` type. Named imports are available from `fudokit/expr`, `fudokit/schema` and `fudokit/spec`. `testing.ts` is the `fudokit/testing` entry point for implementation testing and portable artifacts. `checker-public.ts` exposes the checker contract and `Tlc` namespace at `fudokit/checker`. Keep Node, test, and JVM dependencies out of the authoring entry points.
 
 - `model/` builds and validates the symbolic model, private fragment state, and decode-only or conformance projections.
 - `tla/` translates that model into TLA+ and a configuration for each query.
@@ -59,7 +59,7 @@ Vite+ runs each project's `:task` definitions from its own `vite.config.ts`. Sha
 
 In `packages/fudokit`, name tests `*.test.ts` and put them in `test/unit/`, `test/runtime/` or `test/consumer/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
 
-To run the official TLC integration and consumer implementation suites, [provision Java 21 and the JAR](packages/fudokit/README.md#operator-setup-and-timeouts) and run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm test`. Set `TLC_JAVA` to select a Java executable instead of `java` on `PATH`. The test suite passes these settings to `createTlcChecker`; the library does not read them. CI runs the JVM cases. Local runs without `TLA2TOOLS_JAR` skip them.
+To run the official TLC integration and consumer implementation suites, [provision Java 21 and the JAR](packages/fudokit/README.md#operator-setup-and-timeouts) and run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm test`. Set `TLC_JAVA` to select a Java executable instead of `java` on `PATH`. Explicit `Tlc.checker({ java, jar })` options take precedence over the environment. CI runs the JVM cases. Local runs without `TLA2TOOLS_JAR` skip them.
 
 To also run the cross-language Rust interoperability checks (Stage A saved pair and Stage B generated suite validation), build [`packages/fudokit/test/fixtures/payment/rust`](packages/fudokit/test/fixtures/payment/README.md) with Cargo and pass the absolute binary path in `FUDOKIT_PAYMENT_FIXTURE`. Ordinary TypeScript consumers do not need Cargo.
 

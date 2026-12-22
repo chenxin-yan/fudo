@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { createTlcChecker } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 import { parse, validate } from 'fudokit/testing';
 import { describe, expect, it } from 'vite-plus/test';
 
@@ -91,7 +91,7 @@ describe.skipIf(!fixture)('Stage A: Rust input boundary', () => {
 
 const jar = process.env.TLA2TOOLS_JAR;
 describe.skipIf(!jar)('payment interchange', () => {
-  const checker = createTlcChecker({ java: process.env.TLC_JAVA ?? 'java', jar: jar ?? '' });
+  const checker = Tlc.checker();
   const options = { checker, projection: Client, driver: capabilities };
   const validateSaved = (data: string | Uint8Array) => validate(Payment(), { ...options, scenario, history: data });
 

@@ -9,6 +9,7 @@ export interface TlcEvidence {
   readonly timedOut: boolean;
   readonly checker: {
     readonly release: string;
+    readonly jar: string;
     readonly sha256: string;
     readonly version: string | undefined;
     readonly jvm: string;

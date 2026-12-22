@@ -13,11 +13,10 @@ export default defineConfig({
     // Only the subpaths in package.json are public.
     entry: [
       'src/index.ts',
-      'src/Checker.ts',
+      'src/checker-public.ts',
       'src/Expr.ts',
       'src/Spec.ts',
       'src/schema-public.ts',
-      'src/Tlc.ts',
       'src/testing.ts',
       'src/bridge.ts',
       'src/model/builder.ts',
