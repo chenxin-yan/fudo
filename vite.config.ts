@@ -6,9 +6,6 @@ import { taskInputs, typecheck } from './vite.shared.ts';
 // TanStack Start owns this generated file. Check it by regenerating it in CI.
 const routeTree = 'apps/web/src/routeTree.gen.ts';
 
-// Cargo owns incremental builds and the pinned Rust toolchain, not Vite's JS cache.
-const rust = { cwd: 'crates/fudokit', cache: false } as const;
-
 export default defineConfig({
   fmt: {
     singleQuote: true,
@@ -58,25 +55,9 @@ export default defineConfig({
   run: {
     tasks: {
       ...typecheck,
-      'build:task': { ...rust, command: 'cargo build --locked' },
-      'check:rust': {
-        ...rust,
-        command: ['cargo fmt --check', 'cargo clippy --locked --all-targets -- -D warnings'],
-      },
-      'test:task': {
-        ...rust,
-        // Both suites use the same built bridge and launch TLC. Don't run them concurrently.
-        dependsOn: ['fudokit#test:task'],
-        command: [
-          process.env.CI || process.env.TLA2TOOLS_JAR
-            ? 'cargo test --locked -- --include-ignored --test-threads=1'
-            : 'cargo test --locked',
-          'cargo test --locked --lib --features serde_json/arbitrary_precision',
-        ],
-      },
       // Type-aware lint resolves the consumer tests through the package exports.
       'check:task': {
-        dependsOn: ['fudokit#build:task', 'check:rust'],
+        dependsOn: ['fudokit#build:task'],
         command: 'vp check',
         cache: { input: [...taskInputs], output: [] },
       },

@@ -17,6 +17,6 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["*.ts"],
+  "include": ["*.ts", "crates/*/vite.config.ts"],
   "exclude": ["**/node_modules", "**/dist"]
 }

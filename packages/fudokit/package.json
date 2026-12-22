@@ -36,8 +36,9 @@
   },
   "scripts": {
     "build": "vp run build:task",
-    "prepack": "vp pack",
+    "prepack": "vp run --no-cache build:task",
     "test": "vp run test:task",
+    "verify:package": "vp run verify:package:task",
     "check:types": "vp run check:types:task"
   },
   "devDependencies": {

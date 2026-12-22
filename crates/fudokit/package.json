@@ -1,0 +1,14 @@
+{
+  "name": "@fudo/rust",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vp run build:task",
+    "check": "vp run check:task",
+    "test": "vp run test:task",
+    "verify:package": "vp run verify:package:task"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}
