@@ -151,6 +151,7 @@ async function execute(cwd: string, artifacts: Artifacts, options: Options & Che
     timedOut: output.timedOut,
     checker: {
       release: 'v1.8.0',
+      jar: resolve(jar),
       sha256: digest,
       version: messages.find(m => m.code === 2262)?.text,
       jvm: output.stderr.match(/^(?:openjdk|java) version "[^"]+"/mu)?.[0] ?? '',

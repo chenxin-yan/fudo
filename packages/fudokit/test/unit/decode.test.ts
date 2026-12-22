@@ -21,7 +21,15 @@ const deadlock: TlcEvidence = {
     fairness: [],
     names: { states: { v: 'lock' }, strings: { s0: 'open', s1: 'closed' }, actions: { a0: 'Close' }, invariants: {} },
   },
-  checker: { release: 'v1.8.0', sha256: '', version: undefined, jvm: '', command: [], timeoutMs: undefined },
+  checker: {
+    release: 'v1.8.0',
+    jar: 'test.jar',
+    sha256: '',
+    version: undefined,
+    jvm: '',
+    command: [],
+    timeoutMs: undefined,
+  },
   messages: [
     { code: 2114, severity: 1, text: 'Deadlock reached.' },
     { code: 2186, severity: 0, text: 'Finished' },

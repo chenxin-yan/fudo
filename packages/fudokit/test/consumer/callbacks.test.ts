@@ -1,5 +1,5 @@
 import { Expr, Schema, Spec } from 'fudokit';
-import { createTlcChecker } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 const base = {
@@ -109,7 +109,7 @@ it.each(['direct', 'copied'])('never treats an absent optional read as an uncond
   if (!jar) {
     return;
   }
-  const checker = createTlcChecker({ java: process.env.TLC_JAVA ?? 'java', jar });
+  const checker = Tlc.checker();
   const report = await Spec.check(model(true), { checker });
   expect(report._tag).toBe('Deadlock');
 });

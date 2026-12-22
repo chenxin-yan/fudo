@@ -1,23 +1,42 @@
 import { execFile } from 'node:child_process';
 import { getEventListeners } from 'node:events';
 import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import { describe, expect, it, vi } from 'vite-plus/test';
 
+import { Tlc } from '../../src/checker-public.ts';
 import { Expr, Schema, Spec } from '../../src/index.ts';
-import { createTlcChecker } from '../../src/Tlc.ts';
 import { checkWith, tlc, tlcOptions } from './providers.ts';
 import { Retry } from './retry.ts';
 
 vi.mock('node:child_process', { spy: true });
 
 it.each(['', 'missing.jar', 'package.json'])('rejects an unprovisioned or mismatched jar %s', async jar => {
-  const check = checkWith(createTlcChecker({ ...tlcOptions, jar }));
+  const check = checkWith(Tlc.checker({ ...tlcOptions, jar }));
   await expect(check(Retry(true))).rejects.toBeInstanceOf(Spec.CheckerError);
 });
 
 describe.skipIf(!tlcOptions.jar)('official TLC', () => {
   const check = checkWith(tlc);
+
+  it('captures environment defaults when the checker is created and lets explicit paths win', async () => {
+    vi.stubEnv('TLA2TOOLS_JAR', tlcOptions.jar);
+    vi.stubEnv('TLC_JAVA', tlcOptions.java);
+    try {
+      const fromEnv = Tlc.checker();
+      vi.stubEnv('TLA2TOOLS_JAR', 'missing.jar');
+      vi.stubEnv('TLC_JAVA', 'missing-java');
+      const explicit = Tlc.checker(tlcOptions);
+      for (const provider of [fromEnv, explicit]) {
+        const { evidence } = await checkWith(provider)(Retry(true));
+        expect(evidence).toMatchObject({ _tag: 'Tlc', checker: { jar: resolve(tlcOptions.jar) } });
+      }
+      await expect(checkWith(Tlc.checker())(Retry(true))).rejects.toThrow('missing.jar');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('evaluates concrete invariants against actual states and excludes JVM option values from replay', async () => {
     const Positive = Spec.define('Positive', {
       input: Schema.boolean(),
@@ -148,7 +167,7 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
   it('keeps budget exhaustion and JVM failures separate', async () => {
     expect(await check(Retry(true), { timeoutMs: 1 })).toMatchObject({ _tag: 'Inconclusive', reason: 'timeout' });
     for (const java of ['missing-java', 'false', 'java\0']) {
-      const checkJava = checkWith(createTlcChecker({ ...tlcOptions, java }));
+      const checkJava = checkWith(Tlc.checker({ ...tlcOptions, java }));
       await expect(checkJava(Retry(true))).rejects.toBeInstanceOf(Spec.CheckerError);
     }
   });
