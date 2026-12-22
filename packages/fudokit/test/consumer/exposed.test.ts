@@ -1,12 +1,12 @@
 import { Expr, Schema, Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 import { describe, expect, it } from 'vite-plus/test';
 
 import { Gate } from './authoring.ts';
 
 const jar = process.env.TLA2TOOLS_JAR;
 describe.skipIf(!jar)('exposed fragment operations', () => {
-  const checker = Tlc.make({ java: process.env.TLC_JAVA ?? 'java', jar: jar ?? '' });
+  const checker = Tlc.checker();
 
   it('keeps prototype methods and their receiver when capturing a definition', async () => {
     const Part = Spec.fragment({

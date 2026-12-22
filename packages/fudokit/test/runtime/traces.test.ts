@@ -18,7 +18,15 @@ function observation(artifacts: Artifacts): QueryObservation {
       trace: undefined,
       status: 0,
       timedOut: false,
-      checker: { release: 'test', sha256: '', version: undefined, jvm: '', command: [], timeoutMs: undefined },
+      checker: {
+        release: 'test',
+        jar: 'test.jar',
+        sha256: '',
+        version: undefined,
+        jvm: '',
+        command: [],
+        timeoutMs: undefined,
+      },
     },
   };
 }
