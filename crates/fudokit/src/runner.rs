@@ -6,7 +6,7 @@ use std::{
     fmt,
     path::{Path, PathBuf},
     process::Stdio,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
@@ -16,6 +16,7 @@ use tokio::{
 
 const LAUNCH: &str = "import {run} from 'fudokit/testing/bridge'; await run(process.argv[1]);";
 const FRAME_LIMIT: u64 = 16 * 1024 * 1024;
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 pub enum Verdict {
@@ -59,6 +60,7 @@ pub struct Case {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[must_use = "check the verdict or call ensure_passed()"]
 pub struct Report {
     format: String,
     pub verdict: Verdict,
@@ -105,6 +107,61 @@ impl fmt::Display for Report {
 }
 impl std::error::Error for Report {}
 
+/// A bridge failure after the driver completed one or more cases.
+#[derive(Debug)]
+pub struct BridgeError {
+    pub executions: Vec<Execution>,
+    pub cause: Error,
+}
+
+impl fmt::Display for BridgeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "Bridge failed after case {}: {}",
+            self.executions.len(),
+            self.cause
+        )
+    }
+}
+
+impl std::error::Error for BridgeError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(self.cause.as_ref())
+    }
+}
+
+struct Bridge(Child);
+
+impl Bridge {
+    fn wait_for_exit(&mut self, grace: Duration) -> bool {
+        let start = Instant::now();
+        loop {
+            match self.0.try_wait() {
+                Ok(Some(_)) => return true,
+                Ok(None) if start.elapsed() < grace => {
+                    std::thread::sleep(Duration::from_millis(10))
+                }
+                _ => return false,
+            }
+        }
+    }
+}
+
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        // On cancellation exchange has dropped stdin, signalling Node to stop TLC.
+        // Drop cannot await, and a detached task can die with the caller's runtime.
+        // Normally the async path has already reaped Node, so this does not block.
+        if !self.wait_for_exit(SHUTDOWN_GRACE) {
+            let _ = self.0.start_kill();
+            self.wait_for_exit(Duration::from_secs(1));
+        }
+    }
+}
+
+/// Dropping an in-flight check or replay can block for up to three seconds
+/// for bridge cleanup, plus one second to reap an unresponsive bridge.
 pub struct Runner {
     spec: PathBuf,
     node: OsString,
@@ -125,6 +182,8 @@ impl Runner {
         self
     }
 
+    /// Limit each bridge I/O wait (default: 120 seconds), not the driver or
+    /// the whole run. Planning can span several queries before the first frame.
     pub fn io_timeout(mut self, duration: Duration) -> Self {
         self.wait = duration;
         self
@@ -141,7 +200,7 @@ impl Runner {
 
     async fn run<D: Driver>(&self, replay: Option<&Value>) -> Result<Report> {
         let path = self.spec.canonicalize()?;
-        let mut child = Command::new(&self.node)
+        let child = Command::new(&self.node)
             .current_dir(path.parent().ok_or("expected a spec file")?)
             .args(["--input-type=module", "--eval", LAUNCH, "--"])
             .arg(&path)
@@ -150,29 +209,37 @@ impl Runner {
             .stderr(Stdio::inherit())
             .kill_on_drop(true)
             .spawn()?;
-        let result = self.exchange::<D>(&mut child, replay).await;
+        let mut bridge = Bridge(child);
+        let mut executions = Vec::new();
+        let result = self
+            .exchange::<D>(&mut bridge.0, replay, &mut executions)
+            .await;
         // exchange dropped stdin. Let Node abort TLC, await the JVM and remove its
         // working directory before falling back to a hard stop on an unresponsive bridge.
-        if result.is_err()
-            && !matches!(
-                timeout(Duration::from_secs(3), child.wait()).await,
-                Ok(Ok(_))
-            )
-        {
-            let _ = child.kill().await;
+        if result.is_err() && !matches!(timeout(SHUTDOWN_GRACE, bridge.0.wait()).await, Ok(Ok(_))) {
+            let _ = bridge.0.kill().await;
         }
-        result
+        match result {
+            Ok(mut report) => {
+                report.executions = executions;
+                Ok(report)
+            }
+            Err(cause) if !executions.is_empty() => {
+                Err(Box::new(BridgeError { executions, cause }))
+            }
+            Err(error) => Err(error),
+        }
     }
 
     async fn exchange<D: Driver>(
         &self,
         child: &mut Child,
         replay: Option<&Value>,
+        executions: &mut Vec<Execution>,
     ) -> Result<Report> {
         let mut input = child.stdin.take().ok_or("missing bridge stdin")?;
         let mut output = BufReader::new(child.stdout.take().ok_or("missing bridge stdout")?);
-        timeout(self.wait, start(&mut input, replay)).await??;
-        let mut executions = Vec::new();
+        bridge_io(self.wait, start(&mut input, replay)).await?;
         let mut frame = receive(&mut output, self.wait).await?;
         let mut batch = Vec::new();
         while frame["format"] == "scenario/1" {
@@ -222,30 +289,45 @@ impl Runner {
                 Ok(history) => history,
                 Err(mut error) => {
                     error.case_index = executions.len();
-                    error.executions = executions;
+                    error.executions = std::mem::take(executions);
                     return Err(error);
                 }
             };
-            timeout(self.wait, send(&mut input, &history)).await??;
+            let sent = bridge_io(self.wait, send(&mut input, &history)).await;
             executions.push(Execution { scenario, history });
+            sent?;
             frame = receive(&mut output, self.wait).await?;
         }
-        let mut report: Report = serde_json::from_value(frame)?;
+        let report: Report = serde_json::from_value(frame)?;
         if report.verdict == Verdict::Passed && !plans.as_slice().is_empty() {
             return Err("bridge skipped planned scenarios".into());
         }
         drop(input);
         let mut trailing = [0];
-        if timeout(self.wait, output.read(&mut trailing)).await?? != 0 {
+        if bridge_io(self.wait, output.read(&mut trailing)).await? != 0 {
             return Err("unexpected output after final report".into());
         }
-        if !timeout(self.wait, child.wait()).await??.success() {
+        if !bridge_io(self.wait, child.wait()).await?.success() {
             return Err("bridge process failed".into());
         }
-        report.validate(&executions)?;
-        report.executions = executions;
+        report.validate(executions)?;
         Ok(report)
     }
+}
+
+async fn bridge_io<T, E: Into<Error>>(
+    wait: Duration,
+    operation: impl Future<Output = std::result::Result<T, E>>,
+) -> Result<T> {
+    timeout(wait, operation)
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("bridge io_timeout ({wait:?}) elapsed"),
+            )
+        })?
+        .map_err(Into::into)
 }
 
 async fn receive(
@@ -254,7 +336,7 @@ async fn receive(
 ) -> Result<Value> {
     let mut line = Vec::new();
     let mut reader = output.take(FRAME_LIMIT);
-    timeout(wait, reader.read_until(b'\n', &mut line)).await??;
+    bridge_io(wait, reader.read_until(b'\n', &mut line)).await?;
     if line.last() != Some(&b'\n') {
         return Err(
             "truncated or oversized bridge output; check the spec and installed fudokit version"

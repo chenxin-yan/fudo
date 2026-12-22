@@ -1,7 +1,9 @@
+#![doc = include_str!("../README.md")]
+
 mod runner;
 mod wire;
 
-pub use runner::{Case, Execution, Queries, Report, Runner, Status, Verdict, assert};
+pub use runner::{BridgeError, Case, Execution, Queries, Report, Runner, Status, Verdict, assert};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -69,12 +71,19 @@ impl Context<'_> {
         self.control
     }
 
+    /// Call exactly once when the requested control takes effect, never otherwise.
     pub fn fired(&mut self) {
         self.calls += 1;
     }
 }
 
-// Drivers run sequentially on the caller's executor; applications need not be Send.
+/// Maps a specification's commands, controls and observations to an implementation.
+///
+/// The runner calls [`Driver::decode`] for all selected steps before opening any
+/// sessions. Each case gets a fresh [`Driver::setup`], an initial observation and
+/// one observation after each successful command. [`Driver::close`] runs even if
+/// a command or observation returns an error. Sessions run sequentially on the
+/// caller's executor and need not be `Send`.
 pub trait Driver: Sized {
     const REVISION: &'static str;
     type Command;
@@ -245,8 +254,10 @@ impl std::error::Error for CleanupError {
     }
 }
 
-// Runtime failures retain replay inputs separately from the cause. In particular,
-// a failed close does not invalidate observations already read from the driver.
+/// A driver failure with replay inputs and any completed executions.
+///
+/// When only cleanup fails, [`Self::history`] retains the completed history.
+/// Test diagnostics show the cause's display text, so keep it free of sensitive data.
 pub struct DriverError {
     pub case_index: usize,
     pub scenario: String,
@@ -270,6 +281,7 @@ impl fmt::Debug for DriverError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("DriverError")
             .field("case", &(self.case_index + 1))
+            .field("cause", &self.cause.to_string())
             .field("has_history", &self.history.is_some())
             .finish_non_exhaustive()
     }
@@ -279,6 +291,30 @@ impl std::error::Error for DriverError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         Some(self.cause.as_ref())
     }
+}
+
+#[test]
+fn driver_debug_shows_the_cause_without_replay_data() {
+    let error = DriverError {
+        case_index: 0,
+        scenario: "private request".into(),
+        executions: Vec::new(),
+        history: Some(History {
+            format: "history/1",
+            identity: Identity {
+                instance_id: "0".repeat(64),
+                projection_id: "1".repeat(64),
+                revision: "1".into(),
+            },
+            scenario_id: "2".repeat(64),
+            initial: serde_json::json!({"receipt": "private observation"}),
+            attempts: Vec::new(),
+        }),
+        cause: std::io::Error::from(std::io::ErrorKind::ConnectionRefused).into(),
+    };
+    let output = format!("{error:?}");
+    assert!(output.contains(&error.cause.to_string()));
+    assert!(!output.contains("private"));
 }
 
 struct Plan<'a, C> {
@@ -305,6 +341,11 @@ fn plan<'a, D: Driver>(
     })
 }
 
+/// Executes a scenario against an expected identity without Node or a checker.
+///
+/// A successful result is a recorded [`History`], **not** a verdict. To check
+/// a saved scenario against the model, use [`Runner::replay`] and then
+/// [`Report::ensure_passed`].
 pub async fn run<D: Driver>(bytes: &[u8], expected: &Identity) -> Result<History> {
     let value = wire::parse(bytes)?;
     let case = plan::<D>(std::str::from_utf8(bytes)?, &value, Some(expected))?;
