@@ -91,10 +91,7 @@ function nonempty(steps: ReadonlyArray<Step>): steps is readonly [Step, ...Array
   return Array.isArray(steps) && steps.length > 0 && Object.hasOwn(steps, 0);
 }
 
-// The builder erases S and A from Model. Recover them only after checking every
-// occurrence against the declarations of that same instance.
-export function typed<S, A extends string>(model: Model, report: Untyped): Report<S, A>;
-export function typed(model: Model, report: Untyped): Report<unknown, string> {
+export function traceReader(model: Model) {
   const { states, actions } = model[declarations];
   const names = new Set(actions.map(action => action.name));
   const read = decoder(states.map(node => ({ node, path: statePath(node) })));
@@ -132,6 +129,15 @@ export function typed(model: Model, report: Untyped): Report<unknown, string> {
     return Object.freeze([Object.freeze({ state: initial }), ...rest] as const);
   }
 
+  return { trace, names };
+}
+
+// The builder erases S and A from Model. Recover them only after checking every
+// occurrence against the declarations of that same instance.
+export function typed<S, A extends string>(model: Model, report: Untyped): Report<S, A>;
+export function typed(model: Model, report: Untyped): Report<unknown, string> {
+  const { actions } = model[declarations];
+  const { trace, names } = traceReader(model);
   function loop(edge: Loop, length: number): Loop {
     if (edge?._tag === 'Stuttering' && !('action' in edge) && !('toIndex' in edge)) {
       return { _tag: 'Stuttering' };

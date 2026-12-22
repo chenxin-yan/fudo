@@ -1,0 +1,319 @@
+import type { Instance, ActionOf, StateOf } from './model/builder.ts';
+import { build, modelOf } from './model/builder.ts';
+import type { Boundary, Conformance, Outcomes } from './model/projection.ts';
+import { InputError } from './Schema.ts';
+import type { Report as ModelReport } from './Spec.ts';
+import { execute } from './testing/driver.ts';
+import type { Driver, RuntimeDriver, CapabilitiesOf, Outcome } from './testing/driver.ts';
+import { generateCases } from './testing/generate.ts';
+import type { Generation } from './testing/generate.ts';
+import { validateHistory } from './testing/history.ts';
+import type { Validation } from './testing/history.ts';
+import type { Bounds, Capabilities, History, Scenario } from './testing/types.ts';
+import { canonical, identity, prepare, readHistory } from './testing/wire.ts';
+import { checkModel } from './verification/check.ts';
+import type { RunOptions } from './verification/check.ts';
+import { typed } from './verification/traces.ts';
+
+export type { Driver, Generation, Validation, Bounds, History, Scenario };
+export type { ModelEvidence } from './testing/wire.ts';
+export { canonical, parse, scenarioId, modelEvidence, readModelEvidence } from './testing/wire.ts';
+
+export type { CapabilitiesOf };
+export type { Context } from './testing/driver.ts';
+type For<I extends Instance> = Conformance<Awaited<ReturnType<typeof build<I>>>>;
+type Source = Scenario | string | Uint8Array;
+type Goals<P extends Conformance> = {
+  [K in keyof Outcomes<P> & string]: Outcome<K, Outcomes<P>[K]>;
+}[keyof Outcomes<P> & string];
+type Bounded<P extends Conformance> = Omit<Bounds, 'endOn'> & {
+  readonly endOn?: ReadonlyArray<[Goals<P>] extends [never] ? string : Goals<P>>;
+};
+type Select<P extends Conformance = Conformance> =
+  | { readonly generate: Bounded<P>; readonly cases?: never }
+  | { readonly cases: ReadonlyArray<Source>; readonly generate?: never };
+type Options<P extends Conformance, D> = RunOptions & { readonly projection: P; readonly driver: D };
+type External = { readonly scenario: Source; readonly history: History | string | Uint8Array };
+
+export interface Result {
+  readonly scenario: Scenario;
+  readonly status: 'Unattempted' | 'Error' | 'Cancelled' | Validation['_tag'];
+  readonly history?: History;
+  readonly validation?: Validation;
+}
+
+interface Evidence<I extends Instance> {
+  model?: ModelReport<I>;
+  generation?: Generation;
+}
+
+export interface Report<I extends Instance = Instance> extends Readonly<Evidence<I>> {
+  readonly _tag:
+    | 'Passed'
+    | 'Mismatch'
+    | 'Incomplete'
+    | 'Inconclusive'
+    | 'ModelFailed'
+    | 'InvalidInput'
+    | 'Error'
+    | 'Cancelled';
+  readonly scenarios: ReadonlyArray<Scenario>;
+  readonly cases: ReadonlyArray<Result>;
+  readonly queries: Readonly<{ model: number; generation: number; history: number; localization: number }>;
+  readonly gaps: ReadonlyArray<string>;
+  readonly cause?: unknown;
+}
+
+function checkCapabilities(boundary: Boundary, driver: Capabilities) {
+  for (const [name, choices] of Object.entries(driver.inputs ?? {})) {
+    if (!boundary.payloads.includes(name) || !Array.isArray(choices) || !choices.length) {
+      throw new InputError([{ path: ['inputs', name], message: 'Expected choices for a payload command' }]);
+    }
+  }
+  for (const [name, control] of Object.entries(driver.controls ?? {})) {
+    const path = ['controls', name];
+    const { command, aim, attempts } = control;
+    if (!name || !Object.hasOwn(boundary.outcomes, command)) {
+      throw new InputError([{ path, message: 'Expected a named control on a projected command' }]);
+    }
+    const allowed = boundary.outcomes[command];
+    if (aim !== undefined && !(allowed === 'atomic' ? aim === command : allowed?.includes(aim))) {
+      throw new InputError([{ path: [...path, 'aim'], message: 'Unknown completion for this command' }]);
+    }
+    if (
+      !Array.isArray(attempts) ||
+      !attempts.length ||
+      attempts.some((n: number) => !Number.isSafeInteger(n) || n < 1)
+    ) {
+      throw new InputError([{ path: [...path, 'attempts'], message: 'Expected positive attempt positions' }]);
+    }
+  }
+}
+
+function authorize(scenario: Scenario, driver: Capabilities, gaps: Array<string>) {
+  for (const [index, { command, control }] of scenario.steps.entries()) {
+    const { name } = command;
+    const path = ['steps', index];
+    if (Object.hasOwn(command, 'payload')) {
+      const choices = driver.inputs && Object.hasOwn(driver.inputs, name) ? driver.inputs[name] : undefined;
+      if (!choices?.some(input => canonical(input) === canonical(command.payload))) {
+        throw new InputError([
+          { path: [...path, 'command', 'payload'], message: 'Request not authorized by driver inputs' },
+        ]);
+      }
+    }
+    if (control !== null) {
+      const spec = driver.controls && Object.hasOwn(driver.controls, control) ? driver.controls[control] : undefined;
+      if (spec?.command !== name || !spec.attempts.includes(index + 1)) {
+        throw new InputError([{ path: [...path, 'control'], message: 'Control not authorized for this attempt' }]);
+      }
+      if (!driver.supportedControls?.includes(control)) {
+        gaps.push(`Unsupported control: ${control}`);
+      }
+    }
+  }
+}
+
+type Operation =
+  | ({ readonly kind: 'check'; readonly driver: RuntimeDriver } & Select)
+  | { readonly kind: 'generate'; readonly driver: Capabilities; readonly generate: Bounds }
+  | ({ readonly kind: 'validate'; readonly driver: Capabilities } & External);
+
+async function run<I extends Instance>(
+  instance: I,
+  options: Options<For<I>, Capabilities> & Operation,
+): Promise<Report<I>> {
+  const { checker, projection, driver, timeoutMs, signal = new AbortController().signal } = options;
+  const queries = { model: 0, generation: 0, history: 0, localization: 0 };
+  const cases: Array<Result> = [];
+  const gaps: Array<string> = [];
+  const evidence: Evidence<I> = {};
+  const report = (_tag: Report<I>['_tag']): Report<I> => ({
+    _tag,
+    ...evidence,
+    scenarios: cases.map(result => result.scenario),
+    cases,
+    queries,
+    gaps,
+  });
+  function count(kind: keyof typeof queries): RunOptions {
+    return {
+      timeoutMs,
+      signal,
+      checker: {
+        run(artifacts, settings) {
+          queries[kind]++;
+          if (kind === 'history') {
+            kind = 'localization';
+          }
+          return checker.run(artifacts, settings);
+        },
+      },
+    };
+  }
+
+  let active: Result | undefined;
+  let index = 0;
+  try {
+    signal.throwIfAborted();
+    if (typeof checker?.run !== 'function') {
+      throw new InputError([{ path: ['checker'], message: 'Supply an explicit checker' }]);
+    }
+    if (
+      options.kind === 'check' &&
+      ((options.generate === undefined) === (options.cases === undefined) ||
+        (options.cases !== undefined && (!Array.isArray(options.cases) || !options.cases.length)))
+    ) {
+      throw new InputError([{ path: ['cases'], message: 'Supply generate or a nonempty cases list, not both' }]);
+    }
+    if (options.kind === 'generate' && !options.generate) {
+      throw new InputError([{ path: ['generate'], message: 'Supply generation bounds' }]);
+    }
+    const built = await build(instance, { signal });
+    const model = modelOf(built);
+    const boundary = await projection.bind(built);
+    checkCapabilities(boundary, driver);
+    const id = identity(built, boundary, driver.revision);
+    const raw = await checkModel(model, count('model'));
+    evidence.model = typed<StateOf<I>, ActionOf<I>>(model, raw);
+    if (raw._tag !== 'Passed') {
+      return report(raw._tag === 'Inconclusive' ? 'Inconclusive' : 'ModelFailed');
+    }
+
+    let sources: ReadonlyArray<Source>;
+    if (options.kind === 'validate') {
+      sources = [options.scenario];
+    } else if (options.generate !== undefined) {
+      const generation = await generateCases(
+        model,
+        boundary,
+        driver,
+        options.generate,
+        count('generation'),
+        raw.reachability,
+      );
+      evidence.generation = generation;
+      gaps.push(...generation.gaps);
+      sources = generation.sequences.map(steps => ({ format: 'scenario/1', ...id, steps }));
+    } else {
+      sources = options.cases;
+    }
+
+    // Validate and authorize the entire suite before opening even the first session.
+    const plans = [];
+    for (const source of sources) {
+      signal.throwIfAborted();
+      const plan = await prepare(source, id, boundary, signal);
+      authorize(plan.scenario, driver, gaps);
+      plans.push(plan);
+      cases.push({ status: 'Unattempted', scenario: plan.scenario });
+    }
+    signal.throwIfAborted();
+    if (evidence.generation?._tag === 'Inconclusive') {
+      return report('Inconclusive');
+    }
+    if (!plans.length || gaps.length || evidence.generation?._tag === 'Incomplete') {
+      return report('Incomplete');
+    }
+    if (options.kind === 'generate') {
+      return report('Passed');
+    }
+
+    for (const plan of plans) {
+      signal.throwIfAborted();
+      const { scenario } = plan;
+      active = { scenario, status: 'Error' };
+      const history =
+        options.kind === 'validate'
+          ? await readHistory(options.history, scenario, boundary)
+          : await execute(options.driver, plan, boundary, signal);
+      active = { ...active, history };
+      const validation = await validateHistory(model, boundary, history, count('history'));
+      cases[index++] = { scenario, history, validation, status: validation._tag };
+      active = undefined;
+      switch (validation._tag) {
+        case 'Matched':
+          break;
+        case 'Mismatch':
+          return report('Mismatch');
+        case 'Inconclusive':
+          return report('Inconclusive');
+        case 'Unavailable':
+          gaps.push(`Case ${index}, request ${validation.index} unavailable on observed branch`);
+          break;
+      }
+    }
+    return report(gaps.length ? 'Incomplete' : 'Passed');
+  } catch (error) {
+    if (active) {
+      cases[index] = { ...active, status: signal.aborted ? 'Cancelled' : 'Error' };
+    }
+    const tag = signal.aborted
+      ? 'Cancelled'
+      : error instanceof Error && (error.name === 'InputError' || error.name === 'InvalidModel')
+        ? 'InvalidInput'
+        : 'Error';
+    return { ...report(tag), cause: error };
+  }
+}
+
+/** Derive portable inputs without opening application resources. */
+export function generate<I extends Instance, P extends For<I>>(
+  instance: I,
+  options: Options<P, CapabilitiesOf<NoInfer<P>>> & { readonly generate: Bounded<NoInfer<P>> },
+) {
+  return run(instance, { ...options, kind: 'generate' });
+}
+
+/** Check an external history without replaying it. */
+export function validate<I extends Instance, P extends For<I>>(
+  instance: I,
+  options: Options<P, CapabilitiesOf<NoInfer<P>>> & External,
+) {
+  return run(instance, { ...options, kind: 'validate' });
+}
+
+/** Run a bounded suite or replay exactly the supplied inputs. */
+export function check<I extends Instance, P extends For<I>>(
+  instance: I,
+  options: Options<P, Driver<NoInfer<P>>> & Select<NoInfer<P>>,
+) {
+  return run(instance, { ...options, kind: 'check' });
+}
+
+function diagnostic(report: Report) {
+  const index = report.cases.findIndex(c =>
+    report._tag === 'Incomplete' ? c.status === 'Unavailable' : c.status === report._tag,
+  );
+  const result = report.cases[index];
+  if (result?.validation?._tag === 'Mismatch') {
+    const { scenario, validation } = result;
+    const step = scenario.steps[validation.index - 1];
+    return `Case ${index + 1}: ${step?.command.name ?? 'initial state'} mismatch at observation ${validation.index}: ${canonical(validation.observed)}. Replay report.cases[${index}].scenario`;
+  }
+  const model = report.model;
+  if (model && model._tag !== 'Passed') {
+    return `Model ${model._tag}: ${'property' in model ? model.property : model.reason}`;
+  }
+  return `${report._tag}${result ? ` in case ${index + 1}` : ''}: ${report.gaps.join('; ') || 'see report for evidence'}`;
+}
+
+export class CaseError extends Error {
+  readonly report: Report;
+  constructor(report: Report) {
+    super(diagnostic(report), { cause: report.cause });
+    this.name = 'CaseError';
+    this.report = report;
+  }
+}
+
+/** Require success. The exception retains the same report; no checker is rerun. */
+export async function assert<I extends Instance, P extends For<I>>(
+  instance: I,
+  options: Options<P, Driver<NoInfer<P>>> & Select<NoInfer<P>>,
+): Promise<void> {
+  const report = await check(instance, options);
+  if (report._tag !== 'Passed') {
+    throw new CaseError(report);
+  }
+}
