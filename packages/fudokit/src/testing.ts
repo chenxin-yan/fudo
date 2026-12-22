@@ -19,7 +19,7 @@ import { typed } from './verification/traces.ts';
 
 export type { Driver, Generation, Validation, Bounds, History, Scenario, ModelReport };
 export type { Json } from './canonical.ts';
-export type { QueryObservation } from './Checker.ts';
+export type { Evidence, Loop, QueryObservation, Step } from './Checker.ts';
 export type { Scalar } from './model/nodes.ts';
 export { HistoryCheckError } from './testing/history.ts';
 export type { Diagnostic } from './testing/history.ts';
@@ -53,7 +53,7 @@ export interface Result {
   readonly validation?: Validation;
 }
 
-interface Evidence<I extends Instance> {
+interface SuiteEvidence<I extends Instance> {
   model?: ModelReport<I>;
   generation?: Generation;
 }
@@ -61,7 +61,7 @@ interface Evidence<I extends Instance> {
 // Keep inferred reports nameable without exposing the model builder's generic defaults.
 export type AnyInstance = Instance;
 
-export interface Report<I extends Instance = AnyInstance> extends Readonly<Evidence<I>> {
+export interface Report<I extends Instance = AnyInstance> extends Readonly<SuiteEvidence<I>> {
   readonly _tag:
     | 'Passed'
     | 'Mismatch'
@@ -158,7 +158,7 @@ async function run<I extends Instance>(
   const queries = { model: 0, generation: 0, history: 0, localization: 0 };
   const cases: Array<Result> = [];
   const gaps: Array<string> = [];
-  const evidence: Evidence<I> = {};
+  const evidence: SuiteEvidence<I> = {};
   const report = (_tag: Report<I>['_tag']): Report<I> => ({
     _tag,
     ...evidence,
