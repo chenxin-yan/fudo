@@ -337,17 +337,24 @@ let history = run::<Payments>(SCENARIO, &expected).await?;
 // Ok(history) is NOT a model verdict. Check the recorded evidence explicitly,
 // or pass history.to_json()? to Cases.validate in TypeScript.
 assert_eq!(history.initial["commits"], 0);
+assert_eq!(history.initial["receipt"], "none");
+assert_eq!(history.initial["reply"], "none");
 assert_eq!(history.attempts.len(), 2);
-assert_eq!(history.attempts[0].outcome, "LostReply");
-assert_eq!(history.attempts[0].fired.as_deref(), Some("dropReply"));
-assert_eq!(history.attempts[0].observed["commits"], 1);
-assert_eq!(history.attempts[1].outcome, "Respond");
-assert_eq!(history.attempts[1].fired, None);
-assert_eq!(history.attempts[1].observed["commits"], 1);
-assert_eq!(
-    history.attempts[1].observed["reply"],
-    history.attempts[0].observed["receipt"]
-);
+
+let first = &history.attempts[0];
+assert_eq!(first.outcome, "LostReply");
+assert_eq!(first.fired.as_deref(), Some("dropReply"));
+assert_eq!(first.observed["commits"], 1);
+assert_eq!(first.observed["reply"], "none");
+let receipt = &first.observed["receipt"];
+assert!(matches!(receipt.as_str(), Some("r1" | "r2")));
+
+let retry = &history.attempts[1];
+assert_eq!(retry.outcome, "Respond");
+assert_eq!(retry.fired, None);
+assert_eq!(retry.observed["commits"], 1);
+assert_eq!(&retry.observed["receipt"], receipt);
+assert_eq!(&retry.observed["reply"], receipt);
 
 let json = history.to_json()?;
 ```

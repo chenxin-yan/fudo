@@ -52,7 +52,7 @@ export function Install() {
             className="guideLink"
             to="/docs/$"
             params={{ _splat: rust ? 'rust' : 'tlc' }}
-            hash={rust ? 'prerequisites' : 'install-fudokit'}
+            hash={rust ? 'prerequisites' : preview ? 'build-the-source-preview' : 'install-fudokit'}
           >
             {rust ? 'Set up the Rust adapter' : preview ? 'Build the preview' : 'Set up a checker'} →
           </Link>
