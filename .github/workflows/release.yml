@@ -131,8 +131,9 @@ jobs:
           echo "Checking npm fudokit@$npm_version and crates.io fudokit $CRATE_VERSION"
           published=$(npm view "fudokit@$npm_version" version)
           test "$published" = "$npm_version"
-          status=$(bash .github/scripts/crate-status.sh "$CRATE_VERSION")
-          test "$status" = published
+          # Ask Cargo outside the checkout so it cannot resolve the local package.
+          cd "$RUNNER_TEMP" || exit 1
+          cargo info --registry crates-io "fudokit@${CRATE_VERSION:?}"
       - name: Build the website
         run: pnpm --filter web build
       - name: Deploy fudokit.com

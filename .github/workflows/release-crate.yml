@@ -43,7 +43,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the crate version and registry
+      - &check-crate
+        name: Check the crate version and registry
         id: crate
         working-directory: crates/fudokit
         shell: bash
@@ -55,7 +56,15 @@ jobs:
             echo "::error::Requested version does not match fudokit $version"
             exit 1
           fi
-          status=$(bash ../../.github/scripts/crate-status.sh "$version")
+          status=$(curl --fail --silent --show-error --retry 3 --max-time 30 https://index.crates.io/fu/do/fudokit |
+            jq -ser --arg version "$version" '
+              if length == 0 or any(.[]; .name != "fudokit" or (.vers | type) != "string" or (.yanked | type) != "boolean")
+              then error("Invalid crates.io index for fudokit")
+              elif any(.[]; .vers == $version and .yanked)
+              then error("This version of fudokit was yanked; release a new version")
+              elif any(.[]; .vers == $version) then "published"
+              else "pending"
+              end')
           echo "fudokit $version: $status"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "status=$status" >> "$GITHUB_OUTPUT"
@@ -86,19 +95,12 @@ jobs:
         with:
           persist-credentials: false
       # Approval or a retry may arrive after another run published this version.
-      - name: Recheck crates.io before requesting credentials
-        id: registry
-        shell: bash
-        env:
-          VERSION: ${{ needs.candidate.outputs.version }}
-        run: |
-          status=$(bash .github/scripts/crate-status.sh "$VERSION")
-          echo "status=$status" >> "$GITHUB_OUTPUT"
-      - if: steps.registry.outputs.status == 'pending'
+      - *check-crate
+      - if: steps.crate.outputs.status == 'pending'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
       - name: Publish the verified crate
-        if: steps.registry.outputs.status == 'pending'
+        if: steps.crate.outputs.status == 'pending'
         working-directory: crates/fudokit
         run: cargo publish --registry crates-io --locked
         env:
