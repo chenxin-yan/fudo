@@ -70,7 +70,11 @@ To check the bundle without deploying, run `pnpm --filter web build` followed by
 
 **Rust alone:** Run **Release Rust adapter** from `main` with the exact Cargo version. This runs CI independently. Leave `publish` off for verification only. Enable it and approve the environment to publish a missing crate without publishing npm or deploying the site.
 
-**Recovery:** If npm has published, fix the failed prerequisite and rerun the failed jobs on the original release run. If only the registry check or deployment failed, rerun just `deploy-web`. Allow time for registry propagation. Never republish an existing version. A yanked version requires a new version.
+**Recovery:** Check the exact registry versions and the latest successful deployment before retrying. Allow for registry propagation. GitHub reruns use the original commit. If a newer release has deployed, don't rerun an older deployment over it.
+
+- If the npm `publish` job succeeded, fix the downstream failure and rerun only failed jobs. If only the registry check or website deployment failed, rerun just `deploy-web`.
+- If `publish` failed but the npm version exists, don't retry the upload. Check its provenance against the release commit and repair any missing tag or GitHub release. The Rust and web jobs may have been skipped. Verify the intended crate revision before using the manual Rust workflow on `main`. Once both versions are available, deploy the site separately from the verified release commit or wait for the next release.
+- Never republish an existing version. A yanked crate requires a new version.
 
 ### Tests and tooling
 
