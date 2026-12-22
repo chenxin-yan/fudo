@@ -9,11 +9,11 @@
     "tla+",
     "typescript"
   ],
-  "homepage": "https://github.com/chenxin-yan/fudo#readme",
-  "bugs": "https://github.com/chenxin-yan/fudo/issues",
+  "homepage": "https://github.com/chenxin-yan/fudokit#readme",
+  "bugs": "https://github.com/chenxin-yan/fudokit/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chenxin-yan/fudo.git",
+    "url": "git+https://github.com/chenxin-yan/fudokit.git",
     "directory": "packages/fudokit"
   },
   "license": "MIT",

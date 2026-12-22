@@ -4,22 +4,26 @@ Check a Rust implementation against a finite TypeScript model from `cargo test`.
 
 ## Set up the payment example
 
-Use Rust 1.88 or newer and Node.js with TypeScript support (for example, Node 26). The crate's own SQLite tests require Rust 1.89 or newer.
+Use Rust 1.88 or later and Node.js 22.18 or later. The SQLite example in the [Rust guide](https://fudokit.com/docs/rust) requires Rust 1.89 or later.
 
-Before both 0.1.0 packages are published, use a [source checkout](https://github.com/chenxin-yan/fudokit) next to your Rust project. In the checkout, use Node 26.14.0 and pnpm 12.9.0. Run `pnpm install --frozen-lockfile`, then `pnpm --filter fudokit pack --out "$PWD/../fudokit.tgz"`. In your project, run `npm install -D ../fudokit.tgz`. Add these entries to your `Cargo.toml`:
+Install the Node.js bridge in the project containing your TypeScript specification:
+
+```sh
+npm install -D fudokit@0.1.0
+```
+
+Add the Rust adapter and the test dependencies to `Cargo.toml`:
 
 ```toml
 [dev-dependencies]
-fudokit = { path = "../fudokit/crates/fudokit" }
+fudokit = "0.1.0"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
-After publication, use `fudokit = "0.1"` instead of the path and install `fudokit@0.1.0` from npm instead of the tarball.
-
 Set `"type": "module"` in your project's `package.json`. Copy [payment.ts](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/payment.ts), [payment.external.ts](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/payment.external.ts) and [scenario.json](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/fixtures/payment/scenario.json) into `tests/`. Only load trusted spec modules: Node executes their code.
 
-For official TLC, install Java 21 and set `TLA2TOOLS_JAR` to the absolute path of the [official v1.8.0 JAR](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). For the Java-free preview, install `tla@0.0.24` and replace `Tlc` with `TlaTs` in both the import and the checker call in `payment.external.ts`.
+For official TLC, install Java 21 and set `TLA2TOOLS_JAR` to the absolute path of the [official v1.8.0 JAR](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). For TLA-ts without Java, run `npm install -D --save-exact tla@0.0.24` and replace `Tlc` with `TlaTs` in both the import and the checker call in `payment.external.ts`.
 
 ## Check retries
 
