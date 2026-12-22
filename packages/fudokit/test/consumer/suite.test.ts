@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Spec } from 'fudokit';
 import type { Checker } from 'fudokit';
 import { Tlc } from 'fudokit/checker';
-import { check, assert, generate } from 'fudokit/testing';
+import { CaseError, check, assert, generate } from 'fudokit/testing';
 import type { Driver } from 'fudokit/testing';
 import { describe, expect, test } from 'vite-plus/test';
 
@@ -16,6 +16,13 @@ const checker = Tlc.checker();
 const saved = readFileSync(new URL('../fixtures/payment/scenario.json', import.meta.url), 'utf8');
 const driver = sqlitePayments(transactional);
 const options = { checker, driver, projection: Client };
+
+test('includes the checker setup failure in the suite diagnostic', async () => {
+  const broken = Tlc.checker({ jar: 'absent-checker.jar' });
+  const report = await check(Payment(), { ...options, checker: broken, cases: [saved] });
+  expect(report._tag).toBe('Error');
+  expect(new CaseError(report).message).toContain('absent-checker.jar');
+});
 
 test('requires exactly one nonempty case source', async () => {
   const invalid = { ...options, cases: [saved], generate: bounds };

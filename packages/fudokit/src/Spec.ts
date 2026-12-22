@@ -23,7 +23,7 @@ export type {
   Outcomes,
   Projection,
 } from './model/projection.ts';
-export type { Expr, Fairness, State, Update } from './model/nodes.ts';
+export type { Expr, Fairness, Scalar, State, Update } from './model/nodes.ts';
 export {
   action,
   eventually,
@@ -39,11 +39,16 @@ export {
 export type { ActionOptions, ActionRule, Read, Rule } from './model/rules.ts';
 
 export { CheckerError, VerificationError };
+export { ModelCheckError } from './verification/check.ts';
+export type { ModelChecks } from './verification/check.ts';
+export type { Finding, Reachability, Progress } from './verification/report.ts';
 export type { RunOptions };
 export type Report<D extends Typed = Typed> = ModelReport<StateOf<D>, ActionOf<D>>;
 export type Trace<D extends Typed> = ModelTrace<StateOf<D>, ActionOf<D>>;
 export type { Evidence, Step, Loop, CheckOptions } from './Checker.ts';
 export type { Artifacts } from './tla/compile.ts';
+export type { TlcEvidence } from './tlc/evidence.ts';
+export type { TlaTsEvidence } from './tla-ts/evidence.ts';
 
 /** Build one snapshot for all queries. Non-passing verdicts are still reports. */
 export async function check<I extends Instance>(instance: I, options: RunOptions): Promise<Report<I>> {

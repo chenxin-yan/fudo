@@ -1,6 +1,15 @@
 import { Schema, Spec } from 'fudokit';
 import { expect, it } from 'vitest';
 
+export const completedChecks = (error: Spec.ModelCheckError) => error.partial;
+export const safety = (error: Spec.ModelCheckError) => error.partial.safety;
+export const states = (error: Spec.ModelCheckError) =>
+  'trace' in error.partial.safety ? error.partial.safety.trace.map(step => step.state) : [];
+export const provider = (error: Spec.ModelCheckError) =>
+  error.partial.safety.evidence._tag === 'TlaTs' ? error.partial.safety.evidence : undefined;
+export const progress = (error: Spec.ModelCheckError) => error.partial.progress;
+export const targets = (error: Spec.ModelCheckError) => error.partial.reachability;
+
 // The consumer project emits declarations for this inferred rule list.
 export function counterRules({ count }: { readonly count: Spec.State<number> }) {
   const current = { ...count };

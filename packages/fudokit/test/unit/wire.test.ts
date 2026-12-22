@@ -172,6 +172,19 @@ it('isolates the saved request from a mutating validator and an opaque transform
   expect(plan.commands[0]?.payload).toBe(42n);
 });
 
+it('identifies the observation when a number fails wire parsing before decoding', async () => {
+  const boundary = await client(Schema.literals('42'));
+  for (const input of [
+    { ...history, initial: { count: 1.5 } },
+    { ...history, attempts: [first, { ...last, observed: { count: 1.5 } }] },
+  ]) {
+    const index = input.initial.count === 1.5 ? 0 : 2;
+    for (const data of [input, JSON.stringify(input)]) {
+      await expect(readHistory(data, scenario, boundary)).rejects.toThrow(`count: History observation ${index}`);
+    }
+  }
+});
+
 it('reports malformed scenario and history fields at typed paths', async () => {
   const boundary = await client(Schema.literals('42'));
   for (const [patch, path] of [
@@ -190,11 +203,14 @@ it('reports malformed scenario and history fields at typed paths', async () => {
   for (const [patch, path] of [
     [{ scenarioId: 'stale' }, ['scenarioId']],
     [{ initial: {} }, ['initial', 'count']],
+    [{ initial: { count: -1 } }, ['initial', 'count']],
+    [{ initial: { count: 'private' } }, ['initial', 'count']],
     [{ attempts: [first] }, ['attempts']],
     [{ attempts: [first, first] }, ['attempts', 1, 'attempt']],
     [{ attempts: [{ ...first, command: { name: 'Pay', payload: 42 } }, last] }, ['attempts', 0, 'command']],
     [{ attempts: [{ ...first, fired: null }, last] }, ['attempts', 0, 'fired']],
     [{ attempts: [first, { ...last, observed: {} }] }, ['attempts', 1, 'observed', 'count']],
+    [{ attempts: [first, { ...last, observed: { count: 2_147_483_648 } }] }, ['attempts', 1, 'observed', 'count']],
     [{ attempts: [first, { ...last, outcome: 'Pay' }] }, ['attempts', 1, 'outcome']],
   ] as const) {
     await expect(readHistory({ ...history, ...patch }, scenario, boundary)).rejects.toMatchObject({

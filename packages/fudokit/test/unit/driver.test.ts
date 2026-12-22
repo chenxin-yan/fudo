@@ -166,7 +166,7 @@ it.each(['return', 'resolve'])('does not credit a hook queued after handler %s',
   expect(opened.close).toHaveBeenCalledOnce();
 });
 
-it.each(['observe', 'close'])('rejects a late hook recorded during %s', async phase => {
+it.each(['observe', 'invalid read', 'close'])('rejects a late hook recorded during %s', async phase => {
   const opened = session();
   let fire: (() => void) | undefined;
   opened.commands.Add.mockImplementation((_, context) => {
@@ -174,10 +174,10 @@ it.each(['observe', 'close'])('rejects a late hook recorded during %s', async ph
     fire = context.fired;
     return 'Saved';
   });
-  if (phase === 'observe') {
-    opened.observe.mockImplementation(() => {
+  if (phase !== 'close') {
+    opened.observe.mockImplementation(completion => {
       fire?.();
-      return { count: 0 };
+      return { count: completion && phase === 'invalid read' ? -1 : 0 };
     });
   } else {
     opened.close.mockImplementation(() => fire?.());
@@ -288,11 +288,34 @@ it('fails on cleanup alone and still retains the complete record', async () => {
   expect(opened.close).toHaveBeenCalledOnce();
 });
 
-it('validates snapshots before dispatching more work and closes after a failed read', async () => {
+it.each([-1, 2_147_483_648])('stops before the next command on an invalid count of %i', async count => {
   const opened = session();
-  opened.observe.mockReturnValueOnce({ count: 0 }).mockReturnValueOnce({ count: -1 });
-  await expect(run(() => opened)).rejects.toThrow('count');
+  const cleanup = new Error('busy');
+  opened.close.mockRejectedValue(cleanup);
+  opened.observe.mockReturnValueOnce({ count: 0 }).mockReturnValueOnce({ count });
+  const result = run(() => opened);
+  await expect(result).rejects.toBeInstanceOf(Spec.InputError);
+  await expect(result).rejects.toMatchObject({
+    issues: [{ path: ['attempts', 0, 'observed', 'count'] }],
+    cause: expect.any(Spec.InputError),
+    initial: { count: 0 },
+    attempts: [],
+    pending: { attempt: 1, control: 'delay', calls: 1 },
+    cleanup: { cause: cleanup },
+  });
   expect(opened.commands.close).not.toHaveBeenCalled();
+  expect(opened.close).toHaveBeenCalledOnce();
+});
+
+it('treats an exception from the observer as a driver failure even if it throws an InputError', async () => {
+  const opened = session();
+  const cause = new Spec.InputError([{ message: 'application error' }]);
+  opened.observe.mockRejectedValue(cause);
+  await expect(run(() => opened)).rejects.toMatchObject({
+    _tag: 'DriverError',
+    message: 'Observation 0 rejected',
+    cause,
+  });
   expect(opened.close).toHaveBeenCalledOnce();
 });
 

@@ -129,15 +129,6 @@ export function traceReader(model: Model) {
     return Object.freeze([Object.freeze({ state: initial }), ...rest] as const);
   }
 
-  return { trace, names };
-}
-
-// The builder erases S and A from Model. Recover them only after checking every
-// occurrence against the declarations of that same instance.
-export function typed<S, A extends string>(model: Model, report: Untyped): Report<S, A>;
-export function typed(model: Model, report: Untyped): Report<unknown, string> {
-  const { actions } = model[declarations];
-  const { trace, names } = traceReader(model);
   function loop(edge: Loop, length: number): Loop {
     if (edge?._tag === 'Stuttering' && !('action' in edge) && !('toIndex' in edge)) {
       return { _tag: 'Stuttering' };
@@ -152,6 +143,15 @@ export function typed(model: Model, report: Untyped): Report<unknown, string> {
     return { _tag: 'Cycle', action, toIndex };
   }
 
+  return { trace, loop };
+}
+
+// The builder erases S and A from Model. Recover them only after checking every
+// occurrence against the declarations of that same instance.
+export function typed<S, A extends string>(model: Model, report: Untyped): Report<S, A>;
+export function typed(model: Model, report: Untyped): Report<unknown, string> {
+  const { actions } = model[declarations];
+  const { trace, loop } = traceReader(model);
   // makeReport shares the deciding run's path with the summary. Keep one
   // snapshot of that counterexample, including when it is very long.
   const decisive =

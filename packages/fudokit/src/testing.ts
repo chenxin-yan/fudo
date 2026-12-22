@@ -1,3 +1,4 @@
+import { CheckerError } from './Checker.ts';
 import type { Instance, ActionOf, StateOf } from './model/builder.ts';
 import { build, modelOf } from './model/builder.ts';
 import type { Boundary, Conformance, Outcomes } from './model/projection.ts';
@@ -10,7 +11,7 @@ import type { Generation } from './testing/generate.ts';
 import { validateHistory } from './testing/history.ts';
 import type { Validation } from './testing/history.ts';
 import type { Bounds, Capabilities, History, Scenario } from './testing/types.ts';
-import { canonical, identity, prepare, readHistory } from './testing/wire.ts';
+import { canonical, identity, ObservationError, prepare, readHistory } from './testing/wire.ts';
 import { diagnostic as modelDiagnostic } from './verification/assert.ts';
 import { checkModel } from './verification/check.ts';
 import type { RunOptions } from './verification/check.ts';
@@ -23,7 +24,11 @@ export type { Fairness, Scalar } from './model/nodes.ts';
 export type { TlaTsEvidence } from './tla-ts/evidence.ts';
 export type { Artifacts } from './tla/compile.ts';
 export type { TlcEvidence } from './tlc/evidence.ts';
+export { HistoryCheckError } from './testing/history.ts';
 export type { Diagnostic } from './testing/history.ts';
+export { ModelCheckError } from './verification/check.ts';
+export type { ModelChecks } from './verification/check.ts';
+export type { Finding, Progress, Reachability } from './verification/report.ts';
 export type { Attempt, Input, Request, Search } from './testing/types.ts';
 export type { ModelEvidence } from './testing/wire.ts';
 export { canonical, parse, scenarioId, modelEvidence, readModelEvidence } from './testing/wire.ts';
@@ -338,10 +343,12 @@ export function check<I extends Instance, P extends For<I>>(
 }
 
 function diagnostic(report: Report) {
-  const index = report.cases.findIndex(c =>
-    report._tag === 'Incomplete' ? c.status === 'Unavailable' : c.status === report._tag,
-  );
+  const status = report._tag === 'Incomplete' ? 'Unavailable' : report._tag === 'InvalidInput' ? 'Error' : report._tag;
+  const index = report.cases.findIndex(c => c.status === status);
   const result = report.cases[index];
+  if (result && report._tag === 'InvalidInput' && report.cause instanceof ObservationError) {
+    return `InvalidInput in case ${index + 1}: ${report.cause.message}`;
+  }
   if (result?.validation?._tag === 'Mismatch') {
     const { scenario, validation } = result;
     const step = scenario.steps[validation.index - 1];
@@ -351,7 +358,8 @@ function diagnostic(report: Report) {
   if (model && model._tag !== 'Passed') {
     return `Model ${modelDiagnostic(model)}`;
   }
-  return `${report._tag}${result ? ` in case ${index + 1}` : ''}: ${report.gaps.join('; ') || 'see report for evidence'}`;
+  const detail = report.cause instanceof CheckerError ? report.cause.message : report.gaps.join('; ');
+  return `${report._tag}${result ? ` in case ${index + 1}` : ''}: ${detail || 'see report for evidence'}`;
 }
 
 export class CaseError extends Error {

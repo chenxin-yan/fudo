@@ -3,6 +3,8 @@ import type {
   CaseError,
   Diagnostic,
   History,
+  HistoryCheckError,
+  ModelCheckError,
   ModelEvidence,
   QueryObservation,
   Report,
@@ -11,6 +13,17 @@ import type {
 } from 'fudokit/testing';
 
 // Leave return types inferred: a downstream package must be able to emit and read these declarations.
+export const partialModel = (error: ModelCheckError) => error.partial;
+export const partialHistory = (error: HistoryCheckError) => error.partial;
+export const fullEvidence = (error: HistoryCheckError) => error.partial.full.evidence;
+export const fullArtifacts = (error: HistoryCheckError) => error.partial.full.evidence.artifacts;
+export const fairness = (error: ModelCheckError) => error.partial.progress[0]?.fairness;
+export const provider = (error: HistoryCheckError) =>
+  error.partial.full.evidence._tag === 'Tlc' ? error.partial.full.evidence : undefined;
+export const modelTrace = (error: ModelCheckError) =>
+  'trace' in error.partial.safety ? error.partial.safety.trace : undefined;
+export const loop = (error: ModelCheckError) =>
+  'loop' in error.partial.safety ? error.partial.safety.loop : undefined;
 export const wire = parse('{}');
 export const steps = (scenario: Scenario) => scenario.steps;
 export const attempts = (history: History) => history.attempts;

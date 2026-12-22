@@ -1,12 +1,11 @@
 import { CheckerError } from '../Checker.ts';
 import type { Step } from '../Checker.ts';
-import { literalError } from '../model/domain.ts';
 import { assignment, declarations } from '../model/nodes.ts';
 import type { Action, Expression, Model, StateNode } from '../model/nodes.ts';
 import type { Boundary } from '../model/projection.ts';
 import { InputError } from '../Schema.ts';
 import { compile } from '../tla/compile.ts';
-import { checkQuery } from '../verification/check.ts';
+import { checkQuery, onQueryError, QueryError } from '../verification/check.ts';
 import type { RunOptions } from '../verification/check.ts';
 import { traceReader } from '../verification/traces.ts';
 import type { Trace } from '../verification/traces.ts';
@@ -20,6 +19,8 @@ export interface Diagnostic {
   readonly index: number;
   readonly result: Query;
 }
+
+export class HistoryCheckError extends QueryError<Pick<Validation, 'full' | 'diagnostics'>> {}
 
 export type Validation = {
   readonly full: Query;
@@ -75,8 +76,8 @@ function monitor(model: Model, boundary: Boundary, history: History, index: numb
     let when: Expression | undefined;
     for (const [key, field] of boundary.fields) {
       const value = observed[key];
-      if (value === undefined || literalError(value, key)) {
-        throw new InputError([{ path: [key], message: 'Expected a representable observation' }]);
+      if (value === undefined) {
+        throw new InputError([{ path: [key], message: 'Missing observation' }]);
       }
       const matches: Expression = { _tag: 'Eq', left: field, right: value };
       when = when ? { _tag: 'And', left: when, right: matches } : matches;
@@ -171,14 +172,21 @@ export async function validateHistory(
     return { ...evidence(), _tag: 'Inconclusive', stop: full };
   }
 
+  async function diagnose(index: number, through: Through) {
+    const result = await query(index, through).catch(
+      onQueryError(options.signal, cause => new HistoryCheckError(`${through} ${index}`, { full, diagnostics }, cause)),
+    );
+    diagnostics.push({ index, through, result });
+    return result;
+  }
+
   // Every prefix of a match also matches. Search from Init each time: a witness for a
   // shorter prefix can make different hidden choices than the path we need later.
   let low = -1;
   let previous: Trace<unknown, string> | undefined;
   while (high - low > 1) {
     const index = Math.ceil((low + high) / 2);
-    const result = await query(index, 'observation');
-    diagnostics.push({ index, through: 'observation', result });
+    const result = await diagnose(index, 'observation');
     if (result._tag === 'Witness') {
       low = index;
       previous = result.trace;
@@ -193,8 +201,7 @@ export async function validateHistory(
   if (!attempt || !previous) {
     return { ...evidence(), _tag: 'Mismatch', index: 0, reason: 'initial', observed: history.initial };
   }
-  const result = await query(high, 'request');
-  diagnostics.push({ index: high, through: 'request', result });
+  const result = await diagnose(high, 'request');
   const failure = { ...evidence(), index: high, observed: attempt.observed, previous };
   if (result._tag === 'Passed') {
     return { ...failure, _tag: 'Unavailable', reason: 'request' };

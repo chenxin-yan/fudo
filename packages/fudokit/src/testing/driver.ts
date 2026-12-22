@@ -1,7 +1,7 @@
 import type { Boundary, Command, Conformance, Encoded, Observation, Outcomes } from '../model/projection.ts';
 import { bindCallback } from '../model/validate.ts';
 import type { Attempt, Capabilities, Control, History, Observation as Snapshot, Prepared, Request } from './types.ts';
-import { scenarioId } from './wire.ts';
+import { ObservationError, readObservation, scenarioId } from './wire.ts';
 
 type Result<T> = T | Promise<T>;
 
@@ -71,17 +71,6 @@ async function call<T>(label: string, run: () => Result<T>): Promise<T> {
   }
 }
 
-function isSnapshot(value: unknown): value is Snapshot {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.values(value).every(
-      field => typeof field === 'string' || typeof field === 'number' || typeof field === 'boolean',
-    )
-  );
-}
-
 async function observe(
   session: Session,
   boundary: Boundary,
@@ -89,14 +78,10 @@ async function observe(
   completion: Parameters<Session['observe']>[0],
 ) {
   signal.throwIfAborted();
-  const label = `Observation ${completion?.attempt ?? 0}`;
-  const value = await call(label, () => session.observe(completion));
+  const index = completion?.attempt ?? 0;
+  const value = await call(`Observation ${index}`, () => session.observe(completion));
   signal.throwIfAborted();
-  const decoded = await boundary.decodeObservation(value);
-  if (!isSnapshot(decoded)) {
-    throw new Error(`${label} is not a scalar record`);
-  }
-  return decoded;
+  return readObservation(boundary, value, 'Live', index);
 }
 
 function isHandler(value: unknown): value is (...args: Array<unknown>) => Result<string> {
@@ -198,7 +183,7 @@ export async function execute(
     }
   } catch (error) {
     if (!signal.aborted || error !== signal.reason) {
-      failure = error instanceof Error ? error : new Error('Driver failed', { cause: error });
+      failure ??= error instanceof Error ? error : new Error('Driver failed', { cause: error });
     }
   } finally {
     if (session) {
@@ -210,6 +195,9 @@ export async function execute(
     }
   }
 
+  if (failure instanceof ObservationError && !signal.aborted) {
+    throw Object.assign(failure, { initial, attempts, pending, cleanup });
+  }
   const primary = failure ?? cleanup ?? (signal.aborted && initial ? new Error('Case cancelled') : undefined);
   if (primary) {
     throw Object.assign(new Error(primary.message, { cause: signal.aborted ? signal.reason : primary.cause }), {

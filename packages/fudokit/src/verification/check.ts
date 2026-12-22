@@ -7,6 +7,7 @@ import { compile } from '../tla/compile.ts';
 import type { Artifacts } from '../tla/compile.ts';
 import { makeReport, observation } from './report.ts';
 import type { Finding, Progress, Reachability, Report } from './report.ts';
+import { traceReader } from './traces.ts';
 
 type Witness = QueryObservation & { readonly _tag: 'Witness'; readonly trace: ReadonlyArray<Step> };
 
@@ -88,15 +89,58 @@ export interface RunOptions extends CheckOptions {
   readonly checker: Checker;
 }
 
+/** Completed queries only. The failed query has no finding or verdict. */
+export class QueryError<P> extends CheckerError {
+  readonly partial: P;
+
+  constructor(query: string, partial: P, cause: unknown) {
+    const detail = cause instanceof CheckerError ? ': ' + cause.message : '';
+    super({ message: `Failed to check ${query}${detail}` }, { cause });
+    this.partial = partial;
+  }
+}
+
+/** Provider paths use flat state keys, before model-specific trace decoding. */
+export type ModelChecks = Pick<Report, 'safety' | 'reachability' | 'progress'>;
+
+export class ModelCheckError extends QueryError<ModelChecks> {}
+
+export function onQueryError(signal: AbortSignal | undefined, wrap: (cause: unknown) => CheckerError) {
+  return (cause: unknown): never => {
+    signal?.throwIfAborted();
+    if (cause instanceof Error && (cause.name === 'InvalidModel' || cause.name === 'InputError')) {
+      throw cause;
+    }
+    throw wrap(cause);
+  };
+}
+
 export async function checkModel(model: Model, { checker, ...options }: RunOptions): Promise<Report> {
-  const safety = await checkQuery(compile(model), checker, options);
+  const reader = traceReader(model);
+  // Partial errors expose raw provider results before the final typed report is
+  // assembled. Check each path before admitting it to the completed prefix.
+  async function query(artifacts: Artifacts) {
+    const result = await checkQuery(artifacts, checker, options);
+    if ('trace' in result) {
+      reader.trace(result.trace, result._tag === 'Violation' && result.reason === 'schema');
+      if (result._tag === 'Violation' && result.reason === 'temporal') {
+        reader.loop(result.loop, result.trace.length);
+      }
+    }
+    return result;
+  }
+
+  const safety = await query(compile(model));
   if (safety._tag === 'Witness') {
     throw new CheckerError({ message: 'Unexpected witness during safety checking' });
   }
   const reachability: Array<Reachability> = [];
+  const progress: Array<Progress> = [];
+  const partial = { safety, reachability, progress };
+  const failed = (label: string) => onQueryError(options.signal, cause => new ModelCheckError(label, partial, cause));
   // A witness ends its own search early. It must never stop the safety run.
   for (const target of model[declarations].targets) {
-    const result = await checkQuery(compile(model, target), checker, options);
+    const result = await query(compile(model, target)).catch(failed(`reachability ${target.name}`));
     const search = { name: target.name, ...observation(result) };
     if (result._tag === 'Witness') {
       reachability.push({ ...search, _tag: 'Reached', witness: result.trace });
@@ -106,10 +150,9 @@ export async function checkModel(model: Model, { checker, ...options }: RunOptio
       reachability.push({ ...search, _tag: 'Inconclusive', stop: result });
     }
   }
-  const progress: Array<Progress> = [];
   for (const property of model[declarations].temporal) {
     const artifacts = compile(model, property);
-    const result = await checkQuery(artifacts, checker, options);
+    const result = await query(artifacts).catch(failed(`progress ${property.name}`));
     if (result._tag === 'Witness') {
       throw new CheckerError({ message: 'Unexpected witness during progress checking' });
     }
