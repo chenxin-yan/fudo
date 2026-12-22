@@ -1,0 +1,286 @@
+/* Fumadocs mounts dialogs outside the page layout. Theme them at the root. */
+:root {
+  --color-fd-background: #fff;
+  --color-fd-foreground: var(--ink);
+  --color-fd-muted: var(--soft);
+  --color-fd-muted-foreground: var(--sub);
+  --color-fd-card: var(--soft);
+  --color-fd-card-foreground: var(--ink);
+  --color-fd-border: var(--rule);
+  --color-fd-primary: var(--hot);
+  --color-fd-primary-foreground: white;
+  --color-fd-secondary: #eff1ee;
+  --color-fd-secondary-foreground: var(--ink);
+  --color-fd-popover: white;
+  --color-fd-popover-foreground: var(--ink);
+  --color-fd-accent: #e9ede9;
+  --color-fd-accent-foreground: var(--ink);
+  --color-fd-ring: var(--hot);
+  --docs-selected: #ffede4;
+}
+
+.dark {
+  --color-fd-background: #171a19;
+  --color-fd-foreground: #f8f9f6;
+  --color-fd-muted: #202523;
+  --color-fd-muted-foreground: #b5bfb9;
+  --color-fd-card: #202523;
+  --color-fd-card-foreground: var(--color-fd-foreground);
+  --color-fd-border: #383f3b;
+  --color-fd-primary: #ff986d;
+  --color-fd-primary-foreground: var(--ink);
+  --color-fd-secondary: #292f2d;
+  --color-fd-secondary-foreground: var(--color-fd-foreground);
+  --color-fd-popover: #202523;
+  --color-fd-popover-foreground: var(--color-fd-foreground);
+  --color-fd-accent: #303733;
+  --color-fd-accent-foreground: var(--color-fd-foreground);
+  --color-fd-ring: var(--color-fd-primary);
+  --docs-selected: #42291f;
+}
+
+/* Keep the sidebar at the window edge instead of folding the outer gutter into it. */
+#nd-docs-layout {
+  --fd-layout-width: 100%;
+  max-width: 108rem;
+}
+
+@media (min-width: 96rem) {
+  #nd-docs-layout {
+    --fd-sidebar-width: 19rem;
+    --fd-toc-width: 19rem;
+  }
+}
+
+.docs-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: -0.052em;
+  color: var(--color-fd-foreground);
+}
+
+.docs-wordmark svg {
+  width: 1.55rem;
+  color: var(--accent);
+}
+
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active='true'] {
+  font-weight: 500;
+  color: var(--color-fd-primary);
+  background: var(--docs-selected);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+#nd-sidebar,
+#nd-sidebar-mobile,
+#nd-toc {
+  font-size: 0.9375rem;
+}
+
+#nd-toc a[data-active='true'],
+#toc-title {
+  font-weight: 500;
+}
+
+#toc-title {
+  color: var(--color-fd-foreground);
+}
+
+[data-fd-search-dialog-input] {
+  caret-color: var(--color-fd-primary);
+  font-size: 1.0625rem;
+}
+
+[role='dialog']:has([data-fd-search-dialog-input]) [role='option'][aria-selected='true'] {
+  background: var(--docs-selected);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+#nd-page:not([data-full='true']) {
+  max-width: 64rem;
+  gap: 1.6rem;
+}
+
+.docs-heading {
+  padding-bottom: 1.35rem;
+  border-bottom: 1px solid var(--color-fd-border);
+}
+
+.docs-heading h1 {
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.052em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.docs-heading h1 span {
+  color: var(--accent);
+}
+
+.docs-heading p {
+  margin: 0.85rem 0 0;
+  font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+  line-height: 1.48;
+  text-wrap: pretty;
+}
+
+.docs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.15rem;
+}
+
+.docs-actions button {
+  min-height: 2.125rem;
+  padding-inline: 0.7rem;
+  background: var(--color-fd-background);
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.875rem;
+}
+
+.docs-actions button:hover {
+  background: var(--color-fd-card);
+  color: var(--color-fd-foreground);
+}
+
+.docs-prose {
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  line-height: 1.68;
+  overflow-wrap: anywhere;
+}
+
+.docs-prose :is(h2, h3, h4) {
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  margin-block: 1.65em 0.65em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.docs-prose h2 {
+  font-size: 1.65em;
+}
+
+.docs-prose h3 {
+  font-size: 1.28em;
+}
+
+.docs-prose :is(p, li, td) a {
+  color: var(--color-fd-primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.19em;
+}
+
+.docs-prose :is(p, li, td) a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.docs-prose :not(pre) > code {
+  font-size: 0.84em;
+  background: var(--color-fd-card);
+  border-color: var(--color-fd-border);
+  padding: 0.08em 0.32em;
+}
+
+.docs-prose table {
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+
+.docs-prose th {
+  font-weight: 500;
+  background: var(--color-fd-card);
+}
+
+.docs-prose :is(th, td) {
+  padding: 0.65em 0.85em;
+  overflow-wrap: normal;
+}
+
+/* Keep Shiki's dark token colors and the copy action legible in either page theme. */
+.docs-prose figure.shiki {
+  margin-block: 1.4rem;
+  background: var(--graphite);
+  border-color: #383f3b;
+  color: #f8f9f6;
+  --color-fd-muted-foreground: #c4ccc7;
+  --color-fd-border: #383f3b;
+  --color-fd-accent: #383f3b;
+  --color-fd-accent-foreground: #fff;
+  --color-fd-ring: #ff986d;
+}
+
+.docs-prose figure.shiki figcaption {
+  font: 0.8125rem var(--font-mono);
+}
+
+#nd-page figure.shiki code span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+
+  /* Keep the fallback through minification in browsers without relative colors. */
+  @supports (color: oklch(from red max(l, 0.68) c h)) {
+    color: oklch(from var(--shiki-dark) max(l, 0.68) c h);
+  }
+}
+
+/* Let the page scroll through long examples. Keep wide lines scrollable in the block. */
+.docs-prose figure.shiki .fd-scroll-container {
+  max-height: none;
+}
+
+.docs-prose figure.shiki pre {
+  font: clamp(0.8125rem, 1vw, 0.90625rem)/1.75 var(--font-mono);
+}
+
+.docs-prose figure.shiki:not(:has(figcaption)):has(button) .fd-scroll-container {
+  padding-top: 3rem;
+}
+
+.docs-pagination {
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--color-fd-border);
+}
+
+.docs-pagination a {
+  background: var(--color-fd-card);
+  border-radius: 0.75rem;
+}
+
+.docs-pagination a:hover {
+  border-color: var(--color-fd-primary);
+}
+
+.docs-pagination a svg {
+  color: var(--color-fd-primary);
+}
+
+@media (max-width: 48rem) {
+  .docs-heading {
+    padding-bottom: 1rem;
+  }
+  #nd-page:not([data-full='true']) {
+    gap: 1.15rem;
+  }
+  .docs-actions button {
+    min-height: 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #nd-docs-layout,
+  #nd-docs-layout *,
+  #nd-sidebar-mobile,
+  [role='dialog'] {
+    transition-duration: 0s;
+    animation-duration: 0s;
+  }
+}
