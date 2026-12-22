@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The consumer changes directories. Resolve caller-supplied paths before leaving the package.
+# pnpm enters the package before running this script. Resolve paths from its caller.
+caller=${INIT_CWD:-$PWD}
 : "${TLA2TOOLS_JAR:?Set TLA2TOOLS_JAR to the official TLC v1.8.0 JAR}"
-[[ "$TLA2TOOLS_JAR" = /* ]] || export TLA2TOOLS_JAR="$PWD/$TLA2TOOLS_JAR"
+[[ "$TLA2TOOLS_JAR" = /* ]] || export TLA2TOOLS_JAR="$caller/$TLA2TOOLS_JAR"
 if [[ ${TLC_JAVA:-java} == */* && $TLC_JAVA != /* ]]; then
-  export TLC_JAVA="$PWD/$TLC_JAVA"
+  export TLC_JAVA="$caller/$TLC_JAVA"
 fi
 
 consumer=$(mktemp -d)
