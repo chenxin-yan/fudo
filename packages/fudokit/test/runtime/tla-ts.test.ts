@@ -17,7 +17,7 @@ const Counter = Spec.define('Counter', {
   ],
 });
 
-describe.skipIf(process.env.FUDOKIT_TLA_TS !== '1')('TLA-ts worker', () => {
+describe('TLA-ts worker', () => {
   it('keeps native evidence and explicit search settings', async () => {
     const result = await Spec.check(Counter(3), { checker });
     expect(result).toMatchObject({ _tag: 'Passed', initialStates: 1, distinctStates: 4 });

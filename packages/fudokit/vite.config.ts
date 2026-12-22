@@ -27,10 +27,10 @@ export default defineConfig({
     format: ['esm'],
     sourcemap: true,
   },
-  // Each integration worker starts its own JVMs. Bound contention without changing test budgets.
+  // Each integration test can start a JVM or a TLA-ts worker. Limit concurrent searches.
   test: {
     testTimeout: 20_000,
-    ...(process.env.TLA2TOOLS_JAR && { maxWorkers: process.env.CI ? 1 : 3 }),
+    maxWorkers: process.env.CI ? 1 : 3,
     ...(process.env.CI && { env: { FUDOKIT_PAYMENT_FIXTURE: binary } }),
   },
   run: {
@@ -41,14 +41,6 @@ export default defineConfig({
         cache: { input: [...taskInputs], output: ['dist/**'] },
       },
       'verify:package:task': { command: 'bash test/verify-package.sh', cache: false },
-      'verify:tla-ts:task': {
-        dependsOn: ['build:task'],
-        command: [
-          'env TLA2TOOLS_JAR= FUDOKIT_TLA_TS=1 vp test run test/runtime --maxWorkers=2',
-          'bash test/verify-package.sh --tla-ts',
-        ],
-        cache: false,
-      },
       // This independent consumer intentionally does not depend on the Rust SDK.
       'test:fixture': {
         cwd: fixture,

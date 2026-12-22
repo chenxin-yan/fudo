@@ -60,9 +60,9 @@ Vite+ runs each project's `:task` definitions from its own `vite.config.ts`. Sha
 
 In `packages/fudokit`, name tests `*.test.ts` and put them in `test/unit/`, `test/runtime/` or `test/consumer/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
 
-To run the official TLC integration and consumer implementation suites, [provision Java 21 and the JAR](packages/fudokit/README.md#operator-setup-and-timeouts) and run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm test`. Set `TLC_JAVA` to select a Java executable instead of `java` on `PATH`. Explicit `Tlc.checker({ java, jar })` options take precedence over the environment. CI runs the JVM cases. Local runs without `TLA2TOOLS_JAR` skip them.
+Run `pnpm test` to exercise TLA-ts without Java. To run the same checker and implementation suites with **both** engines, [provision Java 21 and the JAR](packages/fudokit/README.md#operator-setup-and-timeouts) and run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm test`. Set `TLC_JAVA` to select a Java executable instead of `java` on `PATH`. CI requires both engines. Local runs without `TLA2TOOLS_JAR` skip the JVM cases.
 
-Run `pnpm --filter fudokit verify:tla-ts` for the separate Java-free qualification job. It runs the shared runtime controls and the packed-consumer implementation suite with the pinned optional peer. The TLC package check runs without that peer.
+Run `TLA2TOOLS_JAR="$PWD/tla2tools.jar" pnpm verify:packages` to check the npm tarball and Cargo package. The installed Node consumer runs the same suite twice: first with TLC and no `tla` peer, then with the pinned peer and no TLC configuration.
 
 To also run the cross-language Rust interoperability checks (Stage A saved pair and Stage B generated suite validation), build [`packages/fudokit/test/fixtures/payment/rust`](packages/fudokit/test/fixtures/payment/README.md) with Cargo and pass the absolute binary path in `FUDOKIT_PAYMENT_FIXTURE`. Ordinary TypeScript consumers do not need Cargo.
 

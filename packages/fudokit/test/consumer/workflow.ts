@@ -1,25 +1,20 @@
 import { readFileSync } from 'node:fs';
 
 import { Schema, Spec } from 'fudokit';
-import { Tlc, TlaTs } from 'fudokit/checker';
+import type { Checker } from 'fudokit';
 import { CaseError, assert, check, canonical } from 'fudokit/testing';
-import { describe, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 
 import { pay, transactional } from './billing.ts';
 import { bounds, Client, Payment } from './payment.ts';
 import { bookingBounds, Guest, Reservation, reservations } from './reservation.ts';
 import { sqlitePayments } from './sqlite.ts';
 
-const jar = process.env.TLA2TOOLS_JAR;
-const tlaTs = process.env.FUDOKIT_TLA_TS === '1';
-if (process.env.CI && !jar && !tlaTs) {
-  throw new Error('CI requires TLA2TOOLS_JAR for the implementation tests');
-}
-const checker = tlaTs ? TlaTs.checker() : Tlc.checker();
 const saved = readFileSync(new URL('../fixtures/payment/scenario.json', import.meta.url), 'utf8');
-const options = { checker, projection: Client, driver: sqlitePayments(transactional) };
 
-describe.skipIf(!jar && !tlaTs)('implementation testing', () => {
+export function workflow(checker: Checker) {
+  const options = { checker, projection: Client, driver: sqlitePayments(transactional) };
+
   test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
     await expect(assert(Payment(), { ...options, signal, generate: bounds })).resolves.toBeUndefined();
   });
@@ -47,10 +42,9 @@ describe.skipIf(!jar && !tlaTs)('implementation testing', () => {
         throw new Error('Must not open a session');
       },
     };
-    await expect(
-      assert(Door(), { checker, projection, driver, signal, generate: { maxCommands: 1, maxCases: 1 } }),
-    ).rejects.toMatchObject({
-      message: expect.stringContaining('Unreachable: Opens'),
+    const checking = assert(Door(), { checker, projection, driver, signal, generate: { maxCommands: 1, maxCases: 1 } });
+    await expect(checking).rejects.toThrow('Unreachable: Opens');
+    await expect(checking).rejects.toMatchObject({
       report: { _tag: 'ModelFailed', cases: [] },
     });
   });
@@ -146,4 +140,4 @@ describe.skipIf(!jar && !tlaTs)('implementation testing', () => {
     expect(report.cases.map(c => c.history?.attempts[1]?.observed.owner)).toEqual(['other', 'booked']);
     expect(report.cases.some(c => c.history?.attempts[1]?.fired === 'delay')).toBe(true);
   });
-});
+}

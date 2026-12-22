@@ -38,7 +38,6 @@
     "prepack": "vp run --no-cache build:task",
     "test": "vp run test:task",
     "verify:package": "vp run verify:package:task",
-    "verify:tla-ts": "vp run verify:tla-ts:task",
     "check:types": "vp run check:types:task"
   },
   "peerDependencies": {

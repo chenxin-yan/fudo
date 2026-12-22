@@ -1,25 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ ${1:-} == --tla-ts ]]; then
-  export FUDOKIT_TLA_TS=1
-  unset TLA2TOOLS_JAR
-else
-  unset FUDOKIT_TLA_TS
-  # pnpm enters the package before running this script. Resolve paths from its caller.
-  caller=${INIT_CWD:-$PWD}
-  : "${TLA2TOOLS_JAR:?Set TLA2TOOLS_JAR to the official TLC v1.8.0 JAR}"
-  [[ "$TLA2TOOLS_JAR" = /* ]] || export TLA2TOOLS_JAR="$caller/$TLA2TOOLS_JAR"
-  if [[ ${TLC_JAVA:-java} == */* && $TLC_JAVA != /* ]]; then
-    export TLC_JAVA="$caller/$TLC_JAVA"
-  fi
+# pnpm enters the package before running this script. Resolve paths from its caller.
+caller=${INIT_CWD:-$PWD}
+: "${TLA2TOOLS_JAR:?Set TLA2TOOLS_JAR to the official TLC v1.8.0 JAR}"
+[[ "$TLA2TOOLS_JAR" = /* ]] || export TLA2TOOLS_JAR="$caller/$TLA2TOOLS_JAR"
+if [[ ${TLC_JAVA:-java} == */* && $TLC_JAVA != /* ]]; then
+  export TLC_JAVA="$caller/$TLC_JAVA"
 fi
 
 consumer=$(mktemp -d)
 trap 'rm -rf -- "$consumer"' EXIT
 pnpm pack --pack-destination "$consumer"
 mkdir -p "$consumer"/{consumer,fixtures/payment,node_modules/fudokit}
-cp test/consumer/{billing,payment,reservation,sqlite,workflow.test}.ts "$consumer/consumer/"
+cp test/consumer/{billing,payment,reservation,sqlite,workflow,workflow.tlc.test,workflow.tla-ts.test}.ts "$consumer/consumer/"
 cp test/consumer/rules.test.ts "$consumer/rules.ts"
 cp test/fixtures/payment/scenario.json "$consumer/fixtures/payment/"
 
@@ -55,13 +49,13 @@ pnpm --filter fudokit deploy --optional --ignore-scripts --frozen-lockfile "$con
     ./node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" --declaration --emitDeclarationOnly rules.ts
     ./node_modules/.bin/tsc --ignoreConfig --strict --module nodenext --types node --target esnext --exactOptionalPropertyTypes "$exact" --noEmit rules.d.ts
   done
-  # Declarations must work without the optional peer. Only opt in for the Java-free run.
-  if [[ ${FUDOKIT_TLA_TS:-} == 1 ]]; then
-    ln -s ../tools/node_modules/tla node_modules/
-  fi
   # Runtime discovery must collect the suite without launching the JVM.
   JAVA_TOOL_OPTIONS="-Xlog:arguments=trace:file=$PWD/discovery-jvm.log" npm test -- list --no-static-parse --json=collected.json
   grep -Fq 'payment retries' collected.json
   test ! -e discovery-jvm.log
-  npm test -- run
+  # Check the same tarball first without the optional peer, then without TLC.
+  npm test -- run consumer/workflow.tlc.test.ts
+  ln -s ../tools/node_modules/tla node_modules/
+  unset TLA2TOOLS_JAR
+  TLC_JAVA='' npm test -- run consumer/workflow.tla-ts.test.ts
 )

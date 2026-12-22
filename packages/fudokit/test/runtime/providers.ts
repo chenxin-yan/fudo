@@ -23,15 +23,13 @@ export function limitQuery(checker: Checker, selected: (artifacts: Parameters<Ch
 }
 
 export const tlc = Tlc.checker(tlcOptions);
-const providers = [
-  { name: 'TLC', enabled: !!tlcOptions.jar, checker: tlc },
-  { name: 'TLA-ts', enabled: process.env.FUDOKIT_TLA_TS === '1', checker: TlaTs.checker() },
-];
+const tlaTs = TlaTs.checker();
 
 export function conformance(suite: string, cases: (check: ReturnType<typeof checkWith>, checker: Checker) => void) {
-  for (const { name, enabled, checker } of providers) {
-    describe.skipIf(!enabled)(name + ': ' + suite, () => {
-      cases(checkWith(checker), checker);
-    });
-  }
+  describe('TLA-ts: ' + suite, () => {
+    cases(checkWith(tlaTs), tlaTs);
+  });
+  describe.skipIf(!tlcOptions.jar)('TLC: ' + suite, () => {
+    cases(checkWith(tlc), tlc);
+  });
 }

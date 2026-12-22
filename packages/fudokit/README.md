@@ -175,12 +175,14 @@ Every action in the concrete model instance must be classified into exactly one 
 
 `fudokit/testing` connects a checked model and conformance projection to an ordinary TypeScript driver without changing production code or requiring a specific test runner.
 
-The [runnable SQLite example](https://github.com/chenxin-yan/fudo/tree/main/packages/fudokit/test/consumer) separates four files:
+The [runnable SQLite example](https://github.com/chenxin-yan/fudo/tree/main/packages/fudokit/test/consumer) uses these files:
 
 - `billing.ts` contains the application with a split write (`pay`) and a transaction (`transactional`). Neither imports FudoKit.
 - `payment.ts` defines a finite contract and the `Client` projection. Its input validator accepts only the wire value `"42"` and gives the handler a number.
 - `sqlite.ts` implements `Cases.Driver<typeof Client>`. A fresh session per scenario owns its database and receipt IDs.
-- `workflow.test.ts` runs the public API in Vitest. With those files next to the test, the passing test is:
+- `workflow.ts` defines the shared Vitest suite. `workflow.tlc.test.ts` and `workflow.tla-ts.test.ts` run it with their respective checkers.
+
+With the model and driver next to the test, the passing test is:
 
 ```ts
 import { Tlc } from 'fudokit/checker';
