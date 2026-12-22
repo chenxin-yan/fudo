@@ -3,6 +3,7 @@ import { expect, expectTypeOf, it, vi } from 'vite-plus/test';
 import { Schema, Spec } from '../../src/index.ts';
 import type { Driver, RuntimeDriver } from '../../src/testing/driver.ts';
 import { execute } from '../../src/testing/driver.ts';
+import { mismatch } from '../../src/testing/mismatch.ts';
 import type { Prepared } from '../../src/testing/types.ts';
 import { scenarioId } from '../../src/testing/wire.ts';
 
@@ -46,6 +47,16 @@ const scenario = {
     { command: { name: 'close' }, control: null },
   ],
 } as const;
+
+it('names the failed command and distinguishes labels from sequence separators', () => {
+  const steps = [
+    { command: { name: 'Send → Retry', payload: 'private' }, control: 'delay]\n' },
+    { command: { name: 'Confirm' }, control: null },
+  ];
+  expect(mismatch(1, { ...scenario, steps }, 2)).toBe(
+    String.raw`Case 1: Confirm mismatch at observation 2. Sequence: "Send → Retry" ["delay]\n"] → Confirm`,
+  );
+});
 
 async function run(setup: RuntimeDriver['setup'], signal = new AbortController().signal) {
   const boundary = await Client();

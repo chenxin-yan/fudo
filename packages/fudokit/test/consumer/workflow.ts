@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { inspect } from 'node:util';
 
 import { Schema, Spec } from 'fudokit';
 import type { Checker } from 'fudokit';
@@ -62,7 +63,7 @@ export function workflow(checker: Checker) {
     },
   );
 
-  test('rejects invalid live and saved observations before searching for a mismatch', async ({ signal }) => {
+  test('distinguishes invalid observations from an initial mismatch', { timeout: 30_000 }, async ({ signal }) => {
     let opened = 0;
     const driver: Driver<typeof Client> = {
       ...options.driver,
@@ -113,6 +114,20 @@ export function workflow(checker: Checker) {
     const message = new CaseError(invalid).message;
     expect(message).toMatch(/case 1.*receipt.*observation 0/u);
     expect(message).not.toContain('private');
+
+    const mismatch = await validate(Payment(), {
+      ...options,
+      signal,
+      scenario: saved,
+      history: { ...history, initial: { ...history.initial, commits: 1, receipt: 'r1' } },
+    });
+    const error = new CaseError(mismatch);
+    expect(error.message).toBe('Case 1: initial state mismatch at observation 0. Sequence: Pay [dropReply] → Pay');
+    expect(error.report.cases[0]?.validation).toMatchObject({
+      _tag: 'Mismatch',
+      index: 0,
+      observed: { receipt: 'r1' },
+    });
   });
 
   test('finds a split write, reproduces it and replays against the fix', { timeout: 60_000 }, async ({ signal }) => {
@@ -124,7 +139,10 @@ export function workflow(checker: Checker) {
       throw new Error('No mismatch to replay');
     }
     expect(failure.validation).toMatchObject({ index: 1 });
-    expect(new CaseError(report).message).toContain('Pay mismatch at observation 1');
+    const error = new CaseError(report);
+    expect(error.message).toBe('Case 2: Pay mismatch at observation 1. Sequence: Pay [afterMutation] → Pay');
+    expect(error.report).toBe(report);
+    expect(inspect(error, { depth: null })).not.toMatch(/payload|commits/u);
     // Counting receipts alone would miss this durable debit and its duplicate on retry.
     expect(failure.history?.attempts.map(a => a.observed.commits)).toEqual([1, 2]);
     // The suite deliberately stops at the first mismatch. Exercise the other inputs separately.
@@ -155,6 +173,9 @@ export function workflow(checker: Checker) {
     }));
     const changed = await check(Payment(), { ...options, signal, driver: inconsistent, cases });
     expect(changed.cases[0]?.validation).toMatchObject({ _tag: 'Mismatch', index: 2 });
+    expect(new CaseError(changed).message).toBe(
+      'Case 1: Pay mismatch at observation 2. Sequence: Pay [afterMutation] → Pay',
+    );
     const fixed = await check(Payment(), { ...options, signal, cases });
     expect(fixed._tag).toBe('Passed');
     expect(fixed.cases[0]?.history?.attempts.map(a => a.observed.commits)).toEqual([0, 1]);
