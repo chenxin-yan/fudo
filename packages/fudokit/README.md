@@ -25,7 +25,7 @@ const Counter = Spec.define('Counter', {
 });
 
 const checker = Tlc.checker();
-await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker, timeoutMs: 30_000 });
+await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker });
 // 1 initial state, 11 distinct states
 ```
 
@@ -35,7 +35,7 @@ Change `stride` to 3 and TLC reports `WithinLimit` failing at `0 → 3 → 6 →
 
 ## Authoring
 
-The root exports `Spec`, `Expr` and `Schema`. Named imports from `fudokit/spec`, `fudokit/expr` (`and`, `or`, `not`, `implies`, `range`, `value`) and `fudokit/schema` let bundlers tree-shake unused standalone helpers and schemas; expression methods remain on the symbolic expression core rather than tree-shaking individually. The checker contract and official TLC provider live at `fudokit/checker`, and implementation testing at `fudokit/testing`. Authoring entry points do not import Node, test runner, or JVM APIs.
+The root exports `Spec`, `Expr` and `Schema`. Named imports from `fudokit/spec`, `fudokit/expr` (`and`, `or`, `not`, `implies`, `range`, `value`) and `fudokit/schema` let bundlers tree-shake unused standalone helpers and schemas; expression methods remain on the symbolic expression core rather than tree-shaking individually. The checker contract and both providers live at `fudokit/checker`, and implementation testing at `fudokit/testing`. Authoring entry points do not import Node, test runner, or JVM APIs.
 
 `Counter.name` and `Counter.inputSchema` are available without a build. Calling the definition creates a lazy instance. Omit `input` and call the definition without arguments for a fixed model. `rules(state, input, parts)` receives symbolic state references, decoded input and any fragment views. Return the declarations in a list. They describe the model; their order does not schedule its actions.
 
@@ -106,10 +106,10 @@ When a test expects a negative finding, call `Spec.check` directly instead of ca
 
 ```ts
 // Passing regression test
-await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker, timeoutMs: 30_000 });
+await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker });
 
 // Expected violation with typed trace inspection
-const broken = await Spec.check(Counter({ limit: 10, stride: 3 }), { checker, timeoutMs: 30_000 });
+const broken = await Spec.check(Counter({ limit: 10, stride: 3 }), { checker });
 if (broken._tag !== 'Violation' || broken.reason !== 'invariant' || broken.property !== 'WithinLimit') {
   throw new Error(`Expected WithinLimit violation, got ${broken._tag}`);
 }
@@ -175,12 +175,14 @@ Every action in the concrete model instance must be classified into exactly one 
 
 `fudokit/testing` connects a checked model and conformance projection to an ordinary TypeScript driver without changing production code or requiring a specific test runner.
 
-The [runnable SQLite example](https://github.com/chenxin-yan/fudo/tree/main/packages/fudokit/test/consumer) separates four files:
+The [runnable SQLite example](https://github.com/chenxin-yan/fudo/tree/main/packages/fudokit/test/consumer) uses these files:
 
 - `billing.ts` contains the application with a split write (`pay`) and a transaction (`transactional`). Neither imports FudoKit.
 - `payment.ts` defines a finite contract and the `Client` projection. Its input validator accepts only the wire value `"42"` and gives the handler a number.
 - `sqlite.ts` implements `Cases.Driver<typeof Client>`. A fresh session per scenario owns its database and receipt IDs.
-- `workflow.test.ts` runs the public API in Vitest. With those files next to the test, the passing test is:
+- `workflow.ts` defines the shared Vitest suite. `workflow.tlc.test.ts` and `workflow.tla-ts.test.ts` run it with their respective checkers.
+
+With the model and driver next to the test, the passing test is:
 
 ```ts
 import { Tlc } from 'fudokit/checker';
@@ -344,14 +346,39 @@ curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.j
 
 The `fudokit/checker` entry point is the Node.js provider. The separate `fudokit/testing` utilities also require Node.js for hashing and byte decoding. Importing `fudokit` alone does not pull Node’s process APIs into an authoring bundle. Fudo verifies SHA-256 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7` and runs the verified bytes in an isolated temporary directory. It does not download executables or select a checker automatically. For each path, `Tlc.checker({ java, jar })` uses the explicit option first, then `TLC_JAVA` or `TLA2TOOLS_JAR`, then `java` on PATH or `./tla2tools.jar` in the working directory. The factory reads the environment when called. It does not open the JAR or start Java until a check runs.
 
+### Java-free TLA-ts preview
+
+For Node.js tests without Java, install the exact optional peer with `pnpm add -D tla@0.0.24`. Keep your model and change the checker at the call site:
+
+```ts
+import { TlaTs } from 'fudokit/checker';
+
+const preview = TlaTs.checker();
+await Spec.assert(Counter({ limit: 10, stride: 1 }), { checker: preview });
+```
+
+Use the same checker in `Cases.check` or `Cases.assert`. TLC users do not need `tla`. If your test runner bundles dependencies, leave `fudokit` external so Node can locate its worker file. Both providers consume the same generated TLA+ module and configuration. TLA-ts runs the [programmatic checker](https://tla-ts.com/docs/api), not the TypeScript translator. There is no automatic fallback. Missing or mismatched installations, unsupported queries and evaluation failures reject with `Spec.CheckerError`.
+
+| Shared controls                                                                       | Official TLC v1.8.0           | TLA-ts 0.0.24 |
+| ------------------------------------------------------------------------------------- | ----------------------------- | ------------- |
+| Finite scalar models, signed integer bounds, scoped fragments, labeled transitions    | Reference                     | Preview       |
+| Safety, deadlock, terminal overlap, reachability witnesses and completed misses       | Reference                     | Preview       |
+| Eventuality, stabilization, leads-to, weak and strong fairness, cycles and stuttering | Reference                     | Preview       |
+| Bounded generation, ordered history validation, SQLite failure and saved replay       | Reference                     | Preview       |
+| Empty initial set / arithmetic overflow                                               | Invalid model / checker error | Same          |
+
+This matrix covers FudoKit's generated queries, not arbitrary TLA+ or general equivalence. See [TLA-ts compatibility notes](https://tla-ts.com/docs/tlc-compatibility). Traversal order, diagnostics and the chosen counterexample may differ. For example, both engines can report a successful search with zero initial states. FudoKit rejects that result. An early violation may have no final initial-state count.
+
+Each TLA-ts query runs in a separate Node worker. For `evidence._tag === 'TlaTs'`, `evidence.native` is the JSON result (absent on timeout). The evidence includes the original artifacts and the pinned version and search settings. To reproduce a completed search with `tla.check`, use `artifacts.module` as `source`, `artifacts.config` as `config`, one worker, seed `1n`, fingerprint polynomial 0, `version: 'master'` (the engine's compatibility mode), `livenessCheck: 'final'` and `isFingerprintDistanceSkipped: true`. Use official TLC to confirm results before relying on this preview.
+
 ### Timeouts and cancellation
 
 Distinguish the two timeouts carefully:
 
-- **`timeoutMs` on `Spec.check` / `Cases.check`**: applies separately to **each** checker process, including JVM startup. There is no default timeout. A budget stop produces an `Inconclusive` result, not a `CheckerError`.
-- **Test-runner timeout**: a `Cases.check` suite runs multiple sequential TLC processes (for example, the four-case payment suite runs 1 model check, up to 5 generation queries, and 4 history queries — 10 JVM launches total). Vitest’s default 5-second test timeout is too short for a multi-query suite. Set an explicit per-test timeout (such as `{ timeout: 30_000 }`) and pass the test’s `signal` (`AbortSignal`) so cancellation stops the whole suite cleanly.
+- **`timeoutMs` on `Spec.check` / `Cases.check`**: applies separately to **each** query, including JVM or worker startup. Both built-in checkers default to 30 seconds per query. Set `timeoutMs: 120_000` for a two-minute budget, for example. This does not set a deadline for the whole suite. A budget stop produces an `Inconclusive` result, not a `CheckerError`.
+- **Test-runner timeout**: with TLC, a `Cases.check` suite runs multiple sequential processes (for example, the four-case payment suite runs 1 model check, up to 5 generation queries, and 4 history queries — 10 JVM launches total). Vitest’s default 5-second test timeout is too short for a multi-query suite. Set an explicit per-test timeout (such as `{ timeout: 30_000 }`) and pass the test’s `signal` (`AbortSignal`) so cancellation stops the whole suite cleanly.
 
-An aborted `signal` stops scheduling new queries and cases and terminates any owned JVM process. For driver code, cancellation is cooperative: FudoKit awaits in-flight handler or observer calls and still runs `session.close()` once in `finally`, preserving the abort reason and any secondary cleanup error. It cannot forcibly interrupt synchronous SQLite calls or arbitrary JavaScript promises.
+An aborted `signal` stops scheduling new queries and cases and terminates the active JVM process or TLA-ts worker. For driver code, cancellation is cooperative: FudoKit awaits in-flight handler or observer calls and still runs `session.close()` once in `finally`, preserving the abort reason and any secondary cleanup error. It cannot forcibly interrupt synchronous SQLite calls or arbitrary JavaScript promises.
 
 ### Troubleshooting
 
@@ -368,7 +395,7 @@ Each use of a lazy instance builds once. Share a completed snapshot explicitly i
 const model = await Spec.build(Counter({ limit: 10, stride: 1 }));
 const results = await Promise.all([
   Spec.check(model, { checker, timeoutMs: 5_000 }),
-  Spec.check(model, { checker, timeoutMs: 30_000 }),
+  Spec.check(model, { checker, timeoutMs: 120_000 }),
 ]);
 ```
 

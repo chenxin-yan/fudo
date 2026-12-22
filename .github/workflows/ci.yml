@@ -30,20 +30,30 @@ jobs:
         run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
 
   test:
-    name: Tests
+    name: Tests (${{ matrix.provider }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [tlc, tla-ts]
+    env:
+      FUDOKIT_TEST_PROVIDER: ${{ matrix.provider }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
       - uses: $/.github/actions/setup-tlc
+        if: matrix.provider == 'tlc'
         id: tlc
       - run: pnpm test
+        if: matrix.provider == 'tlc'
         env:
           TLC_JAVA: ${{ steps.tlc.outputs.java }}
           TLA2TOOLS_JAR: ${{ steps.tlc.outputs.jar }}
+      - run: pnpm --filter fudokit test
+        if: matrix.provider == 'tla-ts'
 
   packages:
     name: Packages

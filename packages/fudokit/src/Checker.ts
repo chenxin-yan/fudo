@@ -1,12 +1,13 @@
 import type { Scalar } from './model/nodes.ts';
+import type { TlaTsEvidence } from './tla-ts/evidence.ts';
 import type { Artifacts } from './tla/compile.ts';
 import type { TlcEvidence } from './tlc/evidence.ts';
 
 // Each provider keeps its native replay data; never fabricate JVM fields for another engine.
-export type Evidence = TlcEvidence;
+export type Evidence = TlcEvidence | TlaTsEvidence;
 
 export interface CheckOptions {
-  /** Wall-clock budget per query, including checker startup. */
+  /** Wall-clock budget per query, including checker startup. Both built-in providers default to 30,000 ms. */
   readonly timeoutMs?: number | undefined;
   /** Aborts the call, not just one query. */
   readonly signal?: AbortSignal | undefined;

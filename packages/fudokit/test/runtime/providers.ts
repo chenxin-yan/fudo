@@ -1,6 +1,6 @@
 import { describe } from 'vite-plus/test';
 
-import { Tlc } from '../../src/checker-public.ts';
+import { Tlc, TlaTs } from '../../src/checker-public.ts';
 import type { CheckOptions } from '../../src/Checker.ts';
 import type { Checker } from '../../src/index.ts';
 import { Spec } from '../../src/index.ts';
@@ -23,12 +23,13 @@ export function limitQuery(checker: Checker, selected: (artifacts: Parameters<Ch
 }
 
 export const tlc = Tlc.checker(tlcOptions);
-const providers = [{ name: 'TLC', enabled: !!tlcOptions.jar, checker: tlc }];
+const tlaTs = TlaTs.checker();
 
 export function conformance(suite: string, cases: (check: ReturnType<typeof checkWith>, checker: Checker) => void) {
-  for (const { name, enabled, checker } of providers) {
-    describe.skipIf(!enabled)(name + ': ' + suite, () => {
-      cases(checkWith(checker), checker);
-    });
-  }
+  describe.skipIf(process.env.FUDOKIT_TEST_PROVIDER === 'tlc')('TLA-ts: ' + suite, () => {
+    cases(checkWith(tlaTs), tlaTs);
+  });
+  describe.skipIf(!tlcOptions.jar)('TLC: ' + suite, () => {
+    cases(checkWith(tlc), tlc);
+  });
 }

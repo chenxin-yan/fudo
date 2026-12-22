@@ -1,7 +1,9 @@
 import { ChildProcess, execFile } from 'node:child_process';
 import type { ExecException, ExecFileOptionsWithStringEncoding } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
 
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -45,6 +47,25 @@ it('does not launch Java before verifying the JAR', async () => {
 });
 
 describe.skipIf(!tlcOptions.jar)('TLC process boundary', () => {
+  it.skipIf(process.platform === 'win32')('lets the filesystem traverse a directory symlink before ..', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'fudokit-path-'));
+    try {
+      const actual = join(dir, 'distfiles', 'tla2tools.jar');
+      const link = join(dir, 'tools');
+      await mkdir(join(dir, 'distfiles', 'bin'), { recursive: true });
+      await symlink('distfiles/bin', link);
+      await copyFile(tlcOptions.jar, actual);
+      for (const prefix of [link, relative(process.cwd(), link)]) {
+        const jar = prefix + '/../tla2tools.jar';
+        const result = await run(artifacts, { jar, java: 'process.exitCode = 0' });
+        expect(result.status).toBe(0);
+        expect((await stat(result.checker.jar)).ino).toBe((await stat(actual)).ino);
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('does not report a timeout when the JVM won the race with a numeric exit', async () => {
     // kill() can report signal delivery even when the process has already exited.
     const delivery = vi.spyOn(ChildProcess.prototype, 'kill').mockReturnValueOnce(true);

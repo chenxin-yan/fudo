@@ -76,6 +76,12 @@ it('compiles deep shared expressions without recursive or exponential expansion'
 });
 
 conformance('safety', (check, checker) => {
+  it('records the effective per-query timeout for default and explicit budgets', async () => {
+    const model = counter(1)({ limit: 2 });
+    expect((await check(model)).evidence.checker.timeoutMs).toBe(30_000);
+    expect((await check(model, { timeoutMs: 120_000 })).evidence.checker.timeoutMs).toBe(120_000);
+  });
+
   it('distinguishes identical inputs with different injected increments', async () => {
     const input = { limit: 10 };
     const [pass, fail] = await Promise.all([check(counter(1)(input)), check(counter(3)(input))]);

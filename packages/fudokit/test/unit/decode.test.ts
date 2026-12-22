@@ -28,7 +28,7 @@ const deadlock: TlcEvidence = {
     version: undefined,
     jvm: '',
     command: [],
-    timeoutMs: undefined,
+    timeoutMs: 30_000,
   },
   messages: [
     { code: 2114, severity: 1, text: 'Deadlock reached.' },

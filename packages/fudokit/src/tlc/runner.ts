@@ -4,8 +4,10 @@ import { createHash } from 'node:crypto';
 import { addAbortListener } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 
+import { queryOptions } from '../checker-options.ts';
+import type { QueryOptions } from '../checker-options.ts';
 import { CheckerError } from '../Checker.ts';
 import type { CheckOptions } from '../Checker.ts';
 import type { Artifacts } from '../tla/compile.ts';
@@ -49,7 +51,7 @@ async function io<A>(message: string, task: () => Promise<A>): Promise<A> {
   }
 }
 
-async function launch(cwd: string, java: string, { signal, timeoutMs }: CheckOptions) {
+async function launch(cwd: string, java: string, { signal, timeoutMs }: QueryOptions) {
   signal?.throwIfAborted();
   const output = Promise.withResolvers<{ error: ExecException | null; stdout: string; stderr: string }>();
   let child: ChildProcess;
@@ -70,14 +72,11 @@ async function launch(cwd: string, java: string, { signal, timeoutMs }: CheckOpt
       child.kill('SIGKILL');
     });
   let deadlineSent = false;
-  const timer =
-    timeoutMs === undefined
-      ? undefined
-      : setTimeout(() => {
-          if (child.pid && !child.killed && child.exitCode === null && child.signalCode === null) {
-            deadlineSent = child.kill('SIGKILL');
-          }
-        }, timeoutMs);
+  const timer = setTimeout(() => {
+    if (child.pid && !child.killed && child.exitCode === null && child.signalCode === null) {
+      deadlineSent = child.kill('SIGKILL');
+    }
+  }, timeoutMs);
 
   // execFile can call back on 'error' before the process and its stdio have closed.
   await new Promise<void>(resolve => {
@@ -97,7 +96,7 @@ async function launch(cwd: string, java: string, { signal, timeoutMs }: CheckOpt
   return { status: child.exitCode, stdout, stderr, timedOut };
 }
 
-async function execute(cwd: string, artifacts: Artifacts, options: Options & CheckOptions): Promise<TlcEvidence> {
+async function execute(cwd: string, artifacts: Artifacts, options: Options & QueryOptions): Promise<TlcEvidence> {
   const { jar, java, signal } = options;
   const bytes = await io('Cannot read TLC v1.8.0 JAR at ' + jar, () => readFile(jar, { signal }));
   signal?.throwIfAborted();
@@ -160,15 +159,20 @@ async function execute(cwd: string, artifacts: Artifacts, options: Options & Che
   };
 }
 
-export async function run(artifacts: Artifacts, options: Options & CheckOptions): Promise<TlcEvidence> {
-  const { timeoutMs, signal } = options;
-  signal?.throwIfAborted();
-  if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647)) {
-    throw new CheckerError({ message: 'timeoutMs must be an integer in 1..2147483647' });
+// On POSIX, the filesystem must follow a symlink before interpreting a subsequent '..'.
+// path.resolve would remove both components before opening the file.
+function anchor(path: string) {
+  if (sep === '/' && path.split('/').includes('..')) {
+    return isAbsolute(path) ? path : process.cwd() + '/' + path;
   }
-  // Resolve once before any asynchronous work: a later chdir must not change replay evidence.
-  const jar = resolve(options.jar);
-  const java = options.java.includes('/') || options.java.includes(sep) ? resolve(options.java) : options.java;
+  return resolve(path);
+}
+
+export async function run(artifacts: Artifacts, options: Options & CheckOptions): Promise<TlcEvidence> {
+  const { timeoutMs, signal } = queryOptions(options);
+  // Capture paths before any asynchronous work: a later chdir must not change replay evidence.
+  const jar = anchor(options.jar);
+  const java = options.java.includes('/') || options.java.includes(sep) ? anchor(options.java) : options.java;
   try {
     const cwd = await io('Cannot create TLC directory', () => mkdtemp(join(tmpdir(), 'fudokit-')));
     try {

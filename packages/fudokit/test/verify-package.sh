@@ -13,7 +13,7 @@ consumer=$(mktemp -d)
 trap 'rm -rf -- "$consumer"' EXIT
 pnpm pack --pack-destination "$consumer"
 mkdir -p "$consumer"/{consumer,fixtures/payment,node_modules/fudokit}
-cp test/consumer/{billing,payment,reservation,sqlite,workflow.test}.ts "$consumer/consumer/"
+cp test/consumer/{billing,payment,reservation,sqlite,workflow,workflow.tlc.test,workflow.tla-ts.test}.ts "$consumer/consumer/"
 cp test/consumer/rules.test.ts "$consumer/rules.ts"
 cp test/fixtures/payment/scenario.json "$consumer/fixtures/payment/"
 
@@ -25,7 +25,17 @@ cp test/fixtures/payment/scenario.json "$consumer/fixtures/payment/"
   tar -xzf fudokit-*.tgz --strip-components=1 -C node_modules/fudokit
   test ! -e node_modules/vitest
   test ! -L node_modules/fudokit
-  node --input-type=module -e 'import { Spec } from "fudokit"; import { Payment } from "./consumer/payment.ts"; await Spec.build(Payment())'
+  test ! -e node_modules/tla
+  node --input-type=module <<'JS'
+import { rejects } from 'node:assert/strict';
+import { Spec } from 'fudokit';
+import { TlaTs } from 'fudokit/checker';
+import { Payment } from './consumer/payment.ts';
+const payment = await Spec.build(Payment());
+await rejects(Spec.check(payment, { checker: TlaTs.checker() }), {
+  name: 'CheckerError', message: /Install tla@0\.0\.24/,
+});
+JS
 )
 
 pnpm --filter fudokit deploy --optional --ignore-scripts --frozen-lockfile "$consumer/tools"
@@ -43,5 +53,9 @@ pnpm --filter fudokit deploy --optional --ignore-scripts --frozen-lockfile "$con
   JAVA_TOOL_OPTIONS="-Xlog:arguments=trace:file=$PWD/discovery-jvm.log" npm test -- list --no-static-parse --json=collected.json
   grep -Fq 'payment retries' collected.json
   test ! -e discovery-jvm.log
-  npm test -- run
+  # Check the same tarball first without the optional peer, then without TLC.
+  npm test -- run consumer/workflow.tlc.test.ts
+  ln -s ../tools/node_modules/tla node_modules/
+  unset TLA2TOOLS_JAR
+  TLC_JAVA='' npm test -- run consumer/workflow.tla-ts.test.ts
 )

@@ -25,7 +25,7 @@ function observation(artifacts: Artifacts): QueryObservation {
         version: undefined,
         jvm: '',
         command: [],
-        timeoutMs: undefined,
+        timeoutMs: 30_000,
       },
     },
   };
