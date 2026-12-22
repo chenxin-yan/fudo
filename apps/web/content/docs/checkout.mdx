@@ -23,26 +23,26 @@ import { Expr, Schema, Spec } from 'fudokit';
 export const Coupon = Spec.define('Coupon', {
   state: { pending: Schema.natural(), uses: Schema.natural() },
   rules: ({ pending, uses }) => {
-    const unused = Expr.eq(uses, 0);
-    const ready = Expr.gt(pending, 0);
-    const applied = Expr.gt(uses, 0);
+    const unused = uses.eq(0);
+    const ready = pending.gt(0);
+    const applied = uses.gt(0);
 
     return [
-      Spec.init(Expr.eq(pending, 0)),
-      Spec.init(Expr.eq(uses, 0)),
+      Spec.init(pending.eq(0)),
+      Spec.init(uses.eq(0)),
       Spec.action('Redeem', {
-        when: Expr.and(unused, Expr.lt(pending, 2)),
-        updates: [Spec.set(pending, Expr.add(pending, 1))],
+        when: Expr.and(unused, pending.lt(2)),
+        updates: [Spec.set(pending, pending.add(1))],
       }),
       Spec.action('Apply', {
         when: ready,
-        updates: [Spec.set(uses, Expr.add(uses, 1)), Spec.set(pending, Expr.sub(pending, 1))],
+        updates: [Spec.set(uses, uses.add(1)), Spec.set(pending, pending.sub(1))],
       }),
       Spec.action('Retry', {
         when: applied,
         updates: [Spec.set(uses, uses)],
       }),
-      Spec.invariant('UseOnce', Expr.lte(uses, 1)),
+      Spec.invariant('UseOnce', uses.lte(1)),
     ];
   },
 });
@@ -56,10 +56,10 @@ Save this second file beside `coupon.mts`. The definition describes the model. O
 
 ```ts title="check.mts"
 import { Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 import { Coupon } from './coupon.mts';
 
-const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const checker = Tlc.checker();
 const report = await Spec.check(Coupon(), { checker });
 console.log(report._tag);
 if (report._tag === 'Violation') {
@@ -72,6 +72,8 @@ if (report._tag === 'Violation') {
   );
 }
 ```
+
+If you don't have Java, install `tla@0.0.24` and pass `TlaTs.checker()` from `fudokit/checker` instead.
 
 ```sh
 node check.mts
@@ -105,13 +107,13 @@ In `coupon.mts`, replace **only** the `Apply` entry with these two entries. A pe
 Spec.action('Apply', {
   when: Expr.and(ready, unused),
   updates: [
-    Spec.set(uses, Expr.add(uses, 1)),
-    Spec.set(pending, Expr.sub(pending, 1)),
+    Spec.set(uses, uses.add(1)),
+    Spec.set(pending, pending.sub(1)),
   ],
 }),
 Spec.action('Reject', {
   when: Expr.and(ready, applied),
-  updates: [Spec.set(pending, Expr.sub(pending, 1))],
+  updates: [Spec.set(pending, pending.sub(1))],
 }),
 ```
 

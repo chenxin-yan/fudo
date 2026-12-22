@@ -12,7 +12,7 @@ The `when` expression says when a step is possible. In the corrected [checkout m
 ```ts
 Spec.action('Apply', {
   when: Expr.and(ready, unused),
-  updates: [Spec.set(uses, Expr.add(uses, 1)), Spec.set(pending, Expr.sub(pending, 1))],
+  updates: [Spec.set(uses, uses.add(1)), Spec.set(pending, pending.sub(1))],
 }),
 ```
 

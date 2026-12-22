@@ -7,12 +7,12 @@ In the [conditional discount model](/docs/model), `requests` is the number of at
 
 ## Choose the right declaration
 
-| Value                   | Where it belongs | Example            |
-| ----------------------- | ---------------- | ------------------ |
-| Fixed for one instance  | `input`          | Two requests       |
-| Changes with an action  | `state`          | Requests left      |
-| Calculated from state   | An expression    | `Expr.gt(left, 0)` |
-| Limits the check itself | Run options      | `timeoutMs`        |
+| Value                   | Where it belongs | Example       |
+| ----------------------- | ---------------- | ------------- |
+| Fixed for one instance  | `input`          | Two requests  |
+| Changes with an action  | `state`          | Requests left |
+| Calculated from state   | An expression    | `left.gt(0)`  |
+| Limits the check itself | Run options      | `timeoutMs`   |
 
 An input can use a [Standard Schema v1](https://standardschema.dev/schema) validator. Pass the encoded value to the definition. The rules receive the decoded value. Validation can be asynchronous. Keep transformations free of side effects. If you use the instance with `fudokit/testing` or portable scenarios, encoded inputs must be portable JSON (safe integers, no explicit `undefined`).
 
@@ -23,7 +23,7 @@ State needs a domain the checker understands. Use `Schema.boolean()`, `Schema.na
 A domain describes legal values. It doesn't pick a starting value. In the rule list, replace the initial condition for `left` with this entry to explore every starting count from zero through `requests`:
 
 ```ts
-Spec.init(Expr.inSet(left, Expr.range(0, requests))),
+Spec.init(left.inSet(Expr.range(0, requests))),
 ```
 
 With two requests, there are three possible starting counts. Keep the separate condition that sets `uses` to zero.

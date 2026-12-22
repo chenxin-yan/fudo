@@ -3,13 +3,13 @@ title: Rust and external implementations
 description: Drive Rust services from cargo test against a TypeScript FudoKit specification, or integrate any other language with portable artifacts.
 ---
 
-You write the specification once in TypeScript and drive a real Rust implementation directly from `cargo test`. The `fudokit` crate executes your Rust `Driver` in-process, exchanges portable v1 JSON with the TypeScript model over a local Node bridge, and validates every observed history with TLC.
+You write the specification once in TypeScript and drive a real Rust implementation directly from `cargo test`. The `fudokit` crate executes your Rust `Driver` in-process, exchanges portable v1 JSON with the TypeScript model over a local Node bridge, and validates every observed history with your configured checker (TLC or the Java-free TLA-ts preview).
 
 ## Prerequisites
 
 - **Rust** (edition 2024)
 - **Node.js** and a TypeScript spec project with `"type": "module"` and `fudokit` installed
-- **Java 21** and the official `tla2tools.jar` (see [Set up TLC](/docs/tlc))
+- **Java 21** and the official `tla2tools.jar` (see [Set up TLC](/docs/tlc)), or `tla@0.0.24` for the Java-free TLA-ts preview
 
 Add `fudokit` as a Rust dev-dependency:
 
@@ -30,10 +30,10 @@ tokio = { version = "1", features = ["macros", "rt"] }
 
 ## 1. Export the external suite in TypeScript
 
-Wrap your specification, conformance projection, static capabilities, bounds, and TLC checker with `external` from `fudokit/testing`, and make it the module's default export:
+Wrap your specification, conformance projection, static capabilities, bounds, and checker with `external` from `fudokit/testing`, and make it the module's default export:
 
 ```ts title="payment.external.ts"
-import { Tlc } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 import { external } from 'fudokit/testing';
 
 import { bounds, capabilities, Client, Payment } from './payment.ts';
@@ -42,13 +42,12 @@ export default external(Payment(), {
   projection: Client,
   driver: capabilities,
   generate: bounds,
-  checker: Tlc.make({
-    java: process.env.TLC_JAVA ?? 'java',
-    jar: process.env.TLA2TOOLS_JAR ?? '',
-  }),
+  checker: Tlc.checker(),
   timeoutMs: 30_000,
 });
 ```
+
+`Tlc.checker()` automatically reads `TLC_JAVA` and `TLA2TOOLS_JAR` from the environment (falling back to `java` and `./tla2tools.jar`). For a Java-free preview option, import `TlaTs` from `fudokit/checker` and pass `TlaTs.checker()` with `tla@0.0.24` installed.
 
 `driver` here is a static `CapabilitiesOf<typeof Client>` object (`revision`, `inputs`, `controls`, `supportedControls`). No TypeScript application `setup` function is needed.
 
@@ -281,7 +280,7 @@ If `setup`, `execute`, `observe`, or `close` fails during a run, `fudokit` retur
 
 ### Replay a saved scenario in Rust without Node
 
-When you already have a `scenario/1` file (for example, committed as a regression fixture), `fudokit::run` drives a `Driver` directly with no Node process or TLC launch:
+When you already have a `scenario/1` file (for example, committed as a regression fixture), `fudokit::run` drives a `Driver` directly with no Node process or checker launch:
 
 ```rust
 use fudokit::{Identity, Result, run};

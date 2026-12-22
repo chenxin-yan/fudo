@@ -18,21 +18,21 @@ export const Discount = Spec.define('Discount', {
   input: Schema.struct({ requests: Schema.natural() }),
   state: { left: Schema.natural(), uses: Schema.natural() },
   rules: ({ left, uses }, { requests }) => {
-    const next = Spec.set(left, Expr.sub(left, 1));
-    const waiting = Expr.gt(left, 0);
+    const next = Spec.set(left, left.sub(1));
+    const waiting = left.gt(0);
     return [
-      Spec.init(Expr.eq(left, requests)),
-      Spec.init(Expr.eq(uses, 0)),
+      Spec.init(left.eq(requests)),
+      Spec.init(uses.eq(0)),
       Spec.action('Apply', {
-        when: Expr.and(waiting, Expr.eq(uses, 0)),
-        updates: [next, Spec.set(uses, Expr.add(uses, 1))],
+        when: Expr.and(waiting, uses.eq(0)),
+        updates: [next, Spec.set(uses, uses.add(1))],
       }),
       Spec.action('Reject', {
-        when: Expr.and(waiting, Expr.gt(uses, 0)),
+        when: Expr.and(waiting, uses.gt(0)),
         updates: [next],
       }),
-      Spec.terminal(Expr.eq(left, 0)),
-      Spec.invariant('UseOnce', Expr.lte(uses, 1)),
+      Spec.terminal(left.eq(0)),
+      Spec.invariant('UseOnce', uses.lte(1)),
     ];
   },
 });
@@ -40,7 +40,7 @@ export const Discount = Spec.define('Discount', {
 
 ## Choose an instance
 
-`Discount({ requests: 2 })` describes two attempts. Neither defining the model nor calling it starts Java. [Run a check](/docs/checking) to explore the instance.
+`Discount({ requests: 2 })` describes two attempts. Neither defining the model nor calling it starts a checker. [Run a check](/docs/checking) to explore the instance.
 
 | Step   | Left | Uses |
 | ------ | ---: | ---: |

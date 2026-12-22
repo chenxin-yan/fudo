@@ -3,18 +3,19 @@ title: TypeScript API
 description: Look up the entry points, model builders, projections and testing operations.
 ---
 
-Authoring entry points are runtime-agnostic. Checking with TLC and running implementation suites require Node.js.
+Authoring entry points are runtime-agnostic. Running model checks and implementation suites requires Node.js.
 
-| Entry point              | Runtime | Contents                                                                                 |
-| ------------------------ | ------- | ---------------------------------------------------------------------------------------- |
-| `fudokit`                | Any JS  | `Spec`, `Schema`, `Expr` and checker result types                                        |
-| `fudokit/spec`           | Any JS  | Named `Spec` exports                                                                     |
-| `fudokit/schema`         | Any JS  | Named `Schema` exports                                                                   |
-| `fudokit/expr`           | Any JS  | Named `Expr` exports                                                                     |
-| `fudokit/checker`        | Any JS  | Custom provider contract (`Checker`, `CheckerError`, `CheckOptions`, `QueryResult`)      |
-| `fudokit/checker/tlc`    | Node.js | Official TLC provider (`Tlc.make`)                                                       |
-| `fudokit/testing`        | Node.js | Conformance suites, history validation, external suites and portable v1 artifact helpers |
-| `fudokit/testing/bridge` | Node.js | NDJSON stdin/stdout bridge (`run`) for out-of-process adapters                           |
+| Entry point              | Runtime | Contents                                                                                             |
+| ------------------------ | ------- | ---------------------------------------------------------------------------------------------------- |
+| `fudokit`                | Any JS  | `Spec`, `Schema`, `Expr` and checker result types                                                    |
+| `fudokit/spec`           | Any JS  | Named `Spec` exports                                                                                 |
+| `fudokit/schema`         | Any JS  | Named `Schema` exports                                                                               |
+| `fudokit/expr`           | Any JS  | Named `Expr` exports (`and`, `or`, `not`, `implies`, `range`, `value`)                               |
+| `fudokit/checker`        | Node.js | `Tlc`, `TlaTs`, `Checker`, `CheckerError`, `CheckOptions`, `Evidence`, `QueryResult`, `Step`, `Loop` |
+| `fudokit/testing`        | Node.js | Conformance suites, history validation, external suites and portable v1 artifact helpers             |
+| `fudokit/testing/bridge` | Node.js | NDJSON stdin/stdout bridge (`run`) for out-of-process adapters                                       |
+
+Providers in `fudokit/checker` load lazily, so `CheckerError` and the checker types stay tree-shakeable.
 
 ## Model lifecycle
 
@@ -26,7 +27,7 @@ Authoring entry points are runtime-agnostic. Checking with TLC and running imple
 | `await Spec.check(instance, options)`  | [Report](/docs/results), including negative findings        |
 | `await Spec.assert(instance, options)` | Returns nothing on success. Throws for any non-pass.        |
 
-Both check operations also accept a built snapshot. Run options require `checker` and optionally accept `timeoutMs` and `signal`. For official TLC, use `Tlc.make({ java, jar })`. [Set up the provider](/docs/tlc).
+Both check operations also accept a built snapshot. Run options require `checker` and optionally accept `timeoutMs` and `signal`. From `fudokit/checker`, use `Tlc.checker()` (or `Tlc.checker({ java, jar })`) for official TLC, or `TlaTs.checker()` for the Java-free TLA-ts preview. [Set up a checker](/docs/tlc).
 
 ## Definition options
 
@@ -51,12 +52,25 @@ Symbolic integer literals and bounds must fit signed 32-bit integers. An invalid
 
 ## Expressions
 
-| Operation          | Functions on `Expr`                                                        |
-| ------------------ | -------------------------------------------------------------------------- |
-| Compare            | `eq`, `lt`, `lte`, `gt`, `gte`                                             |
-| Calculate          | `add`, `sub`, `mul`                                                        |
-| Combine conditions | `and`, `or`, `not`, `implies`                                              |
-| Check membership   | `inSet(value, choices)` with a literal list or inclusive `range(from, to)` |
+### Value methods
+
+State handles, `Spec.read` views and derived expression values expose methods directly:
+
+| Operation        | Methods                                                                     |
+| ---------------- | --------------------------------------------------------------------------- |
+| Equality         | `.eq(right)`, `.neq(right)` (same domain when comparing two symbolic terms) |
+| Numeric compare  | `.lt(right)`, `.lte(right)`, `.gt(right)`, `.gte(right)`                    |
+| Arithmetic       | `.add(right)`, `.sub(right)`, `.mul(right)`                                 |
+| Check membership | `.inSet(values)` with a literal list, or numeric `.inSet(Expr.range(a, b))` |
+
+Chained calls group left-to-right rather than by operator precedence; nest calls explicitly when needed.
+
+### `Expr` functions
+
+| Operation          | Functions on `Expr`                                                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Combine conditions | `and(a, b, ...rest)`, `or(a, b, ...rest)` (variadic, 2+ operands), `not`, `implies`                                   |
+| Ranges and values  | `range(from, to)` (inclusive integer range), `value(input)` (lift a concrete scalar or operand to call value methods) |
 
 Use [symbolic expressions](/docs/expressions) rather than JavaScript logical operators on state references.
 
@@ -78,7 +92,13 @@ An action needs at least one update. The only option keys are `updates`, `when` 
 
 ## Projections and types
 
-`Spec.project(Definition, { commands, observations })` selects [a caller's interface](/docs/commands). Select a command by name (`'Redeem'`) or require a payload with `{ name: 'Redeem', payload: schema }`. Requests are objects in both cases. Await `projection.bind(instance)` to get `decodeCommand` and `decodeObservation`. Both decoders return Promises.
+`Spec.project(Definition, { commands, observations })` returns a callable projection selecting [a caller's interface](/docs/commands). Select a command by name (`'Redeem'`) or require a payload with `{ name: 'Redeem', payload: schema }`. Requests are objects in both cases.
+
+Call the projection to obtain `decodeCommand` and `decodeObservation` (both decoders return Promises):
+
+- `await projection()` for a parameterless specification (shorthand for `await projection(Definition())`)
+- `await projection(instance)` to build a fresh snapshot for that instance
+- `await projection(snapshot)` to reuse a snapshot created with `Spec.build`
 
 To use a projection with `fudokit/testing`, supply the conformance fields as well:
 
@@ -87,7 +107,7 @@ To use a projection with `fudokit/testing`, supply the conformance fields as wel
 - `excluded`: actions forbidden on this boundary.
 - `observeAt`: `'outcome'` to read immediately after completion, or `'after'` to permit `hidden` actions before the observation.
 
-Every action in the concrete model instance must belong to exactly one role. Conformance `Spec.project` returns `Spec.Conformance`, whose `bind(instance)` resolves to `Spec.Boundary`.
+Every action in the concrete model instance must belong to exactly one role. Conformance `Spec.project` returns a callable `Spec.Conformance`, which resolves to `Spec.Boundary`.
 
 - For a definition `D`: `Spec.StateOf<typeof D>`, `Spec.ActionOf<typeof D>`, `Spec.Report<typeof D>` and `Spec.Trace<typeof D>`.
 - For a projection `P`: `Spec.Command<typeof P>` is the union of decoded commands. For precise `Spec.Observation<typeof P>` fields, use an inline literal list or a fixed tuple. Variable observation lists yield `unknown`.

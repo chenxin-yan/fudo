@@ -26,27 +26,27 @@ export const Payment = Spec.define('Payment', {
     reply: token,
   },
   rules: ({ phase, commits, receipt, reply }) => {
-    const idle = Expr.eq(phase, 'idle');
-    const busy = Expr.eq(phase, 'busy');
-    const durable = Expr.eq(phase, 'durable');
-    const empty = Expr.eq(receipt, 'none');
+    const idle = phase.eq('idle');
+    const busy = phase.eq('busy');
+    const durable = phase.eq('durable');
+    const empty = receipt.eq('none');
     return [
       Spec.init(idle),
-      Spec.init(Expr.eq(commits, 0)),
+      Spec.init(commits.eq(0)),
       Spec.init(empty),
-      Spec.init(Expr.eq(reply, 'none')),
+      Spec.init(reply.eq('none')),
       Spec.action('Pay', { when: idle, updates: [Spec.set(phase, 'busy'), Spec.set(reply, 'none')] }),
       ...(['r1', 'r2'] as const).map(id =>
         Spec.action(`Commit_${id}` as const, {
           when: Expr.and(busy, empty),
-          updates: [Spec.set(commits, Expr.add(commits, 1)), Spec.set(receipt, id), Spec.set(phase, 'durable')],
+          updates: [Spec.set(commits, commits.add(1)), Spec.set(receipt, id), Spec.set(phase, 'durable')],
         }),
       ),
       Spec.action('Reuse', { when: Expr.and(busy, Expr.not(empty)), updates: [Spec.set(phase, 'durable')] }),
       Spec.action('LostReply', { when: Expr.and(durable, allowLoss), updates: [Spec.set(phase, 'idle')] }),
       Spec.action('Respond', { when: durable, updates: [Spec.set(phase, 'idle'), Spec.set(reply, receipt)] }),
       Spec.action('Interrupted', { when: Expr.and(busy, empty), updates: [Spec.set(phase, 'idle')] }),
-      Spec.invariant('AtMostOnce', Expr.lte(commits, 1)),
+      Spec.invariant('AtMostOnce', commits.lte(1)),
     ];
   },
 });
@@ -141,13 +141,13 @@ Set up Java and TLC as described in [TLC setup](/docs/tlc), enable ESM (`npm pkg
 
 ```ts title="payment.test.ts"
 import { test } from 'vitest';
-import { Tlc } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 import * as Cases from 'fudokit/testing';
 import { transactional, pay } from './billing.ts';
 import { Client, Payment, bounds } from './payment.ts';
 import { sqlitePayments } from './sqlite.ts';
 
-const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const checker = Tlc.checker();
 
 test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
   await Cases.assert(Payment(), {
@@ -159,6 +159,8 @@ test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
   });
 });
 ```
+
+`Tlc.checker()` reads `TLC_JAVA` and `TLA2TOOLS_JAR` from the environment, falling back to `java` and `./tla2tools.jar`. For Java-free runs, you can instead import `TlaTs` from `fudokit/checker` and pass `TlaTs.checker()` with `tla@0.0.24` installed.
 
 Run it with `npx vitest run`. With `maxCommands: 2` and `endOn: ['Respond']`, the model yields four cases: a normal payment, a repeat, a retry after interruption, and a retry after a lost reply. `Cases.assert` throws `Cases.CaseError` (carrying `.report`) on any verdict other than `Passed`.
 
@@ -200,7 +202,7 @@ FudoKit serializes replay inputs and observed histories into strict, disjoint v1
 
 ## 5. Timeouts, query budgets, and limits
 
-- **Per-query vs per-test timeouts**: `timeoutMs` applies separately to each TLC process (including JVM startup) and defaults to no timeout. A suite runs sequential TLC queries — for example, up to 10 launches for the 4-case payment suite (1 model check, up to 5 generation queries, and 4 history checks). Because Vitest defaults to 5 seconds per test, give suite tests an explicit timeout (such as `{ timeout: 30_000 }`) and pass the test’s `signal`.
+- **Per-query vs per-test timeouts**: `timeoutMs` applies separately to each checker query — each TLC process (including JVM startup) or TLA-ts worker — and defaults to no timeout. A suite runs sequential queries — for example, up to 10 queries for the 4-case payment suite (1 model check, up to 5 generation queries, and 4 history checks). Because Vitest defaults to 5 seconds per test, give suite tests an explicit timeout (such as `{ timeout: 30_000 }`) and pass the test’s `signal`.
 - **Query accounting**: `report.queries` records `{ model, generation, history, localization }`. The model is checked once per suite, replay skips generation (`generation: 0`), and a confirmed mismatch over `n` attempts localizes the earliest incompatible observation in at most `ceil(log2(n + 1))` prefix queries (plus at most 1 request-only query when distinguishing `Unavailable` from `Mismatch`).
-- **Cancellation and cleanup**: `AbortSignal` stops scheduling new work and kills owned TLC JVMs, but driver cancellation is cooperative. FudoKit awaits in-flight calls and runs `session.close()` once in `finally`; it cannot forcibly interrupt synchronous SQLite calls or arbitrary promises. An injected driver failure tests the modeled boundary, not physical power loss.
+- **Cancellation and cleanup**: `AbortSignal` stops scheduling new work and terminates owned TLC processes and TLA-ts workers, but driver cancellation is cooperative. FudoKit awaits in-flight calls and runs `session.close()` once in `finally`; it cannot forcibly interrupt synchronous SQLite calls or arbitrary promises. An injected driver failure tests the modeled boundary, not physical power loss.
 - **Bounded coverage**: `maxCommands` and `maxCases` bound input enumeration deterministically. Reaching `maxCases` probes for one more distinct sequence and reports `Incomplete` if truncated. `endOn` selects which sequences to test; it does not restrict legal runtime outcomes. A passing suite verifies the tested executions against the model, not all possible executions or liveness of the implementation.

@@ -65,7 +65,7 @@ export function Checkout() {
                 <span className="comment">{'// One discount per order'}</span>
                 {'\n'}Spec.invariant(<u>{"'UseOnce'"}</u>,{' '}
                 <span className="expression">
-                  Expr.lte(uses, <i>1</i>))
+                  uses.lte(<i>1</i>))
                 </span>
                 {'\n\n'}
                 <b>await</b> Spec.check(Coupon(), {'{ checker }'})

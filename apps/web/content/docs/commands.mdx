@@ -18,7 +18,7 @@ const Checkout = Spec.project(Coupon, {
   observations: ['uses'],
 });
 
-const client = await Checkout.bind(Coupon());
+const client = await Checkout();
 const request = await client.decodeCommand({ name: 'Redeem' });
 const result = await client.decodeObservation({ uses: 1 });
 console.log(request.name, result.uses);
@@ -26,9 +26,15 @@ console.log(request.name, result.uses);
 
 Run `node client.mts`. Expect `Redeem 1`. This decodes the two values you supplied. It doesn't send a request or infer a response.
 
+Projections are callable functions:
+
+- Call `await Checkout()` directly for a parameterless specification (passing `Coupon()` works too).
+- Pass a concrete instance for a parameterized specification, such as `await CounterClient(Counter({ limit: 10 }))`. Pass inputs to the specification, not the projection.
+- Pass a prebuilt snapshot from `Spec.build(...)` — for example, `await Checkout(snapshot)` — to reuse it without rebuilding.
+
 ## Know what was checked
 
-Binding verifies that the selected names exist in that instance. Decoding validates the data. A command may be well formed but disabled in the current state. Likewise, `{ uses: 2 }` is a valid count even though it breaks the rule. You need that value to describe a failure.
+Calling the projection verifies that the selected names exist in that instance. Decoding validates the data. A command may be well formed but disabled in the current state. Likewise, `{ uses: 2 }` is a valid count even though it breaks the rule. You need that value to describe a failure.
 
 ## Require an order ID
 
@@ -49,7 +55,7 @@ const request = await client.decodeCommand({ name: 'Redeem', payload: { id: 42 }
 
 The payload identifies the order for the caller. It doesn't become a parameter of the model action. For `Retry`, omit `payload` entirely. Even `payload: undefined` is rejected.
 
-An invalid selection raises `Spec.InvalidModel` when you create or bind the projection. If a decoder rejects with `Spec.InputError`, inspect `error.issues` for the field path. For example, a negative ID fails at `payload.id`.
+An invalid selection raises `Spec.InvalidModel` when you create or call the projection. If a decoder rejects with `Spec.InputError`, inspect `error.issues` for the field path. For example, a negative ID fails at `payload.id`.
 
 ## Classify actions for implementation testing
 
@@ -93,9 +99,9 @@ Every action in the concrete model instance must belong to **exactly one** role:
 
 ### Validation at bind time
 
-`projection.bind(instance)` checks the concrete model instance and raises `Spec.InvalidModel` if any rule is violated:
+Calling `await projection(instance)` (or `await projection()` for a parameterless specification) checks the concrete model instance and raises `Spec.InvalidModel` if any rule is violated:
 
-- **Exact partition**: every action in the bound instance must appear in exactly one of `commands`, an `outcomes` list, `hidden`, or `excluded`. Unknown, duplicate, missing, or unclassified actions fail.
+- **Exact partition**: every action in the concrete instance must appear in exactly one of `commands`, an `outcomes` list, `hidden`, or `excluded`. Unknown, duplicate, missing, or unclassified actions fail.
 - **Root-only commands and outcomes**: both `commands` and non-`'atomic'` entries in `outcomes` must be root actions of the model. Fragment actions belong in `hidden` or `excluded`.
 - **No extra keys on command objects**: in a conformance projection, a command object accepts only `name` and `payload`. Extra keys are rejected because payloads identify wire requests and cannot parameterize model actions. Likewise, `decodeCommand` rejects unexpected request fields with `Spec.InputError`.
 

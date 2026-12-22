@@ -38,12 +38,12 @@ Read `safety`, `reachability` and `progress` for each query. An inconclusive rea
 
 Both `Spec.check` and `Spec.assert` reject rather than return a verdict in these cases:
 
-| Failure             | What to check                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `Spec.InputError`   | Encoded input and validator issues                                                   |
-| `Spec.InvalidModel` | Declarations, state domains and initial conditions. Zero initial states are invalid. |
-| `Spec.CheckerError` | Java executable, TLC JAR, execution and checker output                               |
-| Cancellation        | The caller's abort reason. This is distinct from a query timeout.                    |
+| Failure             | What to check                                                                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Spec.InputError`   | Encoded input and validator issues                                                                                                             |
+| `Spec.InvalidModel` | Declarations, state domains and initial conditions. Zero initial states are invalid.                                                           |
+| `Spec.CheckerError` | Java executable, TLC JAR, missing or wrong `tla@0.0.24` installation, unsupported queries, JVM process or worker execution, and checker output |
+| Cancellation        | The caller's abort reason. This is distinct from a query timeout.                                                                              |
 
 Narrow a caught value with `instanceof`. For example, `error instanceof Spec.VerificationError` gives access to `error.report`. Propagate unexpected failures instead of treating them as counterexamples.
 

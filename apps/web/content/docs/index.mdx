@@ -11,7 +11,7 @@ An ordinary test might never run the requests in that order. With FudoKit, you c
 
 ## What goes into a check?
 
-You write a _specification_: what can change, which steps are possible and what must stay true. You choose a finite case, such as one order and two requests. FudoKit translates it to TLA+ and runs the checker you supply.
+You write a _specification_: what can change, which steps are possible and what must stay true. You choose a finite case, such as one order and two requests. FudoKit translates it to TLA+ and runs the checker you supply: official TLC as the reference checker (`Tlc.checker()`), or the Java-free TLA-ts preview (`TlaTs.checker()`, which requires `tla@0.0.24`).
 
 If the checker finds a double discount, you get a _counterexample_: the steps that broke the rule. If the check passes, the rule holds for that instance under the assumptions you made.
 

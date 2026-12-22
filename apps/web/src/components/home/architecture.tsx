@@ -9,7 +9,7 @@ const tools = [
     wire: 'M0 120H38Q63 120 63 95V45Q63 20 88 20H130',
     choices: [
       ['Official TLC', 'Runs on Java'],
-      ['TLA-ts', 'No Java · planned'],
+      ['TLA-ts', 'No Java · preview'],
     ],
   },
   {

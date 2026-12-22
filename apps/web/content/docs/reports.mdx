@@ -41,6 +41,11 @@ A check can ask several independent questions. The top-level `evidence` belongs 
 
 For example, `safety` may pass while the overall result is `Unreachable`. Look at `targets` and the matching reachability entries, not the safety trace.
 
+Each provider records its native replay data in `evidence` (discriminated by `evidence._tag`):
+
+- **Official TLC (`evidence._tag === 'Tlc'`)**: write `evidence.artifacts.module` and `evidence.artifacts.config` as `Model.tla` and `Model.cfg` in a fresh directory with the verified `tla2tools.jar`, then run `evidence.checker.command` with the recorded JVM and timeout. Keep `evidence.artifacts.names` to map generated identifiers and interned strings back to author names.
+- **TLA-ts preview (`evidence._tag === 'TlaTs'`)**: `evidence.native` holds the JSON string of the native result (absent on timeout), alongside `evidence.artifacts` and pinned `evidence.checker` settings (`version: '0.0.24'`, `workers: 1`, `seed: '1'`, `fingerprintPolynomial: 0`, `compatibility: 'master'`, `livenessCheck: 'final'`, `isFingerprintDistanceSkipped: true`). To reproduce a completed search with `tla.check`, pass `artifacts.module` as `source`, `artifacts.config` as `config`, `workers: 1`, `seed: 1n`, `fingerprintPolynomial: 0`, `version: 'master'`, `livenessCheck: 'final'` and `isFingerprintDistanceSkipped: true`.
+
 ## Inspect a loop
 
 A progress failure can continue forever. For a `Violation` with reason `temporal`, read the trace and then `loop`:

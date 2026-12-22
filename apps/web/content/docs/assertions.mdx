@@ -5,7 +5,7 @@ description: Fail a regression test on a broken rule, a deadlock or an incomplet
 
 Use `Spec.assert` when the model must pass. It returns a Promise, so you can use it with any async test runner. If you expect a particular violation, [inspect the report instead](#expect-a-specific-failure).
 
-Choose one of the following examples. Both use the corrected [Quickstart model](/docs/checkout) and run from the directory containing `coupon.mts` and `tla2tools.jar`.
+Choose one of the following examples. Both use the corrected [Quickstart model](/docs/checkout) and run from the directory containing `coupon.mts` (and `tla2tools.jar` when using official TLC).
 
 ## Assert a model directly
 
@@ -14,10 +14,10 @@ For a single check, pass the checker to `Spec.assert`. This example uses Node's 
 ```ts title="coupon.test.mts"
 import { test } from 'node:test';
 import { Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 import { Coupon } from './coupon.mts';
 
-const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const checker = Tlc.checker();
 
 test('one discount per order', async () => {
   await Spec.assert(Coupon(), { checker, timeoutMs: 30_000 });
@@ -42,16 +42,18 @@ Import `test` from your local `test.ts`, not directly from `vitest`. This file a
 ```ts title="test.ts"
 import { test as base } from 'vitest';
 import { Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 
-const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const checker = Tlc.checker();
 
 export const test = base.extend('verify', ({ signal }) => {
   return (model: Spec.Instance) => Spec.assert(model, { checker, signal });
 });
 ```
 
-The checker configuration is shared, but each test gets its own cancellation signal. Importing the fixture doesn't start TLC. Calling `verify` starts the check and lets Vitest cancel it if the test times out.
+The same fixture works with `TlaTs.checker()` from `fudokit/checker`: swap the checker in `test.ts` without changing any test files.
+
+The checker configuration is shared, but each test gets its own cancellation signal. Importing the fixture doesn't start the checker. Calling `verify` starts the check and lets Vitest cancel it if the test times out.
 
 Run `npx vitest run coupon.test.ts` with Vitest installed. The original model fails with `Violation (invariant): UseOnce` and the counterexample. The corrected model passes.
 
@@ -68,7 +70,7 @@ test('the split write breaks UseOnce', async () => {
 });
 ```
 
-The test now passes only for the intended failure. A missing JAR, timeout or different violation won't satisfy it. Checking that “something threw” would miss that distinction.
+The test now passes only for the intended failure. A missing JAR, mismatched `tla` version, timeout or different violation won't satisfy it. Checking that “something threw” would miss that distinction.
 
 ## Test the right thing
 

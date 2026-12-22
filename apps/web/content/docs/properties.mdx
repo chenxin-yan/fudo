@@ -10,7 +10,7 @@ A checkout system that rejects every request never applies two discounts. It als
 Use an invariant for a condition that must hold in every reachable state. In the [checkout rule list](/docs/checkout#specify-the-rule), keep:
 
 ```ts
-Spec.invariant('UseOnce', Expr.lte(uses, 1)),
+Spec.invariant('UseOnce', uses.lte(1)),
 ```
 
 One state with two uses is enough to disprove it.
@@ -20,14 +20,14 @@ One state with two uses is enough to disprove it.
 Add a reachability target to the same list to check that a discount is possible:
 
 ```ts
-Spec.reachable('DiscountApplied', Expr.eq(uses, 1)),
+Spec.reachable('DiscountApplied', uses.eq(1)),
 ```
 
 One path to a matching state is a _witness_. It can start and end at the initial state. A witness doesn't mean every request succeeds. Finding one doesn't stop the safety check.
 
 ## Must it happen?
 
-In the [model with a fixed number of attempts](/docs/model), let `done` mean `Expr.eq(left, 0)` and `waiting` mean `Expr.gt(left, 0)`. Choose the claim you need:
+In the [model with a fixed number of attempts](/docs/model), let `done` mean `left.eq(0)` and `waiting` mean `left.gt(0)`. Choose the claim you need:
 
 | Claim                                                     | Rule                                                         |
 | --------------------------------------------------------- | ------------------------------------------------------------ |

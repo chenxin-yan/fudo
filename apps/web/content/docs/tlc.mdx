@@ -1,9 +1,9 @@
 ---
-title: Set up TLC
-description: Install fudokit and supply the official model checker.
+title: Set up a checker
+description: Install fudokit and choose official TLC or the Java-free TLA-ts preview.
 ---
 
-Use **Node.js 22.18 or later** (or **Node.js 24+** to run `.mts` files directly with type stripping) and **Java 21** to run TLC.
+FudoKit requires **Node.js 22.18 or later** (or **Node.js 24+** to run `.mts` files directly with type stripping). Choose either official TLC (recommended reference checker, requires Java 21) or the Java-free TLA-ts preview.
 
 ## Install FudoKit
 
@@ -18,27 +18,61 @@ npm install -D fudokit
 
 Keep the example files in `coupon-check`. The examples run directly in Node without a test framework.
 
-## Get the checker
+## Official TLC (reference checker)
 
-FudoKit doesn't download a checker for you. Download `tla2tools.jar` from [the official v1.8.0 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into the same directory:
+Official TLC requires **Java 21**. FudoKit doesn't download a checker for you. Download `tla2tools.jar` from [the official v1.8.0 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into the same directory:
 
 ```sh
 curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
 java -version
 ```
 
-The provider verifies the JAR against the pinned SHA-256 digest (`b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7`) before running it in an isolated directory. Use the original release file, not a rebuilt or renamed copy of another version.
+The provider verifies the JAR against the pinned SHA-256 digest (`b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7`) before running it in an isolated temporary directory. Use the original release file, not a rebuilt or renamed copy of another version.
 
-## Connect the provider
-
-The [Quickstart](/docs/checkout#find-the-race) includes these lines in `check.mts`:
+The [Quickstart](/docs/checkout#find-the-race) connects the provider with:
 
 ```ts
-import { Tlc } from 'fudokit/checker/tlc';
+import { Tlc } from 'fudokit/checker';
 
-const checker = Tlc.make({ java: 'java', jar: './tla2tools.jar' });
+const checker = Tlc.checker();
 ```
 
-The JAR path is relative to the working directory of your Node process. If Java isn't on your path, supply its absolute executable path. In CI, provision both before running the check and pass the paths in your entry point.
+For each path, `Tlc.checker({ java, jar })` resolves in order:
+
+1. The explicit `java` or `jar` option passed to `Tlc.checker(...)`
+2. The `TLC_JAVA` or `TLA2TOOLS_JAR` environment variable (read when `Tlc.checker()` is called)
+3. `'java'` on `PATH` and `'./tla2tools.jar'` in the Node process's working directory
+
+Calling `Tlc.checker()` is explicit and lazy: it doesn't download executables, open the JAR, start Java until a check runs, or fall back to another checker. In CI, provision Java 21 and `tla2tools.jar` before running checks and pass explicit paths or environment variables.
 
 A missing executable or wrong JAR is a [checker error](/docs/results#rejected-calls), not a failed property.
+
+## Java-free TLA-ts preview
+
+To run checks in Node.js without Java, install the exact optional peer version `tla@0.0.24`:
+
+```sh
+npm install -D tla@0.0.24
+```
+
+TLC users don't need `tla`. Keep your model unchanged and swap only the checker at the call site:
+
+```ts
+import { TlaTs } from 'fudokit/checker';
+
+const checker = TlaTs.checker();
+```
+
+`TlaTs.checker()` works with both `Spec.check` / `Spec.assert` and `Cases.check` / `Cases.assert`. Each query runs in a separate Node worker thread using the programmatic [TLA-ts checker](https://tla-ts.com/docs/api) (not the TypeScript translator) and consumes the same generated TLA+ module and configuration as TLC. If your test runner bundles dependencies, leave `fudokit` external so Node can locate its worker file.
+
+There is no automatic fallback to TLC. A missing or mismatched `tla` version, an unsupported query, or an evaluation failure rejects with `Spec.CheckerError` ([rejected calls](/docs/results#rejected-calls)).
+
+| Shared controls                                                                       | Official TLC v1.8.0           | TLA-ts 0.0.24 |
+| ------------------------------------------------------------------------------------- | ----------------------------- | ------------- |
+| Finite scalar models, signed integer bounds, scoped fragments, labeled transitions    | Reference                     | Preview       |
+| Safety, deadlock, terminal overlap, reachability witnesses and completed misses       | Reference                     | Preview       |
+| Eventuality, stabilization, leads-to, weak and strong fairness, cycles and stuttering | Reference                     | Preview       |
+| Bounded generation, ordered history validation, SQLite failure and saved replay       | Reference                     | Preview       |
+| Empty initial set / arithmetic overflow                                               | Invalid model / checker error | Same          |
+
+This table covers FudoKit's generated queries, not arbitrary TLA+ or general equivalence (see [TLA-ts compatibility notes](https://tla-ts.com/docs/tlc-compatibility)). Traversal order, diagnostics and the chosen counterexample may differ. Confirm results with official TLC before relying on the preview.
