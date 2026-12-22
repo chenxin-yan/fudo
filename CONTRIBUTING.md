@@ -2,8 +2,8 @@
 
 Run commands from the repository root. The workspace contains three projects:
 
-- [`packages/fudokit`](packages/fudokit) — the published `fudokit` npm library.
-- [`crates/fudokit`](crates/fudokit) — the published `fudokit` Rust adapter crate.
+- [`packages/fudokit`](packages/fudokit) — the `fudokit` npm library.
+- [`crates/fudokit`](crates/fudokit) — the `fudokit` Rust adapter crate.
 - [`apps/web`](apps/web) — the `fudokit.com` site and documentation handbook.
 
 ## Development
@@ -70,10 +70,10 @@ Vite+ runs each project's `:task` definitions from its own `vite.config.ts` (`pa
 
 In `packages/fudokit`, name tests `*.test.ts` and put them in `test/unit/`, `test/runtime/` or `test/consumer/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
 
-Run `pnpm test` locally to exercise the Java-free TLA-ts preview (`tla@0.0.24` is an optional peer installed as a workspace dev dependency) and non-ignored Rust unit tests without Java. To run the official TLC integration, consumer implementation and live Rust bridge suites as well, install Java 21 and download the official `tla2tools.jar` release as described in the [checker setup guide](https://fudokit.com/docs/tlc). Set `TLA2TOOLS_JAR` to its absolute path before running `pnpm test`. Set `TLC_JAVA` to the Java executable if `java` on your `PATH` is not Java 21. `Tlc.checker()` resolves explicit `{ java, jar }` options first, then `TLC_JAVA` and `TLA2TOOLS_JAR`, and finally defaults to `java` and `./tla2tools.jar`. Local runs without `TLA2TOOLS_JAR` skip the JVM and live Rust bridge cases.
+Run `pnpm test` locally to exercise the Java-free TLA-ts preview (`tla@0.0.24` is an optional peer installed as a workspace dev dependency) and non-ignored Rust unit tests without Java. To run the official TLC integration, consumer implementation and live Rust bridge suites as well, install Java 21 and download the official `tla2tools.jar` release as described in the [checker setup guide](apps/web/content/docs/tlc.mdx#official-tlc-reference-checker). Set `TLA2TOOLS_JAR` to its absolute path before running `pnpm test`. Set `TLC_JAVA` to the Java executable if `java` on your `PATH` is not Java 21. `Tlc.checker()` resolves explicit `{ java, jar }` options first, then `TLC_JAVA` and `TLA2TOOLS_JAR`, and finally defaults to `java` and `./tla2tools.jar`. Local runs without `TLA2TOOLS_JAR` skip the JVM and live Rust bridge cases.
 
 To run the standalone cross-language Rust fixture checks locally, build `packages/fudokit/test/fixtures/payment/rust` with Cargo and set `FUDOKIT_PAYMENT_FIXTURE` to the absolute binary path before running `pnpm test`. CI builds and wires this fixture automatically. Ordinary TypeScript consumers do not need Cargo.
 
-`pnpm verify:packages` requires Java 21 and an exported `TLA2TOOLS_JAR` (it fails immediately if `TLA2TOOLS_JAR` is unset). It runs `packages/fudokit/test/verify-package.sh` — packing `fudokit`, checking both `exactOptionalPropertyTypes` settings, confirming authoring entry points have no Node or JVM imports, and running the installed consumer suite twice (first with TLC and no `tla` peer, then with `tla@0.0.24` and no TLC configuration) — plus `cargo publish --registry crates-io --locked --dry-run` in `crates/fudokit`.
+`pnpm verify:packages` requires Java 21 and an exported `TLA2TOOLS_JAR` (it fails immediately if `TLA2TOOLS_JAR` is unset). It runs `packages/fudokit/test/verify-package.sh` — packing `fudokit`, checking both `exactOptionalPropertyTypes` settings, and running the installed consumer suite twice (first with TLC and no `tla` peer, then with `tla@0.0.24` and no TLC configuration) — plus `cargo publish --registry crates-io --locked --dry-run` in `crates/fudokit`.
 
 To change a tool version, edit `package.json`, then run `mise lock` and commit both files.

@@ -2,20 +2,41 @@
 
 **One spec. Check the design. Test the implementation.**
 
-`fudokit` is the FudoKit TypeScript package for formal verification and model-based testing. Write a finite model in plain TypeScript, verify safety, reachability and progress properties with official TLC or the Java-free TLA-ts preview, and generate bounded test cases to check TypeScript or external and Rust implementation histories against the same spec.
+Write a finite model in TypeScript, check its rules, then test a real implementation against it. A passing model check covers the chosen instance. A passing implementation test covers only the histories it observed.
 
-## Install
+## Try a model
+
+Use Node.js 22.18 or later. For a local preview, [build and install the tarball](https://github.com/chenxin-yan/fudokit/blob/main/apps/web/content/docs/tlc.mdx#install-fudokit) instead of the `0.0.0` placeholder. Once 0.1.0 is available on npm, install it with `npm install -D fudokit@0.1.0`.
+
+For official TLC, install Java 21 and download the verified version into your project:
 
 ```sh
-npm install -D fudokit
+curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
 ```
 
-Checking models and validating histories require either official TLC (Java 21 and the official `tla2tools.jar` release) or the Java-free TLA-ts preview (`npm install -D tla@0.0.24`). See the [checker setup guide](https://fudokit.com/docs/tlc).
+Save this as `counter.mts` next to the JAR and run `node counter.mts`:
 
-## Links
+```ts
+import { Schema, Spec } from 'fudokit';
+import { Tlc } from 'fudokit/checker';
 
-- [Documentation](https://fudokit.com/docs)
-- [Quickstart](https://fudokit.com/docs/checkout)
-- [Testing implementations](https://fudokit.com/docs/testing)
-- [TLC setup](https://fudokit.com/docs/tlc)
-- [GitHub](https://github.com/chenxin-yan/fudokit) · [Issues](https://github.com/chenxin-yan/fudokit/issues)
+const Counter = Spec.define('Counter', {
+  state: { count: Schema.natural() },
+  rules: ({ count }) => [
+    Spec.init(count.eq(0)),
+    Spec.action('Add', { when: count.lt(10), updates: [Spec.set(count, count.add(3))] }),
+    Spec.terminal(count.gte(10)),
+    Spec.invariant('WithinLimit', count.lte(10)),
+  ],
+});
+
+const report = await Spec.check(Counter(), { checker: Tlc.checker() });
+console.log(report._tag);
+if (report._tag === 'Violation') console.log(report.trace.map(step => step.state.count));
+```
+
+Expect `Violation`: the counter reaches `0 → 3 → 6 → 9 → 12`. Change `add(3)` to `add(1)` and rerun. The same rule now passes.
+
+For the Java-free preview, run `npm install -D tla@0.0.24`, import `TlaTs` instead of `Tlc` and call `TlaTs.checker()`. Both providers default to 30 seconds per query and never switch engines automatically.
+
+[Handbook source](https://github.com/chenxin-yan/fudokit/tree/main/apps/web/content/docs) · [SQLite example](https://github.com/chenxin-yan/fudokit/tree/main/packages/fudokit/test/consumer) · [Issues](https://github.com/chenxin-yan/fudokit/issues)

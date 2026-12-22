@@ -12,7 +12,7 @@ If this contract changes, keep old failures separate. Generate a new suite and s
 
 ## Run both stages
 
-Normal TypeScript consumers do not need Cargo. For the live checks, set `TLA2TOOLS_JAR` as described in the package README and start at the repository root:
+Normal TypeScript consumers do not need Cargo. For the live checks, set `TLA2TOOLS_JAR` as described in the [checker setup guide](../../../../../apps/web/content/docs/tlc.mdx#official-tlc-reference-checker) and start at the repository root:
 
 ```sh
 cd packages/fudokit/test/fixtures/payment/rust
