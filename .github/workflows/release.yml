@@ -12,7 +12,8 @@ permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # A later push must not discard a queued Rust-only version bump.
+  queue: max
 
 jobs:
   select-mode:
@@ -22,15 +23,31 @@ jobs:
       contents: read
     outputs:
       mode: ${{ steps.select-mode.outputs.mode }}
+      rust-only: ${{ steps.rust-only.outputs.bump }}
       publish-plan-artifact-id: ${{ steps.select-mode.outputs.publish-plan-artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: $/.github/actions/setup
       - name: Select Changesets mode
         id: select-mode
         uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+
+      # A private workspace version creates no npm publish plan. Only a version
+      # bump on the release commit should start a Rust-only publication.
+      - name: Detect a Rust-only release
+        id: rust-only
+        if: steps.select-mode.outputs.mode == 'none'
+        shell: bash
+        run: |
+          file=crates/fudokit/package.json
+          previous=$(git show "HEAD^:$file" | jq -r '.version // empty')
+          current=$(jq -er '.version' "$file")
+          if [[ -n "$previous" && "$current" != "$previous" ]]; then
+            echo 'bump=true' >> "$GITHUB_OUTPUT"
+          fi
 
   # CI runs on pull requests, so main gets it here, before anything is versioned or published.
   ci:
@@ -55,6 +72,7 @@ jobs:
       - name: Version packages
         uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
+          script: bash .github/version-packages.sh
           pr-title: "chore: release package"
           commit-message: "chore: version package"
 
@@ -101,18 +119,76 @@ jobs:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
 
   rust:
-    needs: publish
-    if: needs.publish.outputs.published == 'true'
-    uses: $/.github/workflows/release-crate.yml
+    needs: [select-mode, ci, publish]
+    if: >-
+      !cancelled() && github.repository == 'chenxin-yan/fudokit' &&
+      needs.ci.result == 'success' &&
+      ((needs.publish.result == 'success' && needs.publish.outputs.published == 'true') ||
+       (needs.publish.result == 'skipped' && needs.select-mode.outputs.rust-only == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.crate.outputs.version }}
+      status: ${{ steps.crate.outputs.status }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &check-crate
+        name: Check the crate version and registry
+        id: crate
+        working-directory: crates/fudokit
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --locked --format-version 1 | jq -er '.packages[] | select(.name == "fudokit") | .version')
+          status=$(curl --fail --silent --show-error --retry 3 --max-time 30 https://index.crates.io/fu/do/fudokit |
+            jq -ser --arg version "$version" '
+              if length == 0 or any(.[]; .name != "fudokit" or (.vers | type) != "string" or (.yanked | type) != "boolean")
+              then error("Invalid crates.io index for fudokit")
+              elif any(.[]; .vers == $version and .yanked)
+              then error("This version of fudokit was yanked; release a new version")
+              elif any(.[]; .vers == $version) then "published"
+              else "pending"
+              end')
+          echo "fudokit $version: $status"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+  publish-rust:
+    name: Publish fudokit ${{ needs.rust.outputs.version }} to crates.io
+    needs: rust
+    if: >-
+      !cancelled() && needs.rust.result == 'success' && needs.rust.outputs.status == 'pending'
+    runs-on: ubuntu-latest
+    environment: crates-io
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
-    with:
-      publish: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Recheck on retries before obtaining a short-lived token.
+      - *check-crate
+      - if: steps.crate.outputs.status == 'pending'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      - name: Publish the verified crate
+        if: steps.crate.outputs.status == 'pending'
+        working-directory: crates/fudokit
+        run: cargo publish --registry crates-io --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
   deploy-web:
-    needs: [publish, rust]
-    if: needs.publish.outputs.published == 'true'
+    needs: [publish, rust, publish-rust]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.published == 'true' &&
+      needs.rust.result == 'success' &&
+      (needs.rust.outputs.status == 'published' || needs.publish-rust.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

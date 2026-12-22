@@ -79,6 +79,13 @@ jobs:
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - uses: $/.github/actions/setup-tlc
         id: tlc
+      - name: Check the Changesets and Cargo versions agree
+        working-directory: crates/fudokit
+        shell: bash
+        run: |
+          version=$(jq -er 'select(.name == "@fudo/rust" and .private == true) | .version' package.json)
+          cargo metadata --no-deps --locked --format-version 1 |
+            jq -e --arg version "$version" '.packages | any(.name == "fudokit" and .version == $version)'
       - run: pnpm --filter @fudo/rust --fail-if-no-match test
         env:
           TLC_JAVA: ${{ steps.tlc.outputs.java }}
