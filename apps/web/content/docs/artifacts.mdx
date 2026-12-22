@@ -5,6 +5,8 @@ description: Reference for FudoKit v1 JSON artifact schemas, canonical digests, 
 
 `fudokit/testing` defines three disjoint v1 UTF-8 JSON formats so scenarios, observed histories, and model traces can be stored, hashed, and exchanged across processes and languages without mixing private model state into application tests.
 
+Saving artifacts to disk is optional: ordinary implementation tests generate scenarios in memory and rerun unchanged after you fix the application. Persist `scenario/1` or `history/1` files when you need cross-language exchange, offline inspection, or a pinned synthetic fixture.
+
 Wire format versions are independent of npm package and Rust crate semver. FudoKit rejects unknown formats and unknown versions.
 
 ## Formats

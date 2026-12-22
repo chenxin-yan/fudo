@@ -3,7 +3,7 @@ title: Define a model
 description: Decide what to remember and where another request can intervene.
 ---
 
-Start with a question. For checkout, it's “can two requests apply the same coupon?” You don't need customer names, a cart or a database connection. You need to remember how many requests saw the coupon and how many discounts they applied.
+Start with the behavior you need to guarantee. For checkout, ask “can two requests apply the same coupon?” You don't need customer names, a cart or a database connection. You need to remember how many requests saw the coupon and how many discounts they applied.
 
 ## Pick a boundary
 
@@ -52,4 +52,4 @@ The rule list doesn't schedule the steps. With one request left and one use, onl
 
 ## Check your assumption
 
-This model cannot reveal a gap between a read and a write. Use the [split checkout model](/docs/checkout#specify-the-rule) if you need to check that gap. Neither model tells you what your database actually guarantees.
+This model cannot reveal a gap between a read and a write. Use the [split checkout model](/docs/checkout#specify-the-rule) if you need to check that gap. Neither model runs your database. [Test the implementation](/docs/testing) to check whether its observed behavior matches the model.

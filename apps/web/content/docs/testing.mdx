@@ -3,9 +3,16 @@ title: Test an implementation
 description: Connect a checked specification to a real service with conformance projections, typed drivers, bounded generation, and replayable scenarios.
 ---
 
-`fudokit/testing` uses one checked model to generate bounded test inputs, run them against a real implementation, validate every observed history against the model, and return portable scenarios you can save for replay.
+`fudokit/testing` checks your model, generates bounded scenarios in memory, runs your driver, and checks the observed histories against the model. Production code needs no FudoKit imports.
 
-Production code needs no FudoKit imports.
+## Conventions
+
+- **Model the contract.** Name the guarantee (`AtMostOnce`), not the implementation (`UsesTransaction`). Add a [reachability target](/docs/properties#can-it-happen) to check that the model allows a successful payment. Use `Cases.check` to see what the implementation actually did.
+- **Keep the driver simple.** Call the real service, inject faults at known points, and read what actually happened. Don't calculate the expected answer in the driver.
+- **Use your usual test runner.** Start in one `.test.ts` file. Extract the model or driver when it helps you read or reuse it. FudoKit requires no special filenames, layout, or plugin.
+- **Fix the defect and rerun the same test.** You don't need to save or commit generated scenarios.
+
+A complete search with the same concrete model, projection, driver capabilities, and bounds finds the same eligible inputs, even on clean CI. Outcomes and timing can vary. A run may stop at the first mismatch before it executes every case.
 
 ## 1. Choose a conformance projection
 
@@ -130,18 +137,26 @@ Key driver fields and contracts:
 - **`controls` and `supportedControls`**: declare the requested hooks separately from those the driver can trigger. For each control, specify its command, 1-based attempt positions and optional outcome `aim`. A control is required unless you set `required: false`. An unreachable required control is a coverage gap, not a pass.
 - **`setup({ signal })`**: opens a fresh, isolated session for each case. If `setup` itself fails, it must release any resources it already acquired.
 - **`commands`**: handlers receive `(payload, context)` for payload commands or `(context)` for payload-free commands. Call `context.fired()` at the actual injection point — not when inspecting `context.control` — once when a control is requested and zero times when `context.control` is `null`. Return the actual outcome name. Annotate drivers with `satisfies Cases.Driver<typeof Client>` so handler parameters stay typed, and use `return 'Respond' as const` in async handlers if TypeScript widens the return type to `Promise<string>`.
-- **`observe(completion)`**: reads one coherent snapshot at the projected boundary. The first call receives `null` for the initial state; later calls receive `{ outcome, attempt }`. Read the ledger and receipt independently and reuse one consistent mapping for stored and returned receipt IDs across database reopens. Counting receipts instead of debits would hide a split-write defect.
+- **`observe(completion)`**: reads one coherent snapshot of independent facts at the projected boundary. The first call receives `null` for the initial state; later calls receive `{ outcome, attempt }`. Read the ledger debit count and stored receipt separately and reuse one consistent mapping for stored and returned receipt IDs across database reopens. Counting receipts instead of debits would hide a split-write defect.
 - **`close()`**: closes the session and removes temporary files. Once `setup` succeeds, FudoKit runs `close()` once in `finally`, even if a handler or observation fails.
 
 ## 3. Run generated cases and replay failures
 
 [Install FudoKit and set up TLC](/docs/tlc), then run `npm install -D vitest`. Save the model above as `payment.ts`. Put [`billing.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/billing.ts), [`sqlite.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/sqlite.ts) and the test below in the same directory. If you use `tsc --noEmit`, enable `"allowImportingTsExtensions": true` in `tsconfig.json`.
 
+The example includes two handlers. To start with the broken one, append this line **at the end of `billing.ts`**:
+
+```ts title="billing.ts"
+export const handlePayment = pay;
+```
+
+Create the test next to it:
+
 ```ts title="payment.test.ts"
 import { test } from 'vitest';
 import { Tlc } from 'fudokit/checker';
 import * as Cases from 'fudokit/testing';
-import { transactional, pay } from './billing.ts';
+import { handlePayment } from './billing.ts';
 import { Client, Payment, bounds } from './payment.ts';
 import { sqlitePayments } from './sqlite.ts';
 
@@ -152,7 +167,7 @@ test('payment retries', { timeout: 60_000 }, async ({ signal }) => {
     checker,
     signal,
     projection: Client,
-    driver: sqlitePayments(transactional),
+    driver: sqlitePayments(handlePayment),
     generate: bounds,
   });
 });
@@ -160,7 +175,17 @@ test('payment retries', { timeout: 60_000 }, async ({ signal }) => {
 
 `Tlc.checker()` reads `TLC_JAVA` and `TLA2TOOLS_JAR` from the environment, falling back to `java` and `./tla2tools.jar`. For Java-free runs, you can instead import `TlaTs` from `fudokit/checker` and pass `TlaTs.checker()` with `tla@0.0.24` installed.
 
-Run it with `npx vitest run payment.test.ts` (naming the file avoids collecting `node:test` files such as `coupon.node.test.ts` in the same directory). With `maxCommands: 2` and `endOn: ['Respond']`, the model yields four cases: a normal payment, a repeat, a retry after interruption, and a retry after a lost reply. `Cases.assert` throws `Cases.CaseError` (carrying `.report` and `.cause`) on any verdict other than `Passed`.
+Run it with `npx vitest run payment.test.ts` (naming the file avoids collecting `node:test` files such as `coupon.node.test.ts` in the same directory). With `maxCommands: 2` and `endOn: ['Respond']`, FudoKit derives four cases in memory: a normal payment, a retry after interruption, a retry after a lost reply, and a repeat.
+
+Case 2 interrupts the first `Pay` after the debit, then retries. `Cases.assert` throws a `Cases.CaseError` at observation 1: the debit survived but the receipt didn't. Inspect `error.report` for the full history. The mismatch message lists commands and controls, not payloads or observations. Use synthetic data for tests and fixtures.
+
+In `billing.ts`, **replace** the line you added. The transactional handler commits the debit and receipt together:
+
+```ts title="billing.ts"
+export const handlePayment = transactional;
+```
+
+Rerun `npx vitest run payment.test.ts` without changing the test. All four cases now pass.
 
 ### Confirm a control reached its aimed outcome
 
@@ -174,7 +199,7 @@ test('afterMutation exercises interruption', { timeout: 60_000 }, async ({ signa
     checker,
     signal,
     projection: Client,
-    driver: sqlitePayments(transactional),
+    driver: sqlitePayments(handlePayment),
     generate: bounds,
   });
   if (report._tag !== 'Passed') {
@@ -189,43 +214,55 @@ test('afterMutation exercises interruption', { timeout: 60_000 }, async ({ signa
 });
 ```
 
-### Save and replay a failure from disk
+### Optional: replay one failing case in memory
 
-When a generated run finds a defect, save `Cases.canonical(failure.scenario)` to a synthetic fixture file before fixing the handler in place, then read it back in a regression test with `cases: [saved]` and a trusted driver. Replay skips generation (`generation: 0`) and validates only the supplied cases (it does not re-check required-control coverage across a generated suite):
+This optional example keeps both handlers to show how replay works. `Cases.check` generates a suite against the broken `pay`. The second call runs just the failing input against the fix in a fresh session. It checks the model and history without generating inputs or checking suite-wide control coverage.
 
 ```ts title="payment.test.ts"
-import { readFileSync, writeFileSync } from 'node:fs';
+import { pay } from './billing.ts';
 
-const fixture = 'split-write.scenario.json';
-
-test('save a split-write failure to disk', { timeout: 60_000 }, async ({ signal }) => {
+test('replay the split write against the fix', { timeout: 60_000 }, async ({ signal }) => {
+  const options = { checker, signal, projection: Client };
   const broken = await Cases.check(Payment(), {
-    checker,
-    signal,
-    projection: Client,
+    ...options,
     driver: sqlitePayments(pay),
     generate: bounds,
   });
   const failure = broken.cases.find(c => c.status === 'Mismatch');
-  if (failure?.validation?._tag !== 'Mismatch' || !failure.history) {
-    throw new Error(broken._tag);
+  if (!failure) {
+    throw new Error(`Expected Mismatch, got ${broken._tag}`);
   }
 
-  // Observation 1: one debit survived an interruption without a receipt.
-  writeFileSync(fixture, Cases.canonical(failure.scenario));
+  await Cases.assert(Payment(), {
+    ...options,
+    driver: sqlitePayments(handlePayment),
+    cases: [failure.scenario],
+  });
 });
 ```
 
-Run the save test once. Keep the synthetic fixture with your regression tests, remove the save test, and add the replay test below to the same file. Keep the import and `fixture` declaration. The replay does not depend on test order or on the broken handler still being available.
+### Save and replay a failure from disk
+
+Only save a fixture when you need a specific historical input or a shared example across languages. Use **synthetic inputs only**. A saved scenario stays valid across application fixes, but changes to model rules or arguments, the projection, or `driver.revision` can [invalidate it](/docs/artifacts#identity-digests-and-driverrevision).
+
+To capture the example above, import `writeFileSync` from `node:fs` and add this line after the `if (!failure)` check:
+
+```ts
+writeFileSync('split-write.scenario.json', Cases.canonical(failure.scenario));
+```
+
+Run it once, then replace the in-memory replay test with the test below. Remove the `pay` and `writeFileSync` imports. The new test needs only the saved input and the fixed handler. It doesn't depend on test order or the broken handler still being available.
 
 ```ts title="payment.test.ts"
+import { readFileSync } from 'node:fs';
+
 test('replay the saved scenario after fixing the handler', { timeout: 60_000 }, async ({ signal }) => {
-  const saved = readFileSync(fixture, 'utf8');
+  const saved = readFileSync('split-write.scenario.json', 'utf8');
   await Cases.assert(Payment(), {
     checker,
     signal,
     projection: Client,
-    driver: sqlitePayments(transactional),
+    driver: sqlitePayments(handlePayment),
     cases: [saved],
   });
 });
@@ -239,7 +276,7 @@ See [Implementation suite verdicts](/docs/results#implementation-suite-verdicts)
 
 ## 4. Portable artifacts and external drivers
 
-FudoKit serializes replay inputs and observed histories into strict, disjoint v1 UTF-8 JSON formats (`scenario/1`, `history/1`, and opt-in `model-evidence/1`) using RFC 8785 canonical JSON (`Cases.canonical`) and strict parsing (`Cases.parse`). Save `Cases.canonical(failure.scenario)` as a regression fixture, use synthetic inputs only (never log raw user data or store secrets), never execute commands or paths read from artifacts, and bump `driver.revision` when a codec or control changes. When calling `Cases.validate` directly, pass canonical JSON strings or bytes (or avoid mutating a history object while validation is pending).
+FudoKit serializes replay inputs and observed histories into strict, disjoint v1 UTF-8 JSON formats (`scenario/1`, `history/1`, and opt-in `model-evidence/1`) using RFC 8785 canonical JSON (`Cases.canonical`) and strict parsing (`Cases.parse`). When you choose to save `Cases.canonical(failure.scenario)` as a fixture, use synthetic inputs only (never log raw user data or store secrets), never execute commands or paths read from artifacts, and bump `driver.revision` when a codec or control changes. When calling `Cases.validate` directly, pass canonical JSON strings or bytes (or avoid mutating a history object while validation is pending).
 
 - See [Portable artifacts](/docs/artifacts) for the exact v1 schemas, digest rules, strict parser rules, and replay compatibility matrix.
 - To test a Rust service with `cargo test` — or drive an implementation in another language via `Cases.generate` and `Cases.validate` — see [Rust and external implementations](/docs/rust).
