@@ -1,6 +1,16 @@
 name: Release Rust adapter
 
 on:
+  # Only release.yml calls this on push, after CI and npm publication at the same SHA.
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        required: true
+    outputs:
+      version:
+        description: Version from the verified Cargo manifest
+        value: ${{ jobs.candidate.outputs.version }}
   workflow_dispatch:
     inputs:
       version:
@@ -24,29 +34,47 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.repository == 'chenxin-yan/fudokit'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      version: ${{ steps.crate.outputs.version }}
+      status: ${{ steps.crate.outputs.status }}
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Require the requested crate and exact version
+      - name: Check the crate version and registry
+        id: crate
         working-directory: crates/fudokit
+        shell: bash
         env:
-          VERSION: ${{ inputs.version }}
+          REQUESTED: ${{ inputs.version }}
         run: |
-          cargo metadata --no-deps --locked --format-version 1 | jq -e --arg version "$VERSION" '.packages | any(.name == "fudokit" and .version == $version)'
+          version=$(cargo metadata --no-deps --locked --format-version 1 | jq -er '.packages[] | select(.name == "fudokit") | .version')
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$REQUESTED" != "$version" ]]; then
+            echo "::error::Requested version does not match fudokit $version"
+            exit 1
+          fi
+          status=$(bash ../../.github/scripts/crate-status.sh "$version")
+          echo "fudokit $version: $status"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
 
   # Includes a credentials-free cargo publish --dry-run on this same revision.
   verify:
+    if: github.event_name == 'workflow_dispatch'
     needs: candidate
     uses: $/.github/workflows/ci.yml
     permissions:
       contents: read
 
   publish:
-    if: inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'chenxin-yan/fudokit'
-    needs: verify
+    name: Publish fudokit ${{ needs.candidate.outputs.version }} to crates.io
+    needs: [candidate, verify]
+    if: >-
+      !cancelled() && inputs.publish &&
+      needs.candidate.result == 'success' && needs.candidate.outputs.status == 'pending' &&
+      (needs.verify.result == 'success' || (github.event_name == 'push' && needs.verify.result == 'skipped'))
     runs-on: ubuntu-latest
     environment: crates-io
     timeout-minutes: 10
@@ -57,9 +85,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      # Approval or a retry may arrive after another run published this version.
+      - name: Recheck crates.io before requesting credentials
+        id: registry
+        shell: bash
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+        run: |
+          status=$(bash .github/scripts/crate-status.sh "$VERSION")
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - if: steps.registry.outputs.status == 'pending'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
       - name: Publish the verified crate
+        if: steps.registry.outputs.status == 'pending'
         working-directory: crates/fudokit
         run: cargo publish --registry crates-io --locked
         env:

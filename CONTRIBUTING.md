@@ -56,13 +56,21 @@ When you add or rename routes in `apps/web/src/routes/`, run `pnpm dev` or `pnpm
 
 #### Deployment
 
-The [release workflow](.github/workflows/release.yml) deploys the site to `https://fudokit.com` only after Changesets publishes `fudokit` to npm. Docs-only changes wait for the next release. Don't connect Workers Builds to `main`: that would deploy pushes independently of npm releases.
+The [release workflow](.github/workflows/release.yml) coordinates npm, crates.io and `https://fudokit.com` at one commit. Keep their versions independent. Use a changeset for npm. To ship a Rust change, bump the version in `crates/fudokit/Cargo.toml` and update its lockfile. An npm-only release does not need a crate bump.
+
+1. After CI and a new npm publication, the [Rust workflow](.github/workflows/release-crate.yml) checks the exact crate version in the crates.io index. An existing version needs no approval or upload. A yanked version or a failed lookup stops the release.
+2. For a missing version, review the commit and approve the `crates-io` environment. The job checks again before requesting a short-lived token. It uses the same revision that passed CI, including the Rust SDK tests and Cargo dry run.
+3. The site deploys only after both manifest versions are visible in their registries. Docs-only changes wait for the next npm release. Don't connect Workers Builds to `main`: that would deploy pushes independently of npm releases.
 
 The [Wrangler action](https://github.com/cloudflare/wrangler-action) uses the `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` GitHub Actions secrets. Scope the token to the account that owns the active `fudokit.com` zone and to that zone only. [Wrangler](apps/web/wrangler.jsonc) attaches the custom domain to `fudo-website` and disables `workers.dev`.
 
 To check the bundle without deploying, run `pnpm --filter web build` followed by `pnpm -C apps/web exec wrangler deploy --dry-run`. Don't pass `--config wrangler.jsonc`: Wrangler uses the Vite plugin's generated config.
 
-The [Rust crate release workflow](.github/workflows/release-crate.yml) is triggered manually (`workflow_dispatch`) from `main` with the exact `fudokit` version in `crates/fudokit/Cargo.toml`. It runs CI (including `cargo publish --registry crates-io --locked --dry-run`) and publishes the crate to crates.io after `crates-io` environment approval.
+**Trusted publishing:** In the [crates.io trusted publisher settings](https://crates.io/docs/trusted-publishing), authorize both `release.yml` (the caller for coordinated releases) and `release-crate.yml` (manual releases) for `chenxin-yan/fudokit` and the protected `crates-io` environment. Keep the environment restricted to `main` with reviewer approval.
+
+**Rust alone:** Run **Release Rust adapter** from `main` with the exact Cargo version. This runs CI independently. Leave `publish` off for verification only. Enable it and approve the environment to publish a missing crate without publishing npm or deploying the site.
+
+**Recovery:** If npm has published, fix the failed prerequisite and rerun the failed jobs on the original release run. If only the registry check or deployment failed, rerun just `deploy-web`. Allow time for registry propagation. Never republish an existing version. A yanked version requires a new version.
 
 ### Tests and tooling
 
