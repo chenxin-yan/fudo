@@ -54,7 +54,7 @@ export default external(Payment(), {
 
 ## 2. Implement `fudokit::Driver` and run `cargo test`
 
-Place your application logic in a module (`tests/support/billing.rs` in the [Rust example](https://github.com/chenxin-yan/fudo/blob/main/crates/fudokit/tests/support/billing.rs)) — here, a split-write handler and a transactional fix:
+Place your application logic in a module (`tests/support/billing.rs` in the [Rust example](https://github.com/chenxin-yan/fudokit/blob/main/crates/fudokit/tests/support/billing.rs)) — here, a split-write handler and a transactional fix:
 
 ```rust title="tests/support/billing.rs"
 use rusqlite::{Connection, OptionalExtension, Result};

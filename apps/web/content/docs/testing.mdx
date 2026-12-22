@@ -133,11 +133,11 @@ Key driver fields and contracts:
 - **`observe(completion)`**: reads one coherent snapshot at the projected boundary. The first call receives `null` for the initial state; later calls receive `{ outcome, attempt }`. Read the ledger and receipt independently and reuse one consistent mapping for stored and returned receipt IDs across database reopens. Counting receipts instead of debits would hide a split-write defect.
 - **`close()`**: closes the session and removes temporary files. Once `setup` succeeds, FudoKit runs `close()` once in `finally`, even if a handler or observation fails.
 
-See the complete [SQLite adapter](https://github.com/chenxin-yan/fudo/blob/main/packages/fudokit/test/consumer/sqlite.ts) for a working implementation.
+See the complete [SQLite adapter](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/sqlite.ts) for a working implementation.
 
 ## 3. Run generated cases and replay failures
 
-Set up Java and TLC as described in [TLC setup](/docs/tlc), enable ESM (`npm pkg set type=module`), and install Vitest (`npm install -D vitest`). Copy `billing.ts`, `payment.ts`, and `sqlite.ts` from the [consumer example](https://github.com/chenxin-yan/fudo/tree/main/packages/fudokit/test/consumer) and put this file next to them. Your test runner needs no plugin:
+Set up Java and TLC as described in [TLC setup](/docs/tlc), enable ESM (`npm pkg set type=module`), and install Vitest (`npm install -D vitest`). Copy `billing.ts`, `payment.ts`, and `sqlite.ts` from the [consumer example](https://github.com/chenxin-yan/fudokit/tree/main/packages/fudokit/test/consumer) and put this file next to them. Your test runner needs no plugin:
 
 ```ts title="payment.test.ts"
 import { test } from 'vitest';
