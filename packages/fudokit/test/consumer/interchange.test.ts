@@ -1,12 +1,15 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { Tlc } from 'fudokit/checker/tlc';
-import { generate, parse, validate } from 'fudokit/testing';
+import { parse, validate } from 'fudokit/testing';
 import { describe, expect, it } from 'vite-plus/test';
 
 import recorded from '../fixtures/payment/history.json' with { type: 'json' };
-import { bounds, capabilities, Client, Payment } from './payment.ts';
+import paymentSuite from './payment.external.ts';
+import { capabilities, Client, Payment } from './payment.ts';
 
 const scenario = readFileSync(new URL('../fixtures/payment/scenario.json', import.meta.url), 'utf8');
 const history = JSON.stringify(recorded);
@@ -23,6 +26,35 @@ function exchange(input: string) {
   // Keep process failures outside Cases.validate and let it decode the original bytes.
   return execFileSync(fixture, { input, stdio: 'pipe', timeout: 5000 });
 }
+
+it('gives the Rust caller the checker configuration error without a private trace', async () => {
+  const spec = fileURLToPath(new URL('./payment.external.ts', import.meta.url));
+  const child = spawn(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      "import { run } from 'fudokit/testing/bridge'; await run(process.argv[1]);",
+      '--',
+      spec,
+    ],
+    { env: { ...process.env, TLA2TOOLS_JAR: '' }, timeout: 5000 },
+  );
+  let output = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    output += chunk;
+  });
+  child.stdin.write('{"format":"run/1","replay":false}\n');
+  const [code] = await once(child, 'close');
+  expect(code).toBe(0);
+  expect(parse(output)).toMatchObject({
+    format: 'report/1',
+    verdict: 'Error',
+    message: expect.stringContaining('TLC v1.8.0 jar'),
+    cases: [],
+  });
+  expect(output).not.toContain('see report');
+});
 
 describe.skipIf(!fixture)('Stage A: Rust input boundary', () => {
   const input = JSON.stringify(parse(scenario));
@@ -62,6 +94,27 @@ describe.skipIf(!jar)('payment interchange', () => {
   const checker = Tlc.make({ java: process.env.TLC_JAVA ?? 'java', jar: jar ?? '' });
   const options = { checker, projection: Client, driver: capabilities };
   const validateSaved = (data: string | Uint8Array) => validate(Payment(), { ...options, scenario, history: data });
+
+  it('does not exchange a scenario if asynchronous preflight fails', async () => {
+    const reason = new Error('rejected by the external adapter');
+    let calls = 0;
+    const report = await paymentSuite(
+      async () => {
+        calls++;
+        return history;
+      },
+      {
+        cases: [scenario],
+        preflight: async () => {
+          throw reason;
+        },
+      },
+    );
+    expect(report._tag).toBe('Error');
+    expect(report.cause).toBe(reason);
+    expect(calls).toBe(0);
+    expect(report.cases[0]?.status).toBe('Unattempted');
+  });
 
   it('Stage A: accepts a saved retry with either legal receipt', async () => {
     expect(await validateSaved(history)).toMatchObject({ _tag: 'Passed' });
@@ -109,17 +162,15 @@ describe.skipIf(!jar)('payment interchange', () => {
   });
 
   it.skipIf(!fixture)('Stage B: checks all four generated inputs in Rust', { timeout: 60_000 }, async ({ signal }) => {
-    const generated = await generate(Payment(), { ...options, generate: bounds, signal });
-    expect(generated._tag).toBe('Passed');
-    const controls = generated.scenarios.map(input => input.steps.map(step => step.control));
-    expect(controls).toHaveLength(4);
-    expect(controls).toEqual(
-      expect.arrayContaining([[null], [null, null], ['afterMutation', null], ['dropReply', null]]),
-    );
-    for (const input of generated.scenarios) {
-      const output = exchange(JSON.stringify(input));
-      const result = await validate(Payment(), { ...options, scenario: input, history: output, signal });
-      expect(result, JSON.stringify(input.steps)).toMatchObject({ _tag: 'Passed' });
-    }
+    const report = await paymentSuite(async input => exchange(input), { signal });
+    expect(report._tag).toBe('Passed');
+    expect(report.generation?._tag).toBe('Complete');
+    expect(report.queries).toMatchObject({ model: 1, history: 4, localization: 0 });
+    expect(report.scenarios.map(input => input.steps.map(step => step.control))).toEqual([
+      [null],
+      ['afterMutation', null],
+      ['dropReply', null],
+      [null, null],
+    ]);
   });
 });

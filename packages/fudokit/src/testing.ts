@@ -115,7 +115,24 @@ function authorize(scenario: Scenario, driver: Capabilities, gaps: Array<string>
   }
 }
 
+export type Exchange = (scenario: string, signal: AbortSignal) => Promise<string | Uint8Array>;
+type Preflight = (scenarios: ReadonlyArray<string>) => void | Promise<void>;
+export type ExternalSuite<I extends Instance = Instance> = (
+  exchange: Exchange,
+  options?: {
+    readonly cases?: ReadonlyArray<string>;
+    readonly signal?: AbortSignal;
+    readonly preflight?: Preflight;
+  },
+) => Promise<Report<I>>;
+
 type Operation =
+  | ({
+      readonly kind: 'external';
+      readonly driver: Capabilities;
+      readonly exchange: Exchange;
+      readonly preflight: Preflight | undefined;
+    } & Select)
   | ({ readonly kind: 'check'; readonly driver: RuntimeDriver } & Select)
   | { readonly kind: 'generate'; readonly driver: Capabilities; readonly generate: Bounds }
   | ({ readonly kind: 'validate'; readonly driver: Capabilities } & External);
@@ -161,7 +178,7 @@ async function run<I extends Instance>(
       throw new InputError([{ path: ['checker'], message: 'Supply an explicit checker' }]);
     }
     if (
-      options.kind === 'check' &&
+      (options.kind === 'check' || options.kind === 'external') &&
       ((options.generate === undefined) === (options.cases === undefined) ||
         (options.cases !== undefined && (!Array.isArray(options.cases) || !options.cases.length)))
     ) {
@@ -220,14 +237,22 @@ async function run<I extends Instance>(
       return report('Passed');
     }
 
+    if (options.kind === 'external') {
+      await options.preflight?.(plans.map(plan => canonical(plan.scenario)));
+    }
     for (const plan of plans) {
       signal.throwIfAborted();
       const { scenario } = plan;
       active = { scenario, status: 'Error' };
-      const history =
-        options.kind === 'validate'
-          ? await readHistory(options.history, scenario, boundary)
-          : await execute(options.driver, plan, boundary, signal);
+      let history: History;
+      if (options.kind === 'check') {
+        history = await execute(options.driver, plan, boundary, signal);
+      } else {
+        const data =
+          options.kind === 'validate' ? options.history : await options.exchange(canonical(scenario), signal);
+        signal.throwIfAborted();
+        history = await readHistory(data, scenario, boundary);
+      }
       active = { ...active, history };
       const validation = await validateHistory(model, boundary, history, count('history'));
       cases[index++] = { scenario, history, validation, status: validation._tag };
@@ -272,6 +297,25 @@ export function validate<I extends Instance, P extends For<I>>(
   options: Options<P, CapabilitiesOf<NoInfer<P>>> & External,
 ) {
   return run(instance, { ...options, kind: 'validate' });
+}
+
+/** Check one snapshot for an entire external run. Exchange only the authorized wire data. */
+export function external<I extends Instance, P extends For<I>>(
+  instance: I,
+  options: Omit<Options<P, CapabilitiesOf<NoInfer<P>>>, 'signal'> & { readonly generate: Bounded<NoInfer<P>> },
+): ExternalSuite<I> {
+  const { generate, ...common } = options;
+  return (exchange, request) => {
+    const { cases: replay, signal } = request ?? {};
+    return run(instance, {
+      ...common,
+      signal,
+      kind: 'external',
+      exchange,
+      preflight: request?.preflight,
+      ...(replay === undefined ? { generate } : { cases: replay }),
+    });
+  };
 }
 
 /** Run a bounded suite or replay exactly the supplied inputs. */

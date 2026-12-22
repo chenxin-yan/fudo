@@ -14,6 +14,7 @@ export default defineConfig({
       'src/schema-public.ts',
       'src/Tlc.ts',
       'src/testing.ts',
+      'src/bridge.ts',
       'src/model/builder.ts',
       'src/verification/check.ts',
     ],

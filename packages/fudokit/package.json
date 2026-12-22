@@ -29,6 +29,7 @@
     "./spec": "./dist/Spec.mjs",
     "./schema": "./dist/schema-public.mjs",
     "./testing": "./dist/testing.mjs",
+    "./testing/bridge": "./dist/bridge.mjs",
     "./checker": "./dist/Checker.mjs",
     "./checker/tlc": "./dist/Tlc.mjs",
     "./package.json": "./package.json"

@@ -47,7 +47,7 @@ jobs:
           cargo build --locked
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/payment-fixture
-      - name: Test with both integrations required
+      - name: Run TypeScript and Rust with both integrations required
         run: |
           export TLC_JAVA="${JAVA_HOME_21_X64:?}/bin/java"
           test -x "$TLC_JAVA" && test -s "$TLA2TOOLS_JAR" && test -x "$FUDOKIT_PAYMENT_FIXTURE" || exit 1
@@ -89,14 +89,27 @@ jobs:
           test ! -e discovery-jvm.log
           npm test -- run
 
+  rust:
+    name: Rust package (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # pnpm check/build/test run both languages. Publication stays independent.
+      - name: Verify crates.io package
+        working-directory: crates/fudokit
+        run: cargo publish --registry crates-io --locked --dry-run
+
   passed:
     name: CI passed
-    needs: [check, test]
+    needs: [check, test, rust]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Require both jobs to succeed
-        if: needs.check.result != 'success' || needs.test.result != 'success'
+      - name: Require all jobs to succeed
+        if: needs.check.result != 'success' || needs.test.result != 'success' || needs.rust.result != 'success'
         run: exit 1
