@@ -1,0 +1,46 @@
+name: Deploy Web
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy fudokit.com
+    if: github.ref == 'refs/heads/main' && github.repository == 'chenxin-yan/fudokit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - name: Require both released versions before deploying
+        shell: bash
+        run: |
+          npm_version=$(jq -er '.version' packages/fudokit/package.json)
+          crate_version=$(cargo metadata --manifest-path crates/fudokit/Cargo.toml --no-deps --locked --format-version 1 | jq -er '.packages[] | select(.name == "fudokit") | .version')
+          echo "Checking npm fudokit@$npm_version and crates.io fudokit $crate_version"
+          published=$(npm view "fudokit@$npm_version" version)
+          test "$published" = "$npm_version"
+          # Ask Cargo outside the checkout so it cannot resolve the local package.
+          cd "$RUNNER_TEMP" || exit 1
+          cargo info --registry crates-io "fudokit@${crate_version:?}"
+      - name: Build the website
+        run: pnpm --filter web build
+      - name: Check the generated route tree is current
+        run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
+      - name: Deploy fudokit.com
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/web
+          packageManager: pnpm

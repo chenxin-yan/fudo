@@ -74,7 +74,7 @@ Merging the release PR runs CI on `main` before publication:
 - **npm only:** Publish npm, confirm the crate version already exists, and deploy the website.
 - **Both:** Publish npm first, then the missing crate version from the same commit. Deploy only after both versions are available.
 
-The crate job checks the registry again before requesting a short-lived token, including on retries. A yanked version or failed lookup stops the release. Docs-only changes wait for the next npm release. Don't connect Workers Builds to `main`: that would deploy pushes independently of npm releases.
+The crate job checks the registry again before requesting a short-lived token, including on retries. A yanked version or failed lookup stops the release. Docs-only changes wait for the next npm release unless you trigger the manual [Deploy Web](.github/workflows/deploy-web.yml) workflow on `main`, which still verifies that both released package versions exist before deploying. Don't connect Workers Builds to `main`: that would deploy pushes independently of npm releases.
 
 The [Wrangler action](https://github.com/cloudflare/wrangler-action) uses the `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` GitHub Actions secrets. Scope the token to the account that owns the active `fudokit.com` zone and to that zone only. [Wrangler](apps/web/wrangler.jsonc) attaches the custom domain to `fudo-website` and disables `workers.dev`.
 
