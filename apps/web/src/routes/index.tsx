@@ -4,7 +4,7 @@ import { ThemeSwitch } from 'fumadocs-ui/layouts/shared/slots/theme-switch';
 import { Architecture } from '@/components/home/architecture';
 import { Checkout } from '@/components/home/checkout';
 import { Inlay } from '@/components/home/inlay';
-import { Install } from '@/components/home/install';
+import { HeroInstall, Install } from '@/components/home/install';
 import { Wordmark } from '@/components/wordmark';
 import { appName, gitConfig, siteOrigin } from '@/lib/shared';
 
@@ -91,21 +91,11 @@ function Home() {
             </h1>
             <p>Define a model, check its invariants, then generate tests for your TypeScript or Rust implementation.</p>
             <div className="row">
-              <a className="primary" href="#example">
-                Inspect a failure{' '}
-                <svg
-                  aria-hidden="true"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 20 20"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  fill="none"
-                >
-                  <path d="M10 2v15m-6-6 6 6 6-6" />
-                </svg>
-              </a>
-              <a href="#tests">View code →</a>
+              <Link className="primary" to="/docs/$" params={{ _splat: 'checkout' }}>
+                Get started
+                <span aria-hidden="true">→</span>
+              </Link>
+              <HeroInstall />
             </div>
           </div>
           <div className="prism">

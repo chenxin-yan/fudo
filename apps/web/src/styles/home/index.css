@@ -136,13 +136,55 @@ html:has(.landing) {
     justify-content: center;
     color: var(--canvas);
     background: var(--ink);
-    gap: 20px;
+    gap: 10px;
     font-size: 16px;
     letter-spacing: -0.01em;
     font-weight: 500;
     padding: 0 21px;
     border-radius: 8px;
-    height: 52px;
+    height: 50px;
+    white-space: nowrap;
+  }
+  .hero-install {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    height: 50px;
+    padding: 0 15px 0 18px;
+    border-radius: 8px;
+    background: var(--canvas);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--rule);
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .hero-install .prompt {
+    color: var(--accent);
+    font: 400 14px/1 var(--mono);
+    user-select: none;
+    margin-right: -4px;
+  }
+  .hero-install code {
+    font-size: 14px;
+    line-height: 1;
+  }
+  .hero-install .copy-icon {
+    display: grid;
+    place-items: center;
+    color: var(--sub);
+    flex: none;
+  }
+  .hero-install:hover {
+    box-shadow: inset 0 0 0 1px var(--sub);
+  }
+  .hero-install:hover .copy-icon {
+    color: var(--ink);
+  }
+  .hero-install[data-copied='true'] {
+    box-shadow: inset 0 0 0 1px var(--confirmed);
+  }
+  .hero-install[data-copied='true'] .copy-icon {
+    color: var(--confirmed);
   }
   .primary:hover {
     color: var(--canvas);
@@ -210,7 +252,7 @@ html:has(.landing) {
   }
   .pitch .row {
     margin-top: 30px;
-    gap: 24px;
+    gap: 14px;
   }
   .prism {
     min-width: 0;
@@ -278,9 +320,20 @@ html:has(.landing) {
       justify-content: center;
       margin-top: 18px;
     }
-    .primary {
+    .primary,
+    .hero-install {
       height: 45px;
+    }
+    .primary {
       font-size: 15px;
+    }
+    .hero-install {
+      padding: 0 13px 0 15px;
+      gap: 10px;
+    }
+    .hero-install code,
+    .hero-install .prompt {
+      font-size: 13px;
     }
     .prism {
       width: 100%;
@@ -330,8 +383,9 @@ html:has(.landing) {
     .pitch .row {
       margin-top: 12px;
     }
-    .primary {
-      height: 40px;
+    .primary,
+    .hero-install {
+      height: 42px;
     }
     .art svg {
       max-height: 31svh;
@@ -353,11 +407,17 @@ html:has(.landing) {
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .primary svg {
+    .primary span {
       transition: transform 0.2s ease;
     }
-    .primary:hover svg {
-      transform: translateY(3px);
+    .primary:hover span {
+      transform: translateX(3px);
+    }
+    .hero-install,
+    .hero-install .copy-icon {
+      transition:
+        box-shadow 0.18s ease,
+        color 0.18s ease;
     }
   }
   .art {
