@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
     process::{Child, Command},
     time::timeout,
 };
@@ -135,10 +135,11 @@ impl Runner {
     }
 
     pub async fn replay<D: Driver>(&self, scenario: &str) -> Result<Report> {
-        self.run::<D>(Some(scenario)).await
+        let saved = wire::parse(scenario.as_bytes())?;
+        self.run::<D>(Some(&saved)).await
     }
 
-    async fn run<D: Driver>(&self, replay: Option<&str>) -> Result<Report> {
+    async fn run<D: Driver>(&self, replay: Option<&Value>) -> Result<Report> {
         let path = self.spec.canonicalize()?;
         let mut child = Command::new(&self.node)
             .current_dir(path.parent().ok_or("expected a spec file")?)
@@ -163,17 +164,20 @@ impl Runner {
         result
     }
 
-    async fn exchange<D: Driver>(&self, child: &mut Child, replay: Option<&str>) -> Result<Report> {
+    async fn exchange<D: Driver>(
+        &self,
+        child: &mut Child,
+        replay: Option<&Value>,
+    ) -> Result<Report> {
         let mut input = child.stdin.take().ok_or("missing bridge stdin")?;
         let mut output = BufReader::new(child.stdout.take().ok_or("missing bridge stdout")?);
-        let request = json!({"format":"run/1","cases":replay.map(|s| [s])});
-        timeout(self.wait, send(&mut input, &request)).await??;
+        timeout(self.wait, start(&mut input, replay)).await??;
         let mut executions = Vec::new();
         let mut frame = receive(&mut output, self.wait).await?;
         let mut batch = Vec::new();
         while frame["format"] == "scenario/1" {
             if let Some(saved) = replay
-                && (!batch.is_empty() || wire::parse(saved.as_bytes())? != frame)
+                && (!batch.is_empty() || saved != &frame)
             {
                 return Err("bridge attempted a different replay".into());
             }
@@ -260,7 +264,17 @@ async fn receive(
     wire::parse(&line)
 }
 
-async fn send(input: &mut tokio::process::ChildStdin, frame: &impl serde::Serialize) -> Result<()> {
+async fn start(input: &mut (impl AsyncWrite + Unpin), replay: Option<&Value>) -> Result<()> {
+    // Keep the same frame budget as the generated scenario. Encoding it as a
+    // JSON string inside the header would escape quotes and backslashes twice.
+    send(input, &json!({"format":"run/1","replay":replay.is_some()})).await?;
+    if let Some(scenario) = replay {
+        send(input, scenario).await?;
+    }
+    Ok(())
+}
+
+async fn send(input: &mut (impl AsyncWrite + Unpin), frame: &impl serde::Serialize) -> Result<()> {
     let mut bytes = serde_json::to_vec(frame)?;
     bytes.push(b'\n');
     if bytes.len() as u64 > FRAME_LIMIT {
@@ -308,6 +322,19 @@ pub async fn assert<D: Driver>(spec: impl AsRef<Path>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn escaped_replay_uses_its_own_bounded_frame() {
+        let scenario = json!({"format":"scenario/1","payload":"\"".repeat(4 * 1024 * 1024 + 1)});
+        let mut bytes = Vec::new();
+        start(&mut bytes, Some(&scenario)).await.unwrap();
+        let mut frames = bytes.split_inclusive(|&byte| byte == b'\n');
+        assert_eq!(wire::parse(frames.next().unwrap()).unwrap()["replay"], true);
+        let frame = frames.next().unwrap();
+        assert!(frame.len() as u64 <= FRAME_LIMIT);
+        assert_eq!(wire::parse(frame).unwrap(), scenario);
+        assert!(frames.next().is_none());
+    }
 
     #[test]
     fn rejects_an_empty_or_unrelated_pass() {

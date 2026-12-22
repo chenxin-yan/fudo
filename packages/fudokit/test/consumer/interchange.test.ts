@@ -44,7 +44,7 @@ it('gives the Rust caller the checker configuration error without a private trac
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
     output += chunk;
   });
-  child.stdin.write('{"format":"run/1","cases":null}\n');
+  child.stdin.write('{"format":"run/1","replay":false}\n');
   const [code] = await once(child, 'close');
   expect(code).toBe(0);
   expect(parse(output)).toMatchObject({

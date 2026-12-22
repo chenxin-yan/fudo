@@ -20,19 +20,13 @@ function start(line: string) {
     typeof request !== 'object' ||
     !('format' in request) ||
     request.format !== 'run/1' ||
-    !('cases' in request) ||
+    !('replay' in request) ||
+    typeof request.replay !== 'boolean' ||
     Object.keys(request).length !== 2
   ) {
     throw new Error('Expected run/1');
   }
-  const { cases } = request;
-  if (cases === null) {
-    return undefined;
-  }
-  if (!Array.isArray(cases) || !cases.length || !cases.every((value: unknown) => typeof value === 'string')) {
-    throw new Error('Expected a nonempty list of saved scenario strings');
-  }
-  return cases;
+  return request.replay;
 }
 
 // The full report stays in Node. Never serialize arbitrary exceptions, native evidence
@@ -93,7 +87,7 @@ export async function run(path: string): Promise<void> {
     return line.value;
   }
   try {
-    const replay = start(await receive());
+    const replay = start(await receive()) ? [await receive()] : undefined;
     const suite: unknown = await import(pathToFileURL(path).href);
     if (!isSuite(suite)) {
       throw new Error('Expected a default export from Cases.external');
