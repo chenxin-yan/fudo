@@ -53,7 +53,7 @@ The request is still an object. Replace the `request` line with:
 const request = await client.decodeCommand({ name: 'Redeem', payload: { id: 42 } });
 ```
 
-The payload identifies the order for the caller. It doesn't become a parameter of the model action. For `Retry`, omit `payload` entirely. Even `payload: undefined` is rejected.
+The payload identifies the order for the caller. It doesn't become a parameter of the model action. For `Retry`, omit `payload` entirely. Even `payload: undefined` is rejected. `Schema.struct` rejects extra keys inside a payload, while third-party Standard Schema payload validators control their own excess-key policies.
 
 An invalid selection raises `Spec.InvalidModel` when you create or call the projection. If a decoder rejects with `Spec.InputError`, inspect `error.issues` for the field path. For example, a negative ID fails at `payload.id`.
 
@@ -112,7 +112,7 @@ FudoKit exports type helpers on `Spec` to connect a projection to drivers and ad
 - `Spec.Encoded<typeof Client>`: the wire request before a command's payload validator runs (for `Client`, `{ readonly name: 'Pay'; readonly payload: string }`).
 - `Spec.Command<typeof Client>`: the decoded request after payload validation (for `Client`, `{ readonly name: 'Pay'; readonly payload: number }`).
 - `Spec.Outcomes<typeof Client>`: the mapped outcomes table for each command (`'atomic'` or the list of completion action names).
-- `Spec.Observation<typeof Client>`: the decoded observation object shape.
+- `Spec.Observation<typeof Client>`: the decoded observation object shape. Use an inline literal list or `as const` tuple in `observations` for precise field types; a variable array still validates at runtime, but types as `unknown`.
 
 ## Measure the right thing
 

@@ -12,7 +12,7 @@ State handles, read-only views from `Spec.read(...)`, and derived expressions al
 - **All scalars:** `.eq(right)`, `.neq(right)`, `.inSet(values)`
 - **Numbers:** `.add(right)`, `.sub(right)`, `.mul(right)`, `.lt(right)`, `.lte(right)`, `.gt(right)`, `.gte(right)`, `.inSet(Expr.range(from, to))`
 
-Value methods are pure. They build an expression without mutating state. For example, `count.add(1)` returns a symbolic expression; pass it to `Spec.set(count, count.add(1))` to record the update in an action.
+Value methods are pure. They build an expression without mutating state. For example, `count.add(1)` returns a symbolic expression; pass it to `Spec.set(count, count.add(1))` to record the update in an action. All `Spec.set` updates in one action read the same previous state simultaneously, so `[Spec.set(a, b), Spec.set(b, a)]` swaps `a` and `b`.
 
 ## Chain methods from left to right
 
@@ -51,7 +51,9 @@ const canApply = Expr.and(waiting, available);
 
 Use `canApply` as the `when` condition of the corrected `Apply` action.
 
-Don't use `waiting && available`. Both expressions are truthy objects, so JavaScript keeps only `available`. That would allow a write with no request pending. For the same reason, use `Expr.or` and `Expr.not` instead of `||` and `!`.
+Don't use `waiting && available`. Both expressions are truthy objects, so JavaScript keeps only `available`. That would allow a write with no request pending. For the same reason, use `Expr.or` and `Expr.not` instead of `||` and `!`. When reducing a nonempty array of conditions, write `conditions.reduce((a, b) => Expr.and(a, b))` rather than `conditions.reduce(Expr.and)`, because `reduce` passes extra index and array arguments.
+
+TypeScript can reject a raw boolean from `!p`, but it cannot catch a discarded operand or a declaration you created without including it in the array returned by `rules(...)`. Every `Spec.init`, `Spec.action`, `Spec.invariant`, `Spec.reachable` or temporal rule must appear in that returned list — a discarded rule silently checks nothing.
 
 ## When to use JavaScript
 

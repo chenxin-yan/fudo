@@ -9,7 +9,7 @@ const tools = [
     wire: 'M0 120H38Q63 120 63 95V45Q63 20 88 20H130',
     choices: [
       ['TLC', 'TLA+ checker in Java'],
-      ['TLA-ts', 'TLA+ checker in TypeScript'],
+      ['TLA-ts', 'Java-free preview'],
     ],
   },
   {
@@ -17,8 +17,8 @@ const tools = [
     role: 'test driver',
     wire: 'M0 120H38Q63 120 63 145V195Q63 220 88 220H130',
     choices: [
-      ['TypeScript', 'Node.js test driver'],
-      ['Rust', 'Cargo test driver'],
+      ['TypeScript', 'Node.js driver · source build'],
+      ['Rust', 'Cargo driver · source build'],
     ],
   },
 ];

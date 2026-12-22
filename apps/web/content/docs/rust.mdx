@@ -7,30 +7,30 @@ You write the specification once in TypeScript and drive a real Rust implementat
 
 ## Prerequisites
 
-- **Rust** (edition 2024)
-- **Node.js** and a TypeScript spec project with `"type": "module"` and `fudokit` installed
-- **Java 21** and the official `tla2tools.jar` (see [Set up TLC](/docs/tlc)), or `tla@0.0.24` for the Java-free TLA-ts preview
+- **Rust 1.99.1** to reproduce this SQLite example with the [workspace toolchain](https://github.com/chenxin-yan/fudokit/blob/main/crates/fudokit/rust-toolchain.toml).
+- **Node.js 22.18 or later** and a TypeScript project with `"type": "module"` and `fudokit` installed.
+- **Java 21** and the official `tla2tools.jar`, or `tla@0.0.24` for the Java-free TLA-ts preview. See [Set up a checker](/docs/tlc) for checker and TypeScript package setup.
 
-Add `fudokit` as a Rust dev-dependency:
+### Add `fudokit` as a Rust dev-dependency
 
-```sh
-cargo add --dev fudokit
-```
+The Rust crate and npm package are published separately. Do not use the `0.0.0` placeholders.
 
-The SQLite walkthrough below also uses `rusqlite`, `tempfile`, `serde`, and `tokio` in `[dev-dependencies]`:
+For the source preview, use the checkout from [Set up a checker](/docs/tlc#install-fudokit). Create your Rust project beside the `fudokit` checkout. The SQLite walkthrough uses these development dependencies:
 
 ```toml title="Cargo.toml"
 [dev-dependencies]
-fudokit = "0.1"
+fudokit = { path = "../fudokit/crates/fudokit" }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
+**Once `0.1.0` is published to crates.io:** replace the `path` entry with `fudokit = "0.1.0"` (or run `cargo add --dev fudokit@0.1.0`).
+
 ## 1. Export the external suite in TypeScript
 
-Wrap your specification, conformance projection, static capabilities, bounds, and checker with `external` from `fudokit/testing`, and make it the module's default export:
+Wrap your specification, conformance projection, static capabilities, bounds, and checker with `external` from `fudokit/testing`, and make it the module's default export. This example imports `./payment.ts` from [Test an implementation](/docs/testing#1-choose-a-conformance-projection) (source: [`payment.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/payment.ts)):
 
 ```ts title="payment.external.ts"
 import { Tlc } from 'fudokit/checker';
@@ -47,9 +47,11 @@ export default external(Payment(), {
 });
 ```
 
-`Tlc.checker()` automatically reads `TLC_JAVA` and `TLA2TOOLS_JAR` from the environment (falling back to `java` and `./tla2tools.jar`). For a Java-free preview option, import `TlaTs` from `fudokit/checker` and pass `TlaTs.checker()` with `tla@0.0.24` installed.
+`Tlc.checker()` reads `TLC_JAVA` and `TLA2TOOLS_JAR` from the environment (falling back to `java` and `./tla2tools.jar`). For the Java-free preview, import `TlaTs` from `fudokit/checker` and pass `TlaTs.checker()` with `tla@0.0.24` installed. See [Set up a checker](/docs/tlc) for full setup details.
 
 `driver` here is a static `CapabilitiesOf<typeof Client>` object (`revision`, `inputs`, `controls`, `supportedControls`). No TypeScript application `setup` function is needed.
+
+Do not write to `stdout` (for example, with `console.log`) from the spec module; the local bridge uses `stdout` exclusively for NDJSON frames.
 
 ## 2. Implement `fudokit::Driver` and run `cargo test`
 
@@ -231,11 +233,11 @@ Every `Driver` method has a strict role:
 - **`REVISION`**: must match the TypeScript driver's `revision`. Incompatible revisions fail before `setup()` runs.
 - **`decode(request)`**: validates and converts every step before `setup()` opens any resource. `Request` provides `name`, `payload: Option<&Value>`, 1-based `attempt`, and `control: Option<&str>`.
 - **`setup()`**: creates an isolated session per case.
-- **`execute(command, ctx)`**: runs one request and returns a `Serialize` outcome string (such as a unit enum). Inspect `ctx.control()` and `ctx.attempt()`, and call `ctx.fired()` at the injection point — once when `ctx.control().is_some()` and zero times when `None`.
+- **`execute(command, ctx)`**: run one request and return the actual outcome as a serializable string. Call `ctx.fired()` exactly once at the injection point if a control was requested, never otherwise. The hook and its outcome are distinct. Inspect `history.attempts` to see what happened.
 - **`observe()`**: returns a flat `Serialize` object of JSON scalar values (`string`, `bool`, or safe integer).
-- **`close(self)`**: optional (defaults to `Ok(())`). Runs after every case, even when `execute` or `observe` returns an error.
+- **`close(self)`**: optional (defaults to `Ok(())`). Runs after every case once `setup()` succeeds, even when `execute` or `observe` returns an error.
 
-Run the suite with `fudokit::assert` for a pass/fail test, or use `Runner` to inspect a failure and replay the saved scenario against a fix:
+**Check every verdict.** `Ok(report)` means the runner obtained a report, not that the implementation passed. Use `fudokit::assert` for a pass/fail test, or inspect the report and call `ensure_passed()`. The second test below expects a mismatch before replaying the failing input against the fix.
 
 ```rust title="tests/payments.rs"
 #[tokio::test]
@@ -251,16 +253,39 @@ async fn reproduce_split_write_and_verify_fix() -> Result<()> {
     assert_eq!(report.cases[1].status, Status::Mismatch);
     assert_eq!(report.cases[1].index, Some(1));
 
-    let saved = &report.executions[1].scenario;
-    let fixed = runner.replay::<Payments>(saved).await?;
+    // Check observed evidence across attempts, not just the mismatch index.
+    let failed = &report.executions[1];
+    let outcomes: Vec<&str> = failed
+        .history
+        .attempts
+        .iter()
+        .map(|a| a.outcome.as_str())
+        .collect();
+    let commits: Vec<Option<i64>> = failed
+        .history
+        .attempts
+        .iter()
+        .map(|a| a.observed["commits"].as_i64())
+        .collect();
+    assert_eq!(outcomes, ["Interrupted", "Respond"]);
+    assert_eq!(commits, [Some(1), Some(2)]);
+
+    let fixed = runner.replay::<Payments>(&failed.scenario).await?;
     assert_eq!(fixed.queries.generation, 0);
+    let fixed_commits: Vec<Option<i64>> = fixed.executions[0]
+        .history
+        .attempts
+        .iter()
+        .map(|a| a.observed["commits"].as_i64())
+        .collect();
+    assert_eq!(fixed_commits, [Some(0), Some(1)]);
     fixed.ensure_passed()
 }
 ```
 
-Run `TLA2TOOLS_JAR=/path/to/tla2tools.jar cargo test`. `Report::ensure_passed()` checks report integrity and returns `Err` for any verdict other than `Verdict::Passed` (matching the verdicts in [Implementation suite verdicts](/docs/results#implementation-suite-verdicts)).
+Run `TLA2TOOLS_JAR=/path/to/tla2tools.jar cargo test` (see [Set up a checker](/docs/tlc) for `TLC_JAVA` or the Java-free TLA-ts preview). `Report::ensure_passed()` checks report integrity against executed scenarios and returns `Err` for any verdict other than `Verdict::Passed` (matching [Implementation suite verdicts](/docs/results#implementation-suite-verdicts)).
 
-## Configure `Runner` and handle cleanup errors
+## Configure `Runner`, timeouts, and errors
 
 `Runner::new(spec_path)` defaults to `"node"` on `PATH` and a 120-second per-frame I/O timeout. Override either with builder methods:
 
@@ -272,23 +297,56 @@ let runner = Runner::new(SPEC)
     .io_timeout(Duration::from_secs(60));
 ```
 
-If `setup`, `execute`, `observe`, or `close` fails during a run, `fudokit` returns a `fudokit::DriverError` carrying `case_index`, the failing `scenario`, completed `executions`, any already-read `history` (when only `close()` fails), and `cause`. When both execution and `Driver::close(self)` fail, `cause` is a `fudokit::CleanupError` with both `.failure` and `.cleanup` preserved so cleanup errors never mask the root cause.
-
-`Execution`'s `Debug` implementation prints only `scenario_id` (not wire payloads or observations), so panicking tests do not dump replay data into logs.
+- **Timeouts**: prefer `Runner::io_timeout` and the TypeScript suite's `timeoutMs` to dropping the future. Leave enough time for the whole planning phase before the first scenario arrives: this can take multiple checker queries. A driver call needs its own cancellation policy.
+- **Driver and cleanup errors**: `DriverError` preserves the failing case, earlier executions and the original cause. If only cleanup fails, it also includes the history. A `CleanupError` preserves both failures.
+- **Diagnostics**: inspect the error and its source chain. Keep secrets out of driver messages, fixtures and logs. The pinned preview can lose completed histories if the bridge fails and can leave a JVM running if you drop its future. Let the run finish or use the built-in timeouts.
 
 ## Standalone replay and other languages
 
 ### Replay a saved scenario in Rust without Node
 
-When you already have a `scenario/1` file (for example, committed as a regression fixture), `fudokit::run` drives a `Driver` directly with no Node process or checker launch:
+When you already have a `scenario/1` file (for example, committed as a regression fixture), `fudokit::run` drives a `Driver` directly with no Node process or checker launch.
+
+**Warning: `fudokit::run` does not check the model.** Returning `Ok(history)` only proves the scenario parsed, decoded, and executed without a driver error — a buggy driver (such as one that debits twice with `commits: 2`) still returns `Ok(history)`.
+
+- **To check a saved scenario against the model from Rust**, use `Runner::replay` and call `ensure_passed()` (this skips generation with `queries.generation == 0` and validates the observed history with your checker):
+
+```rust
+use fudokit::{Result, Runner};
+
+const SCENARIO: &str = include_str!("fixtures/scenario.json");
+
+let report = Runner::new(SPEC).replay::<Payments>(SCENARIO).await?;
+assert_eq!(report.queries.generation, 0);
+report.ensure_passed()?;
+```
+
+- **If you use `fudokit::run` offline without Node**, validate `history.to_json()?` with `Cases.validate` in TypeScript, or assert the returned `History` evidence explicitly (initial observation, outcomes, fired controls, and observations, or an exact comparison against a model-validated `history/1` fixture):
 
 ```rust
 use fudokit::{Identity, Result, run};
 
 const SCENARIO: &[u8] = include_bytes!("fixtures/scenario.json");
 
+// Pin expected to a trusted fixture or known-good Identity.
 let expected = Identity::from_scenario(SCENARIO)?;
 let history = run::<Payments>(SCENARIO, &expected).await?;
+
+// Ok(history) is NOT a model verdict. Check the recorded evidence explicitly,
+// or pass history.to_json()? to Cases.validate in TypeScript.
+assert_eq!(history.initial["commits"], 0);
+assert_eq!(history.attempts.len(), 2);
+assert_eq!(history.attempts[0].outcome, "LostReply");
+assert_eq!(history.attempts[0].fired.as_deref(), Some("dropReply"));
+assert_eq!(history.attempts[0].observed["commits"], 1);
+assert_eq!(history.attempts[1].outcome, "Respond");
+assert_eq!(history.attempts[1].fired, None);
+assert_eq!(history.attempts[1].observed["commits"], 1);
+assert_eq!(
+    history.attempts[1].observed["reply"],
+    history.attempts[0].observed["receipt"]
+);
+
 let json = history.to_json()?;
 ```
 
@@ -296,21 +354,22 @@ let json = history.to_json()?;
 
 ### Integrate any other language without the Node bridge
 
-For Go, Python, Java, or any other runtime, split generation and validation in TypeScript using `Cases.generate` and `Cases.validate` from `fudokit/testing`:
+For Go, Python, Java, or any other runtime, split generation and validation in TypeScript using `Cases.generate` and `Cases.validate` from `fudokit/testing` (both resolve a `Report`, so check `report._tag === 'Passed'`):
 
 1. Call `Cases.generate(instance, { checker, projection, driver: capabilities, generate: bounds })` to derive `scenario/1` artifacts without opening any application session.
 2. Serialize each scenario with `Cases.canonical(scenario)` and pass it to a trusted test runner in your target language.
 3. Have that runner execute the steps and emit a `history/1` JSON document.
 4. Call `Cases.validate(instance, { checker, projection, driver: capabilities, scenario, history })` in TypeScript to check the observed history against the model.
 
-See [Portable artifacts](/docs/artifacts) for the exact `scenario/1` and `history/1` wire schemas.
+See [Portable artifacts](/docs/artifacts) for the exact `scenario/1` and `history/1` wire schemas, and the standalone [payment interchange fixture](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/fixtures/payment/README.md) for a minimal Rust binary that consumes `scenario/1` on `stdin` and writes `history/1` on `stdout` without the `fudokit` crate.
 
 ## Bridge protocol and security boundary
 
-`Runner` spawns Node with `fudokit/testing/bridge` in the spec file's parent directory and exchanges newline-delimited JSON (NDJSON) over stdin/stdout (16 MiB maximum frame size):
+`Runner` spawns Node with `fudokit/testing/bridge` in the spec file's parent directory and exchanges newline-delimited JSON (NDJSON) over `stdin`/`stdout` (16 MiB maximum frame size). The protocol is internal to the paired implementations in [`packages/fudokit/src/bridge.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/src/bridge.ts) and [`crates/fudokit/src/runner.rs`](https://github.com/chenxin-yan/fudokit/blob/main/crates/fudokit/src/runner.rs):
 
-1. Rust sends `{"format":"run/1","cases":null}` for bounded generation, or `{"format":"run/1","cases":[saved]}` for replay.
-2. For each case, the bridge writes a canonical `scenario/1` line and waits for the Rust driver's `history/1` line.
-3. After validation finishes, the bridge writes a final `report/1` line (`verdict`, `message`, `queries`, `cases`) and exits.
+1. Rust sends `{"format":"run/1","replay":false}` for bounded generation. For replay, Rust sends `{"format":"run/1","replay":true}` followed by the saved `scenario/1` in its own next frame.
+2. After model checking and planning, Node writes all canonical `scenario/1` frames upfront followed by `{"format":"plan-end/1","count":N}` (or jumps straight to `report/1` if model checking, generation, or validation fails before execution). Rust decodes and preflights every planned scenario before calling `setup()`.
+3. For each `{"format":"execute/1","scenarioId":"..."}` frame from Node, Rust runs the matching preflighted case and replies with one `history/1` frame.
+4. After validation finishes, Node writes a final `report/1` frame (`verdict`, `message`, `queries`, `cases`) and exits.
 
-**Security rule**: only point `Runner` at trusted local spec modules. The bridge imports the single module path passed on its command line; neither stdin nor saved wire artifacts ever choose which code to load or execute.
+**Security rule**: only point `Runner` at trusted local spec modules. The bridge imports the single module path passed on its command line; neither `stdin` nor saved wire artifacts ever choose which code to load or execute.

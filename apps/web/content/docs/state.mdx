@@ -14,9 +14,9 @@ In the [conditional discount model](/docs/model), `requests` is the number of at
 | Calculated from state   | An expression    | `left.gt(0)`  |
 | Limits the check itself | Run options      | `timeoutMs`   |
 
-An input can use a [Standard Schema v1](https://standardschema.dev/schema) validator. Pass the encoded value to the definition. The rules receive the decoded value. Validation can be asynchronous. Keep transformations free of side effects. If you use the instance with `fudokit/testing` or portable scenarios, encoded inputs must be portable JSON (safe integers, no explicit `undefined`).
+An input can use a [Standard Schema v1](https://standardschema.dev/schema) validator. Pass the encoded value to the definition. The rules receive the decoded value. Validation can be asynchronous. Keep transformations free of side effects. Third-party Standard Schema validators control their own excess-key policies; opaque checks and transformations run on concrete input only and do not become TLA+ constraints. If you use the instance with `fudokit/testing` or portable scenarios, encoded inputs must be portable JSON (safe integers, no explicit `undefined`).
 
-State needs a domain the checker understands. Use `Schema.boolean()`, `Schema.natural()`, `Schema.integer({ min: 0, max: 2 })` or `Schema.literals('ready', 'done')`. Use `Schema.struct` for a concrete input, not a state variable. It requires exactly the declared fields.
+State needs a domain the checker understands. Use `Schema.boolean()`, `Schema.natural()`, `Schema.integer({ min: 0, max: 2 })` or `Schema.literals('ready', 'done')`. Use `Schema.struct` for a concrete input, not a state variable. `Schema.struct` requires exactly the declared fields, rejects extra keys and returns null-prototype records (like the state handles and fragment views passed to `rules`); use `Object.hasOwn(record, key)` to check optional fields. Symbolic integer literals and bounds must fit signed 32-bit integers: invalid literal assignments can fail during construction, computed out-of-domain values surface as `schema` violations and arithmetic overflow is a checker evaluation error.
 
 ## Choose starting values
 

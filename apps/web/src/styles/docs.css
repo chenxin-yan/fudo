@@ -241,8 +241,13 @@
   font: clamp(0.8125rem, 1vw, 0.90625rem)/1.75 var(--font-mono);
 }
 
-.docs-prose figure.shiki:not(:has(figcaption)):has(button) .fd-scroll-container {
+.docs-prose figure.shiki:not(:has(figcaption)):has(button) {
+  /* Reserve space outside the scroller so the copy button never covers a line of code. */
   padding-top: 3rem;
+
+  .fd-scroll-container {
+    padding-top: 0;
+  }
 }
 
 .docs-pagination {

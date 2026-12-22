@@ -4,18 +4,17 @@ import { useEffect, useRef, useState } from 'react';
 import { appName } from '@/lib/shared';
 
 const managers = {
-  npm: 'npm install -D',
-  pnpm: 'pnpm add -D',
-  yarn: 'yarn add -D',
-  bun: 'bun add -d',
-  cargo: 'cargo add --dev',
+  npm: 'npm install -D ../fudokit.tgz',
+  pnpm: 'pnpm add -D ../fudokit.tgz',
+  yarn: 'yarn add -D ../fudokit.tgz',
+  bun: 'bun add -d ../fudokit.tgz',
+  cargo: 'cargo add --dev --path ../fudokit/crates/fudokit',
 };
 
 export function Install() {
   const [command, setCommand] = useState(managers.npm);
   const [message, setMessage] = useState('');
   const node = useRef<HTMLElement>(null);
-  const install = command + ' fudokit';
   useEffect(() => {
     if (!message) {
       return;
@@ -26,7 +25,7 @@ export function Install() {
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(install);
+      await navigator.clipboard.writeText(command);
       setMessage('Copied');
     } catch {
       const selection = window.getSelection();
@@ -46,11 +45,14 @@ export function Install() {
             Try {appName}
             <i>.</i>
           </h2>
-          <Link className="guideLink" to="/docs/$" params={{ _splat: '' }}>
-            Documentation →
+          <Link className="guideLink" to="/docs/$" params={{ _splat: 'tlc' }} hash="install-fudokit">
+            Build the preview →
           </Link>
         </div>
         <div className="pkg">
+          <p className="install-note">
+            First build the preview. Install from the local tarball or Rust checkout, not the 0.0.0 placeholders.
+          </p>
           <fieldset className="pm row" aria-label="Choose a package manager">
             {Object.entries(managers).map(([name, value]) => (
               <button
@@ -67,7 +69,7 @@ export function Install() {
             ))}
           </fieldset>
           <div className="cmd row">
-            <code ref={node}>{install}</code>
+            <code ref={node}>{command}</code>
             <button
               type="button"
               aria-label="Copy command"

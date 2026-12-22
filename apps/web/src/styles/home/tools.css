@@ -13,6 +13,11 @@
     margin-top: 14px;
     font-size: 18px;
   }
+  .install-note {
+    margin-bottom: 1rem;
+    color: var(--sub);
+    font-size: 1rem;
+  }
   .pm {
     gap: 25px;
     margin: 0 0 14px;

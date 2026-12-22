@@ -32,6 +32,8 @@ Narrow by `reason`, not just `property`. A user invariant named `TypeOK` is diff
 
 A safety violation or deadlock takes priority, then a progress violation or deadlock. If safety passed, a confirmed unreachable target takes priority over another incomplete search. Otherwise an incomplete check prevents a pass.
 
+These priorities apply when each query returns an outcome, including a timeout. If a later query fails to evaluate, `Spec.check` and `Spec.assert` reject with a checker error instead of returning a verdict. In 0.1.0, `Spec.ModelCheckError.partial` preserves earlier findings with flat provider state keys. Do not treat partial evidence as a completed report.
+
 Read `safety`, `reachability` and `progress` for each query. An inconclusive reachability entry includes its underlying `stop`. Counts such as `distinctStates` can be absent. See [Read a report](/docs/reports).
 
 ## Rejected calls
@@ -49,18 +51,18 @@ Narrow a caught value with `instanceof`. For example, `error instanceof Spec.Ver
 
 ## Implementation suite verdicts
 
-Unlike `Spec.check`, `Cases.check`, `Cases.generate`, `Cases.validate` and suites created with `Cases.external` from `fudokit/testing` resolve with a `Report` instead of rejecting on input, driver, checker or cancellation failures. Inspect `report._tag` for the eight suite verdicts:
+Unlike `Spec.check`, `Cases.check`, `Cases.generate`, `Cases.validate` and suites created with `Cases.external` from `fudokit/testing` resolve with a `Report` instead of rejecting on input, driver, checker or cancellation failures. For example, a missing Java executable, missing TLC JAR or missing/wrong `tla@0.0.24` installation resolves as `_tag: 'Error'` with `report.cause` set to `Spec.CheckerError`. Inspect `report._tag` for the eight suite verdicts:
 
-| `_tag`         | What to inspect                                                                                                                   |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `Passed`       | The model passed, all cases were authorized without gaps and every executed history matched the model.                            |
-| `Mismatch`     | A case broke the model. Inspect its `validation.index`, `validation.reason`, `validation.observed` and `validation.previous`.     |
-| `Incomplete`   | Generation was empty or truncated, a control was unsupported or a case hit an unavailable request. Inspect `report.gaps`.         |
-| `Inconclusive` | Model checking, generation or history validation stopped without a verdict, such as a per-query timeout.                          |
-| `ModelFailed`  | The initial model check returned `Violation`, `Deadlock` or `Unreachable`. Inspect `report.model`.                                |
-| `InvalidInput` | Invalid arguments, model, projection, capabilities, scenario or history (`InputError` or `InvalidModel`). Inspect `report.cause`. |
-| `Error`        | A checker, driver, observation, cleanup or unexpected runtime failure occurred. Inspect `report.cause`.                           |
-| `Cancelled`    | The caller's `AbortSignal` fired during the run. Inspect `report.cause`.                                                          |
+| `_tag`         | What to inspect                                                                                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Passed`       | The model passed, all cases were authorized without gaps and every executed history matched the model.                                       |
+| `Mismatch`     | A case broke the model. Inspect its `validation.index`, `validation.reason`, `validation.observed` and `validation.previous`.                |
+| `Incomplete`   | Generation was empty or truncated, a required aim was missed, a control was unsupported or a request was unavailable. Inspect `report.gaps`. |
+| `Inconclusive` | Model checking, generation or history validation stopped without a verdict, such as a per-query timeout.                                     |
+| `ModelFailed`  | The initial model check returned `Violation`, `Deadlock` or `Unreachable`. Inspect `report.model`.                                           |
+| `InvalidInput` | Invalid arguments, model, projection, capabilities, scenario or history (`InputError` or `InvalidModel`). Inspect `report.cause`.            |
+| `Error`        | A checker, driver, observation, cleanup or unexpected runtime failure occurred. Inspect `report.cause`.                                      |
+| `Cancelled`    | The caller's `AbortSignal` fired during the run. Inspect `report.cause`.                                                                     |
 
 Each entry in `report.cases` pairs a `scenario` with its `status` and, when available, `history` and `validation`:
 
@@ -80,4 +82,10 @@ Every report also includes:
 - `report.gaps`: coverage gaps such as unsupported controls, truncated generation or unavailable requests.
 - `report.cause`: the underlying error or abort reason for `InvalidInput`, `Error` and `Cancelled` reports.
 
-`Cases.assert` accepts only `Passed`. For any other verdict, it throws `Cases.CaseError`, which exposes `error.report` and sets `error.cause` to `report.cause` without rerunning the checker. See [Test an implementation](/docs/testing).
+Keep three edge cases in mind when branching on suite reports:
+
+- **Invalid observations**: in 0.1.0, a returned value outside its declared domain (such as negative natural stock) gives `InvalidInput`, with an observation index and field path. An observer that throws gives `Error`. A well-formed but impossible history gives `Mismatch` after a completed search. The pinned source preview can report invalid live observations as `Error`.
+- **Localization failures**: a checker failure during localization gives `Error`, not an invented mismatch index. In 0.1.0, `Cases.HistoryCheckError.partial` retains the full search and any completed diagnostic queries. The pinned preview lacks both partial-error types.
+- **Explicit narrowing**: check optional fields such as `report.model` and `result.validation` directly — TypeScript does not automatically narrow them from `report._tag` or `result.status`.
+
+`Cases.assert` accepts only `Passed`. For any other verdict, it throws `Cases.CaseError`, which exposes `error.report` and sets `error.cause` to `report.cause` without rerunning the checker. For `InvalidInput`, `Error` and `Cancelled` failures, inspect `error.cause` (such as a `Spec.CheckerError` or driver failure) for the underlying reason, since `error.message` summarizes the verdict. See [Test an implementation](/docs/testing).

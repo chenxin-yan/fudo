@@ -3,20 +3,28 @@ title: Set up a checker
 description: Install fudokit and choose official TLC or the Java-free TLA-ts preview.
 ---
 
-FudoKit requires **Node.js 22.18 or later** (or **Node.js 24+** to run `.mts` files directly with type stripping). Choose either official TLC (recommended reference checker, requires Java 21) or the Java-free TLA-ts preview.
+Run the examples with **Node.js 22.18 or later**. Choose official TLC (the reference checker, which requires Java 21) or the Java-free TLA-ts preview.
 
 ## Install FudoKit
 
-Create a directory for the examples and install `fudokit`:
+This handbook targets 0.1.0. The source preview below runs the examples but predates the stricter fault coverage and partial-error diagnostics described in [Results](/docs/results).
+
+Build the preview from [the tested source revision](https://github.com/chenxin-yan/fudokit/tree/ad323f28ae8c53ad098ea388a2b1f070f9dbfcca). The registry version `0.0.0` is a placeholder. You need Git, **Node.js 26.14.0** and **pnpm 12.9.0** for this checkout. The commands below use a fresh parent directory and create the example outside the workspace.
 
 ```sh
+git clone https://github.com/chenxin-yan/fudokit.git
+cd fudokit
+git checkout --detach ad323f28ae8c53ad098ea388a2b1f070f9dbfcca
+pnpm install --frozen-lockfile
+pnpm --filter fudokit pack --out "$PWD/../fudokit.tgz"
+cd ..
 mkdir coupon-check
 cd coupon-check
 npm init -y
-npm install -D fudokit
+npm install -D ../fudokit.tgz
 ```
 
-Keep the example files in `coupon-check`. The examples run directly in Node without a test framework.
+Once npm has `fudokit@0.1.0`, you can use `npm install -D fudokit@0.1.0` in the example project instead of building from source. Keep the example files in `coupon-check`. Save them as `.mts` so Node runs them as ES modules even in a CommonJS project.
 
 ## Official TLC (reference checker)
 
@@ -65,7 +73,7 @@ const checker = TlaTs.checker();
 
 `TlaTs.checker()` works with both `Spec.check` / `Spec.assert` and `Cases.check` / `Cases.assert`. Each query runs in a separate Node worker thread using the programmatic [TLA-ts checker](https://tla-ts.com/docs/api) (not the TypeScript translator) and consumes the same generated TLA+ module and configuration as TLC. If your test runner bundles dependencies, leave `fudokit` external so Node can locate its worker file.
 
-There is no automatic fallback to TLC. A missing or mismatched `tla` version, an unsupported query, or an evaluation failure rejects with `Spec.CheckerError` ([rejected calls](/docs/results#rejected-calls)).
+There is no automatic fallback to TLC. If the engine is missing, incompatible, or fails to evaluate a query, `Spec.check` and `Spec.assert` reject with `Spec.CheckerError`. `Cases.check` instead returns an `Error` report: inspect `report.cause`. `Cases.assert` rejects with `Cases.CaseError` carrying that report. See [rejected calls](/docs/results#rejected-calls).
 
 | Shared controls                                                                       | Official TLC v1.8.0           | TLA-ts 0.0.24 |
 | ------------------------------------------------------------------------------------- | ----------------------------- | ------------- |

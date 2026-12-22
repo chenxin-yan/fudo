@@ -15,7 +15,7 @@ Authoring entry points are runtime-agnostic. Running model checks and implementa
 | `fudokit/testing`        | Node.js | Conformance suites, history validation, external suites and portable v1 artifact helpers             |
 | `fudokit/testing/bridge` | Node.js | NDJSON stdin/stdout bridge (`run`) for out-of-process adapters                                       |
 
-Providers in `fudokit/checker` load lazily, so `CheckerError` and the checker types stay tree-shakeable.
+The `fudokit/checker` entry point imports Node.js APIs eagerly, while engine execution is lazy: calling `Tlc.checker()` or `TlaTs.checker()` does not open the JAR, spawn Java or start a worker until a check runs. Authoring entry points (`fudokit`, `fudokit/spec`, `fudokit/schema`, `fudokit/expr`) remain separate and import no Node.js APIs.
 
 ## Model lifecycle
 
@@ -34,9 +34,9 @@ Both check operations also accept a built snapshot. Run options require `checker
 - `input`: optional Standard Schema validator for concrete input.
 - `state`: a record of names and symbolic domains.
 - `parts`: optional function of decoded input returning named fragments. Put it before `rules` so TypeScript can infer the fragment views.
-- `rules(state, input, parts)`: return the list of declarations. Array order doesn't prescribe execution order.
+- `rules(state, input, parts)`: return the list of declarations. Array order doesn't prescribe execution order. Return every rule you create — an unreturned declaration is silently ignored.
 
-`Spec.fragment` groups state and rules. Use `expose` to share reads with `Spec.read` and operations that return plain `Spec.set` updates. A parent action must use the fragment's operations to write its private state. Put guards on the action, not on operations or updates. `Spec.each(count, fragment)` mounts independent copies. State references belong to one build.
+`Spec.fragment` groups state and rules. Use `expose` to share reads with `Spec.read` and operations that return plain `Spec.set` updates. A parent action must use the fragment's operations to write its private state (direct writes fail with `Spec.InvalidModel`); share reads through `Spec.read` rather than capturing private handles in a closure, as same-build closure-leaked reads are not blocked at the root scope. Put guards on the action, not on operations or updates. `Spec.each(count, fragment)` mounts independent copies for a positive integer `count` (`0` is rejected with `Spec.InvalidModel`). When indexing copies dynamically, use `nodes.at(index)` and check `if (!node)` before calling an operation, even without `noUncheckedIndexedAccess`. State references belong to one build.
 
 ## Schema
 
@@ -48,7 +48,7 @@ Both check operations also accept a built snapshot. Run options require `checker
 | `Schema.literals(...values)`   | One or more literals of the same scalar kind     |
 | `Schema.struct(fields)`        | Concrete record validator, not a symbolic domain |
 
-Symbolic integer literals and bounds must fit signed 32-bit integers. An invalid literal assignment can fail during construction. A computed value outside its domain can produce a schema violation. Arithmetic overflow is an evaluation error.
+Symbolic integer literals and bounds must fit signed 32-bit integers. An invalid literal assignment can fail during construction. A computed value outside its domain can produce a schema violation. Arithmetic overflow is an evaluation error. `Schema.struct` rejects extra keys, while third-party Standard Schema validators control their own excess-key policies.
 
 ## Expressions
 
@@ -134,8 +134,10 @@ Import `* as Cases from 'fudokit/testing'` to generate cases, drive TypeScript i
 
 Key exported types from `fudokit/testing` include `Driver`, `CapabilitiesOf`, `Context`, `Bounds`, `Scenario`, `History`, `ModelEvidence`, `Generation`, `Validation`, `Result`, `Report`, `Exchange` and `ExternalSuite`.
 
+For shared test helpers, 0.1.0 also exposes names for the parsed data (`Json`), scenario steps (`Input`), history entries (`Attempt`) and localization evidence (`Diagnostic`). See [Results](/docs/results) for partial checker errors.
+
 For out-of-process adapters such as Rust ([Rust adapter](/docs/rust)), `fudokit/testing/bridge` exports:
 
-| Call              | Meaning                                                                                                                                                  |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `await run(path)` | Read `run/1` from stdin, load the default `ExternalSuite` from `path`, exchange `scenario/1` and `history/1` NDJSON lines and write `report/1` to stdout |
+| Call              | Meaning                                                                                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `await run(path)` | Read `run/1` (and a following `scenario/1` when `replay: true`) from stdin, load the default `ExternalSuite` from `path`, send preflight `scenario/1` frames and `plan-end/1`, exchange `execute/1` and `history/1` per case, and write `report/1` to stdout |

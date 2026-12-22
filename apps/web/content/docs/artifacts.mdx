@@ -5,6 +5,8 @@ description: Reference for FudoKit v1 JSON artifact schemas, canonical digests, 
 
 `fudokit/testing` defines three disjoint v1 UTF-8 JSON formats so scenarios, observed histories, and model traces can be stored, hashed, and exchanged across processes and languages without mixing private model state into application tests.
 
+Wire format versions are independent of npm package and Rust crate semver. FudoKit rejects unknown formats and unknown versions.
+
 ## Formats
 
 ### `scenario/1`
@@ -120,7 +122,7 @@ Each entry in `attempts` has exact fields:
 
 A `model-evidence/1` document serializes a model-only witness or counterexample via `Cases.modelEvidence(built, source)` and validates its shape against a built model via `Cases.readModelEvidence(data, built)`.
 
-This format is opt-in and contains **private model state**. Never mix it into `scenario/1` or `history/1` artifacts. `readModelEvidence` checks structural compatibility and state domains against `built`; it does not re-verify the trace with a checker.
+This format is opt-in and contains **private model state**. Never mix it into `scenario/1` or `history/1` artifacts. `readModelEvidence` checks structural compatibility, model identity, and state domains against `built` — except when `reason` is `"schema"`, where an out-of-domain scalar is deliberately permitted so the offending value stays visible. Shape and digest checks are not proof of truth: `readModelEvidence` does not re-verify the trace with a checker.
 
 | Field        | Type           | Rules                                                                                                                                         |
 | ------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -174,7 +176,7 @@ This format is opt-in and contains **private model state**. Never mix it into `s
 
 All compatibility digests are lowercase hex SHA-256 hashes of canonical JSON:
 
-- **`instanceId`**: hashes `{ format: 'instance/1', name, arguments, states, init, actions, terminal, invariants, targets, temporal }`. Expressions are hashed structurally by DAG node, independent of JavaScript object identity.
+- **`instanceId`**: hashes `{ format: 'instance/1', name, arguments, states, init, actions, terminal, invariants, targets, temporal }`. Expressions are hashed structurally by DAG node, independent of JavaScript object identity. For replay identity, the model's concrete input argument must also be portable JSON (safe integers only; omit optional keys instead of passing explicit `undefined`, and scale fractions to integers).
 - **`projectionId`**: hashes `{ format: 'projection/1', revision, fields, observeAt, outcomes, payloads, hidden, excluded }`.
 - **`Cases.scenarioId(scenario)`**: hashes the complete canonical `scenario/1` document, including `"format": "scenario/1"`.
 
@@ -192,9 +194,9 @@ Hashing cannot inspect opaque JavaScript or Rust payload validators, observation
 
 ## Security and trust boundary
 
-- **No secrets in artifacts**: use synthetic replay inputs (such as `"42"`), never credentials, tokens, API keys, or sensitive user data.
+- **No secrets in artifacts**: use synthetic replay inputs (such as `"42"`), never credentials, tokens, API keys, or sensitive user data. Persistence is explicit and FudoKit does not silently redact replay-essential fields; do not log raw user data.
 - **Wire data only**: `scenario/1` and `history/1` hold encoded wire data only — never decoded JavaScript objects, private model state, executables, or checker/provider configuration.
-- **Trusted test code supplies execution**: the test runner always supplies the spec module, checker, and driver. An artifact digest checks structural compatibility; it never authorizes loading or executing code.
+- **Trusted test code supplies execution**: the test runner always supplies the spec module, checker, and driver. An artifact digest checks structural compatibility — not truth or authorization — and never authorizes loading or running commands or code read from artifacts.
 
 ## Related pages
 

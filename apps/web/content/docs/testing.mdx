@@ -127,7 +127,7 @@ Key driver fields and contracts:
 
 - **`revision`**: an explicit mapping version string. Bump it whenever a payload codec, observation mapping, or control meaning changes.
 - **`inputs`**: synthetic wire values authorized for each payload command. For `Pay`, the wire input is `"42"`, which `RequestId` decodes to the number `42` before calling the handler. If two request IDs should cause different behavior, model that distinction first.
-- **`controls` and `supportedControls`**: `controls` declares the intended fault interventions (`command`, 1-based `attempts`, optional `aim` outcome, and optional `required` flag). `supportedControls` declares which hooks the driver implements. A missing hook produces an `Incomplete` verdict instead of silently shrinking coverage into a pass.
+- **`controls` and `supportedControls`**: declare the requested hooks separately from those the driver can trigger. For each control, specify its command, 1-based attempt positions and optional outcome `aim`. A control is required unless you set `required: false`. An unreachable required control is a coverage gap, not a pass.
 - **`setup({ signal })`**: opens a fresh, isolated session for each case. If `setup` itself fails, it must release any resources it already acquired.
 - **`commands`**: handlers receive `(payload, context)` for payload commands or `(context)` for payload-free commands. Call `context.fired()` at the actual injection point — not when inspecting `context.control` — once when a control is requested and zero times when `context.control` is `null`. Return the actual outcome name. Annotate drivers with `satisfies Cases.Driver<typeof Client>` so handler parameters stay typed, and use `return 'Respond' as const` in async handlers if TypeScript widens the return type to `Promise<string>`.
 - **`observe(completion)`**: reads one coherent snapshot at the projected boundary. The first call receives `null` for the initial state; later calls receive `{ outcome, attempt }`. Read the ledger and receipt independently and reuse one consistent mapping for stored and returned receipt IDs across database reopens. Counting receipts instead of debits would hide a split-write defect.
@@ -137,7 +137,7 @@ See the complete [SQLite adapter](https://github.com/chenxin-yan/fudokit/blob/ma
 
 ## 3. Run generated cases and replay failures
 
-Set up Java and TLC as described in [TLC setup](/docs/tlc), enable ESM (`npm pkg set type=module`), and install Vitest (`npm install -D vitest`). Copy `billing.ts`, `payment.ts`, and `sqlite.ts` from the [consumer example](https://github.com/chenxin-yan/fudokit/tree/main/packages/fudokit/test/consumer) and put this file next to them. Your test runner needs no plugin:
+Set up Java and TLC as described in [TLC setup](/docs/tlc), enable ESM (`npm pkg set type=module`), and install Vitest (`npm install -D vitest`). Copy `billing.ts`, `payment.ts`, and `sqlite.ts` from the [consumer example](https://github.com/chenxin-yan/fudokit/tree/main/packages/fudokit/test/consumer) and put this file next to them. When type-checking those copied TypeScript sources with `tsc --noEmit`, enable `"allowImportingTsExtensions": true` in `tsconfig.json`. Your test runner needs no plugin:
 
 ```ts title="payment.test.ts"
 import { test } from 'vitest';
@@ -149,7 +149,7 @@ import { sqlitePayments } from './sqlite.ts';
 
 const checker = Tlc.checker();
 
-test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
+test('payment retries', { timeout: 60_000 }, async ({ signal }) => {
   await Cases.assert(Payment(), {
     checker,
     signal,
@@ -162,27 +162,71 @@ test('payment retries', { timeout: 30_000 }, async ({ signal }) => {
 
 `Tlc.checker()` reads `TLC_JAVA` and `TLA2TOOLS_JAR` from the environment, falling back to `java` and `./tla2tools.jar`. For Java-free runs, you can instead import `TlaTs` from `fudokit/checker` and pass `TlaTs.checker()` with `tla@0.0.24` installed.
 
-Run it with `npx vitest run`. With `maxCommands: 2` and `endOn: ['Respond']`, the model yields four cases: a normal payment, a repeat, a retry after interruption, and a retry after a lost reply. `Cases.assert` throws `Cases.CaseError` (carrying `.report`) on any verdict other than `Passed`.
+Run it with `npx vitest run payment.test.ts` (naming the file avoids collecting `node:test` files such as `coupon.test.mts` in the same directory). With `maxCommands: 2` and `endOn: ['Respond']`, the model yields four cases: a normal payment, a repeat, a retry after interruption, and a retry after a lost reply. `Cases.assert` throws `Cases.CaseError` (carrying `.report` and `.cause`) on any verdict other than `Passed`.
 
-Use `Cases.check` when you want to inspect the report directly and replay a failing scenario without rerunning generation:
+### Confirm a control reached its aimed outcome
+
+A control can fire and still yield a different legal outcome. For example, a delay need not cause expiry. In a generated 0.1.0 suite, a required aim must occur on at least one matched attempt with that control, or coverage is `Incomplete`. This does not turn a legal reply into a mismatch. Generation alone does not exercise the driver.
+
+The pinned source preview predates this coverage check. To verify a specific branch on either version, inspect the firing and the outcome on the **same** attempt:
 
 ```ts title="payment.test.ts"
-test('detect and replay a split write', { timeout: 60_000 }, async ({ signal }) => {
-  const common = { checker, signal, projection: Client };
+test('afterMutation exercises interruption', { timeout: 60_000 }, async ({ signal }) => {
+  const report = await Cases.check(Payment(), {
+    checker,
+    signal,
+    projection: Client,
+    driver: sqlitePayments(transactional),
+    generate: bounds,
+  });
+  if (report._tag !== 'Passed') {
+    throw new Cases.CaseError(report);
+  }
+  const interrupted = report.cases.some(c =>
+    c.history?.attempts.some(a => a.fired === 'afterMutation' && a.outcome === 'Interrupted'),
+  );
+  if (!interrupted) {
+    throw new Error('Expected afterMutation to produce an Interrupted attempt');
+  }
+});
+```
+
+### Save and replay a failure from disk
+
+When a generated run finds a defect, save `Cases.canonical(failure.scenario)` to a synthetic fixture file before fixing the handler in place, then read it back in a regression test with `cases: [saved]` and a trusted driver. Replay skips generation (`generation: 0`) and validates only the supplied cases (it does not re-check required-control coverage across a generated suite):
+
+```ts title="payment.test.ts"
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const fixture = 'split-write.scenario.json';
+
+test('save a split-write failure to disk', { timeout: 60_000 }, async ({ signal }) => {
   const broken = await Cases.check(Payment(), {
-    ...common,
+    checker,
+    signal,
+    projection: Client,
     driver: sqlitePayments(pay),
     generate: bounds,
   });
   const failure = broken.cases.find(c => c.status === 'Mismatch');
-  if (failure?.validation?._tag !== 'Mismatch') {
+  if (failure?.validation?._tag !== 'Mismatch' || !failure.history) {
     throw new Error(broken._tag);
   }
 
   // Observation 1: one debit survived an interruption without a receipt.
-  const saved = Cases.canonical(failure.scenario);
+  writeFileSync(fixture, Cases.canonical(failure.scenario));
+});
+```
+
+Run the save test once. Keep the synthetic fixture with your regression tests, remove the save test, and add the replay test below to the same file. Keep the import and `fixture` declaration. The replay does not depend on test order or on the broken handler still being available.
+
+```ts title="payment.test.ts"
+test('replay the saved scenario after fixing the handler', { timeout: 60_000 }, async ({ signal }) => {
+  const saved = readFileSync(fixture, 'utf8');
   await Cases.assert(Payment(), {
-    ...common,
+    checker,
+    signal,
+    projection: Client,
     driver: sqlitePayments(transactional),
     cases: [saved],
   });
@@ -191,18 +235,20 @@ test('detect and replay a split write', { timeout: 60_000 }, async ({ signal }) 
 
 The split-write handler (`pay`) leaves `commits: 1` after interruption and `2` after retry. The transactional handler (`transactional`) leaves `0` and then `1`. Both runs use the same scenario. FudoKit asks whether one legal model path explains the **whole** history, not whether each snapshot is reachable on its own.
 
+To compare failures, save the original history separately. Compare the initial observation and the attempts through the mismatch, including outcomes, fired controls and observations. The same index, reason and observed values can occur with different outcomes such as `Respond` and `LostReply`.
+
 See [Implementation suite verdicts](/docs/results#implementation-suite-verdicts) for every `Report['_tag']` and `Result['status']`.
 
 ## 4. Portable artifacts and external drivers
 
-FudoKit serializes replay inputs and observed histories into strict, disjoint v1 UTF-8 JSON formats (`scenario/1`, `history/1`, and opt-in `model-evidence/1`) using RFC 8785 canonical JSON (`Cases.canonical`) and strict parsing (`Cases.parse`). Save `Cases.canonical(failure.scenario)` as a regression fixture, use synthetic inputs only (never secrets), and bump `driver.revision` when a codec or control changes.
+FudoKit serializes replay inputs and observed histories into strict, disjoint v1 UTF-8 JSON formats (`scenario/1`, `history/1`, and opt-in `model-evidence/1`) using RFC 8785 canonical JSON (`Cases.canonical`) and strict parsing (`Cases.parse`). Save `Cases.canonical(failure.scenario)` as a regression fixture, use synthetic inputs only (never log raw user data or store secrets), never execute commands or paths read from artifacts, and bump `driver.revision` when a codec or control changes. When calling `Cases.validate` directly, pass canonical JSON strings or bytes (or avoid mutating a history object while validation is pending).
 
 - See [Portable artifacts](/docs/artifacts) for the exact v1 schemas, digest rules, strict parser rules, and replay compatibility matrix.
 - To test a Rust service with `cargo test` — or drive an implementation in another language via `Cases.generate` and `Cases.validate` — see [Rust and external implementations](/docs/rust).
 
 ## 5. Timeouts, query budgets, and limits
 
-- **Per-query vs per-test timeouts**: `timeoutMs` applies separately to each checker query — each TLC process (including JVM startup) or TLA-ts worker — and defaults to `30_000` ms (30 seconds). A suite runs sequential queries — for example, up to 10 queries for the 4-case payment suite (1 model check, up to 5 generation queries, and 4 history checks). Because Vitest defaults to 5 seconds per test, give suite tests an explicit timeout (such as `{ timeout: 30_000 }`) and pass the test’s `signal`.
+- **Per-query vs per-test timeouts**: `timeoutMs` applies separately to each checker query — each TLC process (including JVM startup) or TLA-ts worker — and defaults to `30_000` ms (30 seconds). A suite runs sequential queries — for example, up to 10 queries for the 4-case payment suite (1 model check, up to 5 generation queries, and 4 history checks). Because Vitest defaults to 5 seconds per test, give suite tests an explicit timeout (such as `{ timeout: 60_000 }`) and pass the test’s `signal`.
 - **Query accounting**: `report.queries` records `{ model, generation, history, localization }`. The model is checked once per suite, replay skips generation (`generation: 0`), and a confirmed mismatch over `n` attempts localizes the earliest incompatible observation in at most `ceil(log2(n + 1))` prefix queries (plus at most 1 request-only query when distinguishing `Unavailable` from `Mismatch`).
 - **Cancellation and cleanup**: `AbortSignal` stops scheduling new work and terminates owned TLC processes and TLA-ts workers, but driver cancellation is cooperative. FudoKit awaits in-flight calls and runs `session.close()` once in `finally`; it cannot forcibly interrupt synchronous SQLite calls or arbitrary promises. An injected driver failure tests the modeled boundary, not physical power loss.
-- **Bounded coverage**: `maxCommands` and `maxCases` bound input enumeration deterministically. Reaching `maxCases` probes for one more distinct sequence and reports `Incomplete` if truncated. `endOn` selects which sequences to test; it does not restrict legal runtime outcomes. A passing suite verifies the tested executions against the model, not all possible executions or liveness of the implementation.
+- **Bounded coverage**: `maxCommands` and `maxCases` limit enumeration. Truncation gives `Incomplete`, not a partial pass. `endOn` selects inputs; it does not restrict legal runtime outcomes. A passing suite covers the histories it observed, not all executions or liveness.

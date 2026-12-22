@@ -84,7 +84,10 @@ export function Checkout() {
             <h2>
               One spec. Many tests<i>.</i>
             </h2>
-            <p>Simulate the same three API cases before and after a one-line fix.</p>
+            <p>
+              Compare three simulated request schedules. This demo runs in the browser, not against a database or a live
+              API.
+            </p>
           </div>
           <div
             className={visible ? 'workbench ran' : 'workbench'}
