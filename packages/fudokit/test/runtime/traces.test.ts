@@ -69,6 +69,23 @@ function provider(trace: ReadonlyArray<Step>, loop: Loop = cycle): Checker {
   };
 }
 
+it('never includes an invalid witness in partial evidence', async () => {
+  const checker: Checker = {
+    async run(artifacts) {
+      if (artifacts.temporal) {
+        throw new Error('must not run a later query');
+      }
+      return artifacts.names.invariants.NoWitness
+        ? { ...observation(artifacts), _tag: 'ViolatedInvariant', id: 'NoWitness', trace: [] }
+        : { ...observation(artifacts), _tag: 'Completed' };
+    },
+  };
+  await expect(Spec.check(Cluster(), { checker })).rejects.toMatchObject({
+    cause: { message: expect.stringContaining('empty trace') },
+    partial: { safety: { _tag: 'Passed' }, reachability: [], progress: [] },
+  });
+});
+
 it('keeps private state, witness actions, cycle names and fairness scoped to each mount', async () => {
   const report: Spec.Report<typeof Cluster> = await Spec.check(Cluster(), { checker: provider([initial, next]) });
   const [target] = report.reachability;

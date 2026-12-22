@@ -18,9 +18,12 @@ import type { RunOptions } from './verification/check.ts';
 import { typed } from './verification/traces.ts';
 
 export type { Driver, Generation, Validation, Bounds, History, Scenario, ModelReport };
-export type { Json } from './canonical.ts';
+export type { Json, Path } from './canonical.ts';
 export type { Evidence, Loop, QueryObservation, Step } from './Checker.ts';
-export type { Scalar } from './model/nodes.ts';
+export type { Fairness, Scalar } from './model/nodes.ts';
+export type { TlaTsEvidence } from './tla-ts/evidence.ts';
+export type { Artifacts } from './tla/compile.ts';
+export type { TlcEvidence } from './tlc/evidence.ts';
 export { HistoryCheckError } from './testing/history.ts';
 export type { Diagnostic } from './testing/history.ts';
 export { ModelCheckError } from './verification/check.ts';
@@ -299,7 +302,7 @@ async function run<I extends Instance>(
     // Only generated executions promise coverage. An explicit replay checks just its supplied history.
     if (evidence.generation) {
       for (const [name, aim] of pendingAims) {
-        gaps.push(`Required control ${name} never produced ${aim}`);
+        gaps.push(`No verified attempt with control ${name} produced ${aim}`);
       }
     }
     return report(gaps.length ? 'Incomplete' : 'Passed');
