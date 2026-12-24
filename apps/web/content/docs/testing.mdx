@@ -142,7 +142,7 @@ Key driver fields and contracts:
 
 ## 3. Run generated cases and replay failures
 
-[Install FudoKit and set up TLC](/docs/tlc), then run `npm install -D vitest`. Save the model above as `payment.ts`. Put [`billing.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/billing.ts), [`sqlite.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/sqlite.ts) and the test below in the same directory. If you use `tsc --noEmit`, enable `"allowImportingTsExtensions": true` in `tsconfig.json`.
+[Install FudoKit and TLA-ts](/docs/tlc#install-fudokit), then run `npm install -D vitest`. Save the model above as `payment.ts`. Put [`billing.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/billing.ts), [`sqlite.ts`](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/sqlite.ts) and the test below in the same directory. If you use `tsc --noEmit`, enable `"allowImportingTsExtensions": true` in `tsconfig.json`.
 
 The example includes two handlers. To start with the broken one, append this line **at the end of `billing.ts`**:
 
@@ -154,13 +154,13 @@ Create the test next to it:
 
 ```ts title="payment.test.ts"
 import { test } from 'vitest';
-import { Tlc } from 'fudokit/checker';
+import { TlaTs } from 'fudokit/checker';
 import * as Cases from 'fudokit/testing';
 import { handlePayment } from './billing.ts';
 import { Client, Payment, bounds } from './payment.ts';
 import { sqlitePayments } from './sqlite.ts';
 
-const checker = Tlc.checker();
+const checker = TlaTs.checker();
 
 test('payment retries', { timeout: 60_000 }, async ({ signal }) => {
   await Cases.assert(Payment(), {
@@ -173,7 +173,7 @@ test('payment retries', { timeout: 60_000 }, async ({ signal }) => {
 });
 ```
 
-`Tlc.checker()` reads `TLC_JAVA` and `TLA2TOOLS_JAR` from the environment, falling back to `java` and `./tla2tools.jar`. For Java-free runs, you can instead import `TlaTs` from `fudokit/checker` and pass `TlaTs.checker()` with `tla@0.0.24` installed.
+To run the suite with [official TLC](/docs/tlc#official-tlc-reference-checker), import `Tlc` instead and pass `Tlc.checker({ jar })` with the path to your trusted JAR.
 
 Run it with `npx vitest run payment.test.ts` (naming the file avoids collecting `node:test` files such as `coupon.node.test.ts` in the same directory). With `maxCommands: 2` and `endOn: ['Respond']`, FudoKit derives four cases in memory: a normal payment, a retry after interruption, a retry after a lost reply, and a repeat.
 

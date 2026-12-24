@@ -104,7 +104,7 @@ async function run(artifacts: Artifacts, options: CheckOptions = {}): Promise<Qu
   return decode(result, evidence);
 }
 
-/** Opt in to the pinned Java-free TLA-ts preview. No fallback to TLC. */
+/** Run the recommended Java-free TLA-ts checker. No fallback to TLC. */
 export function checker(): Checker {
   return { run };
 }

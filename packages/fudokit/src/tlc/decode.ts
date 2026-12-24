@@ -147,6 +147,11 @@ export function decode(evidence: TlcEvidence): QueryResult {
   if (evidence.timedOut) {
     return { ...observation, _tag: 'Inconclusive', reason: 'timeout' };
   }
+  if (!evidence.checker.version?.startsWith('TLC2 Version ')) {
+    throw new CheckerError({
+      message: 'Missing or unrecognized TLC version. Check your TLC JAR and Java installation.',
+    });
+  }
   const error = messages.find(message => message.severity === 1 || message.severity === 2);
   if (find(2186)) {
     if (status === 0 && !error && find(2193)) {

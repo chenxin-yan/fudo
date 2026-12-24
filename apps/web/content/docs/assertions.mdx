@@ -5,7 +5,7 @@ description: Fail a regression test on a broken rule, a deadlock or an incomplet
 
 Use `Spec.assert` when the model must pass. It returns a Promise, so you can use it with any async test runner. If you expect a particular violation, [inspect the report instead](#expect-a-specific-failure).
 
-Choose one of the following examples. Both use the corrected [Quickstart model](/docs/checkout) and run from the directory containing `coupon.ts` (and `tla2tools.jar` when using official TLC).
+Choose one of the following examples. Both use the corrected [Quickstart model](/docs/checkout) and run from the directory containing `coupon.ts` with [TLA-ts installed](/docs/tlc#install-fudokit).
 
 ## Assert a model directly
 
@@ -14,10 +14,10 @@ For a single check, pass the checker to `Spec.assert`. This example uses Node's 
 ```ts title="coupon.node.test.ts"
 import { test } from 'node:test';
 import { Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker';
+import { TlaTs } from 'fudokit/checker';
 import { Coupon } from './coupon.ts';
 
-const checker = Tlc.checker();
+const checker = TlaTs.checker();
 
 test('one discount per order', async () => {
   await Spec.assert(Coupon(), { checker, timeoutMs: 30_000 });
@@ -42,16 +42,16 @@ Import `test` from your local `test.ts`, not directly from `vitest`. This file a
 ```ts title="test.ts"
 import { test as base } from 'vitest';
 import { Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker';
+import { TlaTs } from 'fudokit/checker';
 
-const checker = Tlc.checker();
+const checker = TlaTs.checker();
 
 export const test = base.extend('verify', ({ signal }) => {
   return (model: Spec.Instance) => Spec.assert(model, { checker, signal });
 });
 ```
 
-The same fixture works with `TlaTs.checker()` from `fudokit/checker`: swap the checker in `test.ts` without changing any test files.
+To use [official TLC](/docs/tlc#official-tlc-reference-checker), swap the checker in `test.ts` without changing any test files.
 
 The checker configuration is shared, but each test gets its own cancellation signal. Importing the fixture doesn't start the checker. Calling `verify` starts the check and lets Vitest cancel it if the test times out.
 

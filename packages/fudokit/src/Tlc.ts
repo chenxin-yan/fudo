@@ -6,16 +6,19 @@ import type { Options as Paths } from './tlc/runner.ts';
 
 export type Options = Partial<Paths>;
 
-/** Capture explicit paths or environment defaults now; only start Java when checking. */
+/** Use a trusted JAR supplied by the caller or TLA2TOOLS_JAR. Java starts only when checking. */
 export function checker({
   java = process.env.TLC_JAVA ?? 'java',
-  jar = process.env.TLA2TOOLS_JAR ?? './tla2tools.jar',
+  jar = process.env.TLA2TOOLS_JAR,
 }: Options = {}): Checker {
   return {
     async run(artifacts, { signal, timeoutMs }: CheckOptions = {}) {
       signal?.throwIfAborted();
-      if (typeof jar !== 'string' || !jar || typeof java !== 'string' || !java) {
-        throw new CheckerError({ message: 'Provide java and the official TLC v1.8.0 jar to Tlc.checker' });
+      if (typeof jar !== 'string' || !jar) {
+        throw new CheckerError({ message: 'Provide a trusted TLC JAR via Tlc.checker({ jar }) or TLA2TOOLS_JAR' });
+      }
+      if (typeof java !== 'string' || !java) {
+        throw new CheckerError({ message: 'Provide a Java executable via Tlc.checker({ java }) or TLC_JAVA' });
       }
       return decode(await run(artifacts, { signal, timeoutMs, java, jar }));
     },

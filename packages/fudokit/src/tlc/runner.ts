@@ -13,7 +13,6 @@ import type { CheckOptions } from '../Checker.ts';
 import type { Artifacts } from '../tla/compile.ts';
 import type { TlcEvidence } from './evidence.ts';
 
-const digest = 'b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7';
 const args = [
   '-XX:+UseParallelGC',
   '-Xmx512m',
@@ -37,7 +36,7 @@ const args = [
 ];
 
 export interface Options {
-  /** Path to the official v1.8.0 tla2tools.jar. */
+  /** Trusted TLC JAR to execute. Relative paths resolve from the working directory at each run. */
   readonly jar: string;
   /** Executable path or command name. */
   readonly java: string;
@@ -98,12 +97,10 @@ async function launch(cwd: string, java: string, { signal, timeoutMs }: QueryOpt
 
 async function execute(cwd: string, artifacts: Artifacts, options: Options & QueryOptions): Promise<TlcEvidence> {
   const { jar, java, signal } = options;
-  const bytes = await io('Cannot read TLC v1.8.0 JAR at ' + jar, () => readFile(jar, { signal }));
+  const bytes = await io('Cannot read TLC JAR at ' + jar, () => readFile(jar, { signal }));
   signal?.throwIfAborted();
-  if (createHash('sha256').update(bytes).digest('hex') !== digest) {
-    throw new CheckerError({ message: 'Expected the TLC v1.8.0 JAR with SHA-256 ' + digest });
-  }
-  // Execute the bytes we verified, not a path that may have changed since verification.
+  // Hash and execute the same bytes even if the original file is replaced during the run.
+  const digest = createHash('sha256').update(bytes).digest('hex');
   await io('Cannot prepare TLC files', async () => {
     await writeFile(join(cwd, 'tla2tools.jar'), bytes, { signal });
     await writeFile(join(cwd, 'Model.tla'), artifacts.module, { signal });
@@ -148,7 +145,6 @@ async function execute(cwd: string, artifacts: Artifacts, options: Options & Que
     status: output.status,
     timedOut: output.timedOut,
     checker: {
-      release: 'v1.8.0',
       jar,
       sha256: digest,
       version: messages.find(m => m.code === 2262)?.text,

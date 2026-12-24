@@ -9,7 +9,7 @@ We'll let the checker find that ordering. Then we'll change the write, not the r
 
 ## Prepare the checker
 
-[Set up FudoKit and TLC](/docs/tlc) first. Save both files below beside `tla2tools.jar` and run the commands from that directory.
+[Install FudoKit and TLA-ts](/docs/tlc#install-fudokit) first. Save both files below in your project and run the commands from that directory.
 
 ## Specify the rule
 
@@ -56,10 +56,10 @@ Save this second file beside `coupon.ts`. The definition describes the model. On
 
 ```ts title="check.ts"
 import { Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker';
+import { TlaTs } from 'fudokit/checker';
 import { Coupon } from './coupon.ts';
 
-const checker = Tlc.checker();
+const checker = TlaTs.checker();
 const report = await Spec.check(Coupon(), { checker });
 console.log(report._tag);
 if (report._tag === 'Violation') {
@@ -72,8 +72,6 @@ if (report._tag === 'Violation') {
   );
 }
 ```
-
-To run without Java, [set up TLA-ts](/docs/tlc#java-free-tla-ts) and replace `Tlc` with `TlaTs` in the import and checker call.
 
 ```sh
 node check.ts

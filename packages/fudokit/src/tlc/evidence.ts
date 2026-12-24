@@ -8,8 +8,8 @@ export interface TlcEvidence {
   readonly status: number | null;
   readonly timedOut: boolean;
   readonly checker: {
-    readonly release: string;
     readonly jar: string;
+    /** SHA-256 of the JAR used for this query, not a trust check. */
     readonly sha256: string;
     readonly version: string | undefined;
     readonly jvm: string;

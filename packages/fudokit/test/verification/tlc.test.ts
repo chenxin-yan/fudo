@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { getEventListeners } from 'node:events';
 import { existsSync } from 'node:fs';
-import { realpath } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 
 import { describe, expect, it, vi } from 'vite-plus/test';
@@ -13,13 +14,53 @@ import { Retry } from '../support/retry.ts';
 
 vi.mock('node:child_process', { spy: true });
 
-it.each(['', 'missing.jar', 'package.json'])('rejects an unprovisioned or mismatched jar %s', async jar => {
+it('requires a trusted JAR path instead of looking in the working directory', async () => {
+  vi.stubEnv('TLA2TOOLS_JAR', undefined);
+  try {
+    const check = checkWith(Tlc.checker());
+    await expect(check(Retry(true))).rejects.toThrow('TLA2TOOLS_JAR');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it.each(['', 'missing.jar'])('rejects an empty or missing JAR path %s before starting Java', async jar => {
+  const launch = vi.mocked(execFile).mockClear();
   const check = checkWith(Tlc.checker({ ...tlcOptions, jar }));
   await expect(check(Retry(true))).rejects.toBeInstanceOf(Spec.CheckerError);
+  expect(launch).not.toHaveBeenCalled();
 });
 
 describe.skipIf(!tlcOptions.jar)('official TLC', () => {
   const check = checkWith(tlc);
+
+  it('decodes a fair cycle that returns to the initial state instead of stuttering', async () => {
+    // WF prohibits stuttering here. Some TLC builds disagree with their own JSON closing edge
+    // on this negated leads-to property (https://github.com/tlaplus/tlaplus/issues/1559).
+    const result = await tlc.run(
+      {
+        name: 'Toggle',
+        temporal: 'Progress',
+        fairness: [{ action: 'Next', kind: 'weak' }],
+        names: { states: { on: 'on' }, actions: { Enable: 'Enable', Disable: 'Disable' }, invariants: {}, strings: {} },
+        module: String.raw`---- MODULE Model ----
+VARIABLE on
+Enable == ~on /\ on' = TRUE
+Disable == on /\ on' = FALSE
+Next == Enable \/ Disable
+Behavior == (on = FALSE) /\ [][Next]_on /\ WF_on(Next)
+Progress == ~(on ~> ~on)
+====`,
+        config: 'SPECIFICATION Behavior\nPROPERTY Progress\n',
+      },
+      {},
+    );
+    expect(result).toMatchObject({
+      _tag: 'ViolatedProgress',
+      trace: [{ state: { on: false } }, { state: { on: true }, action: 'Enable' }],
+      loop: { _tag: 'Cycle', action: 'Disable', toIndex: 0 },
+    });
+  });
 
   it('captures environment defaults when the checker is created and lets explicit paths win', async () => {
     vi.stubEnv('TLA2TOOLS_JAR', tlcOptions.jar);
@@ -34,6 +75,12 @@ describe.skipIf(!tlcOptions.jar)('official TLC', () => {
         if (evidence._tag !== 'Tlc') {
           throw new Error('Expected TLC evidence');
         }
+        expect(evidence.checker.version).toMatch(/^TLC2 Version /u);
+        expect(evidence.checker.sha256).toBe(
+          createHash('sha256')
+            .update(await readFile(tlcOptions.jar))
+            .digest('hex'),
+        );
         expect(isAbsolute(evidence.checker.jar)).toBe(true);
         expect(await realpath(evidence.checker.jar)).toBe(await realpath(tlcOptions.jar));
       }

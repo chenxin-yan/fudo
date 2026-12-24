@@ -1,5 +1,5 @@
 name: Set up TLC
-description: Provide Java 21 and the official TLC v1.8.0 JAR. FudoKit verifies the JAR digest before execution.
+description: Provide Java 21 and verify the TLC build pinned for CI.
 outputs:
   java:
     description: Java 21 executable
@@ -10,7 +10,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Provision official TLC v1.8.0
+    - name: Provision the CI build of TLC
       id: tlc
       shell: bash
       run: |
@@ -20,11 +20,11 @@ runs:
         # the standalone TLC JAR. Extract only that file; never install the extension.
         # TODO: use a direct versioned JAR when available: https://github.com/tlaplus/tlaplus/issues/1165
         cd "$(mktemp -d "$RUNNER_TEMP/tlc.XXXXXXXX")"
-        version=2026.12.160236
+        version=2026.12.242030
         curl -fsSL --retry 3 "https://open-vsx.org/api/tlaplus/vscode-ide/$version/file/tlaplus.vscode-ide-$version.vsix" -o tools.vsix
-        echo 'cd252eb826fbec7c90fbe2ea9e610a2ad327b926d2ff5609614cd761b0e2346b  tools.vsix' | sha256sum --check
+        echo 'b77b8130cdca0ebf7f1927c6e8ea64ff3e72d262fe09f51fe85a7aebb0482232  tools.vsix' | sha256sum --check
         "$JAVA_HOME_21_X64/bin/jar" xf tools.vsix extension/tools/tla2tools.jar
-        # TLC 2026.12.16.022133
-        echo 'b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7  extension/tools/tla2tools.jar' | sha256sum --check
+        # TLC 2026.12.24.201134
+        echo '9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1  extension/tools/tla2tools.jar' | sha256sum --check
         echo "java=$java" >> "$GITHUB_OUTPUT"
         echo "jar=$PWD/extension/tools/tla2tools.jar" >> "$GITHUB_OUTPUT"

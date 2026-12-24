@@ -40,10 +40,19 @@ it.each([0, -1, 0.5, Number.NaN, 2_147_483_648])(
   },
 );
 
-it('does not launch Java before verifying the JAR', async () => {
-  vi.mocked(execFile).mockClear();
-  await expect(run(artifacts, { ...tlcOptions, jar: 'package.json' })).rejects.toThrow(/SHA-256/u);
-  expect(execFile).not.toHaveBeenCalled();
+it('records the digest of the exact bytes passed to the selected Java executable', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'fudokit-test-'));
+  try {
+    const jar = join(dir, 'custom.jar');
+    await writeFile(jar, 'abc');
+    // The controlled child above reads the private copy; it never executes the fixture.
+    const java = "require('node:assert').strictEqual(require('node:fs').readFileSync('tla2tools.jar', 'utf8'), 'abc')";
+    const result = await run(artifacts, { java, jar });
+    expect(result.checker.sha256).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    expect(result.status).toBe(0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 describe.skipIf(!tlcOptions.jar)('TLC process boundary', () => {

@@ -50,7 +50,7 @@ it('gives the Rust caller the checker configuration error without a private trac
   expect(parse(output)).toMatchObject({
     format: 'report/1',
     verdict: 'Error',
-    message: expect.stringContaining('TLC v1.8.0 jar'),
+    message: expect.stringContaining('TLA2TOOLS_JAR'),
     cases: [],
   });
   expect(output).not.toContain('see report');

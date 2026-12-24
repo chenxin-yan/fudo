@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 
 import { appName } from '@/lib/shared';
 
-const defaultInstallCommand = 'npm install -D fudokit';
+const packages = 'fudokit tla@0.0.24';
+const defaultInstallCommand = `npm install -D -E ${packages}`;
 
 const managers = {
   npm: defaultInstallCommand,
-  pnpm: 'pnpm add -D fudokit',
-  yarn: 'yarn add -D fudokit',
-  bun: 'bun add -d fudokit',
+  pnpm: `pnpm add -D -E ${packages}`,
+  yarn: `yarn add -D -E ${packages}`,
+  bun: `bun add -d --exact ${packages}`,
   cargo: 'cargo add --dev fudokit@0.1.0',
 };
 

@@ -3,7 +3,7 @@ set -euo pipefail
 
 # pnpm enters the package before running this script. Resolve paths from its caller.
 caller=${INIT_CWD:-$PWD}
-: "${TLA2TOOLS_JAR:?Set TLA2TOOLS_JAR to the official TLC v1.8.0 JAR}"
+: "${TLA2TOOLS_JAR:?Set TLA2TOOLS_JAR to a trusted TLC JAR}"
 [[ "$TLA2TOOLS_JAR" = /* ]] || export TLA2TOOLS_JAR="$caller/$TLA2TOOLS_JAR"
 if [[ ${TLC_JAVA:-java} == */* && $TLC_JAVA != /* ]]; then
   export TLC_JAVA="$caller/$TLC_JAVA"
