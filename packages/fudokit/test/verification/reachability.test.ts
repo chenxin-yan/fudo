@@ -1,7 +1,7 @@
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 import { Expr, Schema, Spec } from '../../src/index.ts';
-import { conformance, limitQuery } from './providers.ts';
+import { conformance, limitQuery } from '../support/providers.ts';
 
 const Counter = Spec.define('Counter', {
   input: Schema.boolean(),

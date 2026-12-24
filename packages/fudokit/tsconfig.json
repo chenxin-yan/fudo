@@ -1,4 +1,5 @@
 {
   "extends": "../../tsconfig.json",
-  "include": ["src", "test/unit", "test/runtime", "vite.config.ts"]
+  "include": ["src", "test", "vite.config.ts"],
+  "exclude": ["**/node_modules", "**/dist", "test/consumer", "test/fixtures"]
 }

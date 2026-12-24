@@ -1,7 +1,7 @@
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 import { Expr, Schema, Spec } from '../../src/index.ts';
-import { conformance } from './providers.ts';
+import { conformance } from '../support/providers.ts';
 
 conformance('scalar semantics', check => {
   it('checks integer and Boolean operators against concrete values across all input pairs', async () => {

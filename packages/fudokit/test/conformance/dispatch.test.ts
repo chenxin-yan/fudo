@@ -3,7 +3,7 @@ import { expect, it } from 'vite-plus/test';
 import { Schema, Spec } from '../../src/index.ts';
 import { check } from '../../src/testing.ts';
 import { identity, makeScenario } from '../../src/testing/wire.ts';
-import { conformance } from './providers.ts';
+import { conformance } from '../support/providers.ts';
 
 const Switch = Spec.define('Switch', {
   state: { on: Schema.boolean() },

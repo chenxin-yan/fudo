@@ -2,7 +2,7 @@ import { expect, it } from 'vite-plus/test';
 
 import type { Checker } from '../../src/index.ts';
 import { Schema, Spec } from '../../src/index.ts';
-import { conformance } from './providers.ts';
+import { conformance } from '../support/providers.ts';
 
 const Workflow = Spec.define('Workflow', {
   input: Schema.literals('done', 'stuck', 'early', 'other', 'final', 'no-stop', 'TerminalIsIdle', 'terminal'),

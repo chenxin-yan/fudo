@@ -4,7 +4,7 @@ import { Expr, Schema, Spec } from '../../src/index.ts';
 import { modelOf } from '../../src/model/builder.ts';
 import { validateHistory } from '../../src/testing/history.ts';
 import type { History, Observation, Request } from '../../src/testing/types.ts';
-import { conformance } from './providers.ts';
+import { conformance } from '../support/providers.ts';
 
 // At this seam the wire reader has already correlated each attempt to its scenario.
 function history(initial: Observation, ...steps: Array<[Request, string, Observation]>): History {

@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 
 import type { Artifacts } from '../../src/tla/compile.ts';
 import { run } from '../../src/tlc/runner.ts';
-import { tlcOptions } from './providers.ts';
+import { tlcOptions } from '../support/providers.ts';
 
 vi.mock('node:fs/promises', { spy: true });
 

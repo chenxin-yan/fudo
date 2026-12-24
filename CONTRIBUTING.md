@@ -102,7 +102,9 @@ CI runs these jobs in parallel. All must pass:
 
 Checks and the Rust-backed test jobs reuse Cargo dependencies, not test results. Only successful jobs on pushes to `main` save caches. Local `pnpm test` still runs the workspace suites sequentially.
 
-In `packages/fudokit`, name tests `*.test.ts` and put them in `test/unit/`, `test/runtime/` or `test/consumer/`. Vitest also discovers tests next to the code in `src/`. `pnpm test` fails if it finds no tests.
+In `packages/fudokit/test/`, group tests by feature. Use `*.test.ts` for Vitest and `*.test-d.ts` for compiler-only checks. Put shared helpers in `support/` and test inputs and child programs in `fixtures/`. Reserve `consumer/` for the separate TypeScript project that checks the built package with both `exactOptionalPropertyTypes` settings.
+
+The TLA-ts job runs `verification/`, `conformance/` and `package/` plus any `*tla-ts*.test.ts` file under `test/`. The TLC job runs all tests except those named `*tla-ts*.test.ts`. Use `conformance/` for implementation checks that exercise both providers and `testing/` for the driver, wire format and artifact identities. `pnpm test` fails if it finds no tests.
 
 Run `pnpm test` locally to exercise TLA-ts (`tla@0.0.24` is an optional peer installed as a workspace dev dependency) and non-ignored Rust unit tests without Java. To run the official TLC integration, consumer implementation and live Rust bridge suites as well, install Java 21 and download the official `tla2tools.jar` release as described in the [checker setup guide](apps/web/content/docs/tlc.mdx#official-tlc-reference-checker). Set `TLA2TOOLS_JAR` to its absolute path before running `pnpm test`. Set `TLC_JAVA` to the Java executable if `java` on your `PATH` is not Java 21. `Tlc.checker()` resolves explicit `{ java, jar }` options first, then `TLC_JAVA` and `TLA2TOOLS_JAR`, and finally defaults to `java` and `./tla2tools.jar`. Local runs without `TLA2TOOLS_JAR` skip the JVM and live Rust bridge cases.
 
