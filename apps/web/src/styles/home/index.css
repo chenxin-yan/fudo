@@ -166,7 +166,8 @@ html:has(.landing) {
   }
   .hero-install code {
     font-size: 14px;
-    line-height: 1;
+    line-height: 1.25;
+    white-space: normal;
   }
   .hero-install .copy-icon {
     display: grid;

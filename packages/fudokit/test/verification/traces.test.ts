@@ -19,7 +19,6 @@ function observation(artifacts: Artifacts): QueryObservation {
       status: 0,
       timedOut: false,
       checker: {
-        release: 'test',
         jar: 'test.jar',
         sha256: '',
         version: undefined,

@@ -9,7 +9,7 @@ Use Rust 1.88 or later and Node.js 22.18 or later. The SQLite example in the [Ru
 Install the Node.js bridge in the project containing your TypeScript specification:
 
 ```sh
-npm install -D fudokit@0.1.0
+npm install -D --save-exact fudokit@0.2.0 tla@0.0.24
 ```
 
 Add the Rust adapter and the test dependencies to `Cargo.toml`:
@@ -23,7 +23,7 @@ tokio = { version = "1", features = ["macros", "rt"] }
 
 Set `"type": "module"` in your project's `package.json`. Copy [payment.ts](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/payment.ts), [payment.external.ts](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/payment.external.ts) and [scenario.json](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/fixtures/payment/scenario.json) into `tests/`. Only load trusted spec modules: Node executes their code.
 
-For official TLC, install Java 21 and set `TLA2TOOLS_JAR` to the absolute path of the [TLC JAR required by the FudoKit 0.1.0 bridge](https://github.com/chenxin-yan/fudokit/blob/main/apps/web/content/docs/tlc.mdx#official-tlc-reference-checker). For TLA-ts without Java, run `npm install -D --save-exact tla@0.0.24` and replace `Tlc` with `TlaTs` in both the import and the checker call in `payment.external.ts`.
+We recommend TLA-ts for this example. The repository fixture tests the Java bridge, so in your copy of `payment.external.ts`, replace `Tlc` with `TlaTs` in the import and the checker call. To use [official TLC](https://fudokit.com/docs/tlc#official-tlc-reference-checker) instead, keep the file unchanged, install Java 21 and set `TLA2TOOLS_JAR` to a trusted JAR.
 
 ## Check retries
 

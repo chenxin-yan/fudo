@@ -7,7 +7,7 @@ Use `cargo test` to check a Rust implementation against a TypeScript specificati
 
 ## Prerequisites
 
-Use **Rust 1.89 or later** for this SQLite example (the `fudokit` crate itself requires Rust 1.88) and **Node.js 22.18 or later**. Choose [official TLC with Java 21](/docs/tlc#official-tlc-reference-checker) or [TLA-ts without Java](/docs/tlc#java-free-tla-ts).
+Use **Rust 1.89 or later** for this SQLite example (the `fudokit` crate itself requires Rust 1.88) and **Node.js 22.18 or later**. This example uses [TLA-ts](/docs/tlc#java-free-tla-ts) and does not need Java.
 
 ### Add `fudokit` as a Rust dev-dependency
 
@@ -16,7 +16,7 @@ Install both packages in the same project. From the directory containing `Cargo.
 ```sh
 npm init -y
 npm pkg set type=module
-npm install -D fudokit@0.1.0
+npm install -D --save-exact fudokit@0.2.0 tla@0.0.24
 ```
 
 Add the crate from crates.io and the example's test dependencies to `Cargo.toml`:
@@ -35,7 +35,7 @@ tokio = { version = "1", features = ["macros", "rt"] }
 Save [the payment model](/docs/testing#1-choose-a-conformance-projection) as `payment.ts` beside `Cargo.toml`. In the same directory, create `payment.external.ts`. Its default export connects the model to the bridge:
 
 ```ts title="payment.external.ts"
-import { Tlc } from 'fudokit/checker';
+import { TlaTs } from 'fudokit/checker';
 import { external } from 'fudokit/testing';
 
 import { bounds, capabilities, Client, Payment } from './payment.ts';
@@ -44,12 +44,12 @@ export default external(Payment(), {
   projection: Client,
   driver: capabilities,
   generate: bounds,
-  checker: Tlc.checker(),
+  checker: TlaTs.checker(),
   timeoutMs: 30_000,
 });
 ```
 
-For TLC, put `tla2tools.jar` beside `payment.external.ts` or set `TLA2TOOLS_JAR` to its absolute path. For TLA-ts, run `npm install -D --save-exact tla@0.0.24` and replace `Tlc` with `TlaTs` in the import and the checker call.
+For [official TLC](/docs/tlc#official-tlc-reference-checker), set `TLA2TOOLS_JAR` to a trusted JAR and replace `TlaTs` with `Tlc` in the import and checker call.
 
 `driver` here is a static `CapabilitiesOf<typeof Client>` object (`revision`, `inputs`, `controls`, `supportedControls`). No TypeScript application `setup` function is needed.
 

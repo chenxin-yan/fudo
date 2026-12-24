@@ -1,64 +1,27 @@
 ---
 title: Set up a checker
-description: Install FudoKit from npm and choose between official TLC and TLA-ts.
+description: Start with TLA-ts in Node.js or supply a trusted TLC installation.
 ---
 
-Use [official TLC](#official-tlc-reference-checker) with Java 21, or [TLA-ts](#java-free-tla-ts) to run checks in Node.js without Java. Both checkers run the same model. You choose one explicitly.
+**We recommend TLA-ts** for most projects. It runs in Node.js without a JAR or Java installation. Choose [official TLC](#official-tlc-reference-checker) when you need the reference checker or want to compare results. You select the checker explicitly. FudoKit never switches engines on its own.
 
 ## Install FudoKit
 
-The examples use **Node.js 22.18 or later**. To start a new project:
+Use **Node.js 22.18 or later**. To start a project with TLA-ts:
 
 ```sh
 mkdir coupon-check
 cd coupon-check
 npm init -y
 npm pkg set type=module
-npm install -D fudokit@0.1.0
+npm install -D --save-exact fudokit@0.2.0 tla@0.0.24
 ```
 
-In an existing project, run just `npm install -D fudokit@0.1.0`. The examples use `.ts` files with `import` and top-level `await`. For a CommonJS project, use `.mts` and update relative imports instead of changing the whole project's module type.
-
-## Official TLC (reference checker)
-
-Official TLC requires **Java 21**. FudoKit doesn't download a checker for you. The upstream `v1.8.0` download changes between builds. FudoKit 0.1.0 requires the [December 16 build](https://github.com/tlaplus/tlaplus/commit/7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e). Extract it from the TLA+ project's [versioned extension archive](https://open-vsx.org/extension/tlaplus/vscode-ide/2026.12.160236) with the JDK. You don't need to install the extension:
-
-```sh
-curl -fLsS https://open-vsx.org/api/tlaplus/vscode-ide/2026.12.160236/file/tlaplus.vscode-ide-2026.12.160236.vsix -o tools.vsix
-jar xf tools.vsix extension/tools/tla2tools.jar
-cp extension/tools/tla2tools.jar ./tla2tools.jar
-java -version
-```
-
-The provider verifies the JAR against the pinned SHA-256 digest (`b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7`) before running it in an isolated temporary directory. Use the original release file, not a rebuilt or renamed copy of another version.
-
-The [Quickstart](/docs/checkout#find-the-race) connects the provider with:
-
-```ts
-import { Tlc } from 'fudokit/checker';
-
-const checker = Tlc.checker();
-```
-
-For each path, `Tlc.checker({ java, jar })` resolves in order:
-
-1. The explicit `java` or `jar` option passed to `Tlc.checker(...)`
-2. The `TLC_JAVA` or `TLA2TOOLS_JAR` environment variable (read when `Tlc.checker()` is called)
-3. `'java'` on `PATH` and `'./tla2tools.jar'` in the Node process's working directory
-
-Calling `Tlc.checker()` is explicit and lazy: it doesn't download executables, open the JAR, start Java until a check runs, or fall back to another checker. In CI, provision Java 21 and `tla2tools.jar` before running checks and pass explicit paths or environment variables.
-
-A missing executable or wrong JAR is a [checker error](/docs/results#rejected-calls), not a failed property.
+In an existing ES module project, run only the last command. The examples use TypeScript files with top-level `await`. For a CommonJS project, use `.mts` files and update relative imports.
 
 ## Java-free TLA-ts
 
-To run checks in Node.js without Java, install the exact optional peer version `tla@0.0.24`:
-
-```sh
-npm install -D --save-exact tla@0.0.24
-```
-
-TLC users don't need `tla`. Keep your model unchanged and swap only the checker at the call site:
+Pass the checker to [your first check](/docs/checkout#find-the-race):
 
 ```ts
 import { TlaTs } from 'fudokit/checker';
@@ -66,8 +29,36 @@ import { TlaTs } from 'fudokit/checker';
 const checker = TlaTs.checker();
 ```
 
-`TlaTs.checker()` works with both `Spec.check` / `Spec.assert` and `Cases.check` / `Cases.assert`. Each query runs in a separate Node worker thread using the programmatic [TLA-ts checker](https://tla-ts.com/docs/api) (not the TypeScript translator) and consumes the same generated TLA+ module and configuration as TLC. If your test runner bundles dependencies, leave `fudokit` external so Node can locate its worker file.
+The `tla` package is an optional peer. FudoKit supports exactly `tla@0.0.24`. Each query runs in a separate Node worker using the [TLA-ts checker](https://tla-ts.com/docs/api), not its TypeScript translator. If your test runner bundles dependencies, leave `fudokit` external so Node can locate its worker.
 
-There is no automatic fallback to TLC. If the engine is missing, incompatible, or fails to evaluate a query, `Spec.check` and `Spec.assert` reject with `Spec.CheckerError`. `Cases.check` instead returns an `Error` report: inspect `report.cause`. `Cases.assert` rejects with `Cases.CaseError` carrying that report. See [rejected calls](/docs/results#rejected-calls).
+Both engines check the same generated TLA+ model. They may explore states in different orders and return different counterexamples. See the [TLA-ts compatibility notes](https://tla-ts.com/docs/tlc-compatibility).
 
-TLC is the reference checker. TLA-ts supports FudoKit's generated safety, reachability, progress and implementation queries. The engines can explore states in different orders and report different counterexamples. See the [TLA-ts compatibility notes](https://tla-ts.com/docs/tlc-compatibility) for limits beyond FudoKit's generated queries.
+## Official TLC (reference checker)
+
+TLC users don't need the `tla` package. Install Java 21 and supply a trusted [TLA+ Tools JAR](https://github.com/tlaplus/tlaplus/releases). Use a build that supports `-tool`, `-dumpTrace json` and the TLC2 version and result messages. FudoKit's [CI configuration](https://github.com/chenxin-yan/fudokit/blob/main/.github/actions/setup-tlc/action.yml) identifies the exact build tested in CI.
+
+**The JAR is executable code.** Verify its source and checksum before running it. FudoKit does not download it, verify it against a built-in allowlist or search the current directory for a JAR.
+
+Replace the checker in your example:
+
+```ts
+import { Tlc } from 'fudokit/checker';
+
+const checker = Tlc.checker({ jar: '/absolute/path/to/tla2tools.jar' });
+```
+
+Alternatively, set `TLA2TOOLS_JAR` and call `Tlc.checker()`. The `java` option overrides `TLC_JAVA`, which defaults to `java` on `PATH`. Explicit options take precedence over the environment when you create the checker. Relative paths resolve from the working directory when a query starts.
+
+When upgrading from 0.1.0, specify the path even if the JAR is beside your script. The provider records the SHA-256 of the bytes it runs and the version reported by TLC. A missing path, JVM startup failure or incompatible result is a [checker error](/docs/results#rejected-calls), not a failed property.
+
+### FudoKit 0.1.0
+
+The older SDK accepts only the December 16, 2026 build. To recover it, extract the JAR from the TLA+ project's [versioned archive](https://open-vsx.org/extension/tlaplus/vscode-ide/2026.12.160236) in an empty directory using JDK 21:
+
+```sh
+curl -fLsS https://open-vsx.org/api/tlaplus/vscode-ide/2026.12.160236/file/tlaplus.vscode-ide-2026.12.160236.vsix -o tools.vsix
+jar xf tools.vsix extension/tools/tla2tools.jar
+cp extension/tools/tla2tools.jar ./tla2tools.jar
+```
+
+For that version, set `TLA2TOOLS_JAR` to the absolute path of the extracted JAR. The 0.1.0 provider verifies its SHA-256 before execution.

@@ -34,11 +34,11 @@ The homepage and documentation share one theme preference. Follow the system unt
 
 ## Homepage: demonstrate one failure
 
-Keep the first screen compact enough to reveal the start of the demo on a typical laptop. Limit header links to Documentation and GitHub. Pair “Get started” (to Quickstart) with a compact copyable `npm install -D fudokit` pill in the hero, and keep the full package-manager switcher and setup links in **Try FudoKit** at the bottom.
+Keep the first screen compact enough to reveal the start of the demo on a typical laptop. Limit header links to Documentation and GitHub. Pair “Get started” (to Quickstart) with a compact copyable install command for FudoKit and TLA-ts in the hero, and keep the full package-manager switcher and setup links in **Try FudoKit** at the bottom.
 
 1. **Checkout.** Put the highlighted guard beside a ledger of orders, totals and outcomes. Show four capacity blocks and a striped fifth block for overflow. Keep the verdict beside the case number. Present the failing sequence immediately. The only choice is **Before** or **After fix**.
 2. **How it works.** Pair each explanation with a short excerpt from [the runnable guide](apps/web/content/docs/tickets.mdx). Show the model definition, initial state, order actions and invariant; the driver calling `nextSold`; then `Cases.check` and the failing sequence. Keep all three steps visible without tabs or a scrolling editor. Leave setup and replay in the guide.
-3. **One spec. Your choice of tools.** Show two independent choices branching from “Your spec”: verify with TLC or TLA-ts, and test in TypeScript or Rust. Align labels and tool names on opposite sides of a shared divider. Keep the gaps equal so each row reads as a phrase.
+3. **One spec. Your choice of tools.** Show two independent choices branching from “Your spec”: verify with TLA-ts or TLC, and test in TypeScript or Rust. Align labels and tool names on opposite sides of a shared divider. Keep the gaps equal so each row reads as a phrase.
 4. **Try FudoKit.** Show one copyable registry command for the selected package manager. Link to checker setup or the Rust adapter. Keep local build instructions in the contributor guide.
 
 On wide screens, place the walkthrough heading and “Full example” link beside the longer model excerpt. Align each step with its code and keep their dividers level. On narrow screens, put each explanation immediately above its snippet. Preserve that reading order without shrinking the body text.

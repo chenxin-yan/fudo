@@ -22,10 +22,9 @@ const deadlock: TlcEvidence = {
     names: { states: { v: 'lock' }, strings: { s0: 'open', s1: 'closed' }, actions: { a0: 'Close' }, invariants: {} },
   },
   checker: {
-    release: 'v1.8.0',
     jar: 'test.jar',
     sha256: '',
-    version: undefined,
+    version: 'TLC2 Version test',
     jvm: '',
     command: [],
     timeoutMs: 30_000,
@@ -38,6 +37,17 @@ const deadlock: TlcEvidence = {
   timedOut: false,
   trace: trace([first, last], [edge]),
 };
+
+it('rejects a completed run without a recognizable TLC version', () => {
+  const messages = [
+    { code: 2186, severity: 0, text: 'Finished' },
+    { code: 2193, severity: 0, text: 'Completed' },
+  ];
+  const result = { ...deadlock, status: 0, messages, trace: undefined };
+  for (const version of [undefined, 'Unknown checker']) {
+    expect(() => decode({ ...result, checker: { ...result.checker, version } })).toThrow(/TLC version/u);
+  }
+});
 
 it('decodes the incoming action and state values through the compiler names', () => {
   expect(decode(deadlock)).toMatchObject({

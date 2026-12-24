@@ -7,22 +7,16 @@ description: Choose a finite instance, supply a checker and inspect the result.
 
 ```ts title="run.ts"
 import { Spec } from 'fudokit';
-import { Tlc } from 'fudokit/checker';
+import { TlaTs } from 'fudokit/checker';
 import { Discount } from './discount.ts';
 
-const checker = Tlc.checker();
+const checker = TlaTs.checker();
 const instance = Discount({ requests: 2 });
 const report = await Spec.check(instance, { checker, timeoutMs: 30_000 });
 console.log(report._tag, report.distinctStates);
 ```
 
-To run the same check without Java, [install the TLA-ts dependency](/docs/tlc#java-free-tla-ts) and replace the `Tlc` import and checker declaration:
-
-```ts
-import { TlaTs } from 'fudokit/checker';
-
-const checker = TlaTs.checker();
-```
+To run the same check with [official TLC](/docs/tlc#official-tlc-reference-checker), replace the checker import and pass `Tlc.checker({ jar })` with the path to your trusted JAR.
 
 Run `node run.ts`. Expect `Passed 3`: the starting state, one applied discount and one rejected request. Try `requests: 1` instead. Only two states remain.
 
