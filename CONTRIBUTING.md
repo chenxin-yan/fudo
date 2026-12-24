@@ -106,7 +106,13 @@ In `packages/fudokit/test/`, group tests by feature. Use `*.test.ts` for Vitest 
 
 The TLA-ts job runs `verification/`, `conformance/` and `package/` plus any `*tla-ts*.test.ts` file under `test/`. The TLC job runs all tests except those named `*tla-ts*.test.ts`. Use `conformance/` for implementation checks that exercise both providers and `testing/` for the driver, wire format and artifact identities. `pnpm test` fails if it finds no tests.
 
-Run `pnpm test` locally to exercise TLA-ts (`tla@0.0.24` is an optional peer installed as a workspace dev dependency) and non-ignored Rust unit tests without Java. To run the official TLC integration, consumer implementation and live Rust bridge suites as well, install Java 21 and supply a trusted `tla2tools.jar` as described in the [checker setup guide](apps/web/content/docs/tlc.mdx#official-tlc-reference-checker). Set `TLA2TOOLS_JAR` to its absolute path before running `pnpm test`. Set `TLC_JAVA` to the Java executable if `java` on your `PATH` is not Java 21. The SDK requires an explicit JAR path or `TLA2TOOLS_JAR`. Only [CI](.github/actions/setup-tlc/action.yml) pins a specific TLC build. When updating the CI fixture, verify the upstream extension archive and extracted JAR checksums independently and run both provider suites, the live Rust bridge and the packed consumers. Local runs without `TLA2TOOLS_JAR` skip the JVM and live Rust bridge cases.
+Run `pnpm test` locally without Java to exercise TLA-ts (`tla@0.0.24`, installed as a workspace dev dependency) and the non-ignored Rust unit tests. Without `TLA2TOOLS_JAR`, the JVM and live Rust bridge cases are skipped.
+
+To run the TLC integration, consumer implementation and live Rust bridge suites too, install Java 21 and set `TLA2TOOLS_JAR` to the absolute path of a [trusted JAR](apps/web/content/docs/tlc.mdx#official-tlc-reference-checker). Set `TLC_JAVA` if `java` on your `PATH` is not Java 21.
+
+**Upgrading from FudoKit 0.1.0?** Its TLC build (`2026.12.16.022133`) can pass ordinary checks but fails the [fair-cycle test](packages/fudokit/test/verification/tlc.test.ts) with `Invalid TLC liveness loop`. Point `TLA2TOOLS_JAR` at [the build CI uses](.github/actions/setup-tlc/action.yml) (`2026.12.24.201134`) or another build with the [upstream fix](https://github.com/tlaplus/tlaplus/issues/1559). Only CI pins an exact build.
+
+When updating the CI fixture, verify the upstream extension archive and extracted JAR checksums independently and run both provider suites, the live Rust bridge and the packed consumers.
 
 To run the standalone cross-language Rust fixture checks locally, build `packages/fudokit/test/fixtures/payment/rust` with Cargo and set `FUDOKIT_PAYMENT_FIXTURE` to the absolute binary path before running `pnpm test`. CI builds and wires this fixture automatically. Ordinary TypeScript consumers do not need Cargo.
 
