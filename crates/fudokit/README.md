@@ -23,7 +23,7 @@ tokio = { version = "1", features = ["macros", "rt"] }
 
 Set `"type": "module"` in your project's `package.json`. Copy [payment.ts](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/payment.ts), [payment.external.ts](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/consumer/payment.external.ts) and [scenario.json](https://github.com/chenxin-yan/fudokit/blob/main/packages/fudokit/test/fixtures/payment/scenario.json) into `tests/`. Only load trusted spec modules: Node executes their code.
 
-For official TLC, install Java 21 and set `TLA2TOOLS_JAR` to the absolute path of the [TLC v1.8.0 JAR pinned by FudoKit](https://github.com/chenxin-yan/fudokit/releases/download/fudokit%400.1.0/tla2tools.jar). For TLA-ts without Java, run `npm install -D --save-exact tla@0.0.24` and replace `Tlc` with `TlaTs` in both the import and the checker call in `payment.external.ts`.
+For official TLC, install Java 21 and set `TLA2TOOLS_JAR` to the absolute path of the [TLC JAR required by the FudoKit 0.1.0 bridge](https://github.com/chenxin-yan/fudokit/blob/main/apps/web/content/docs/tlc.mdx#official-tlc-reference-checker). For TLA-ts without Java, run `npm install -D --save-exact tla@0.0.24` and replace `Tlc` with `TlaTs` in both the import and the checker call in `payment.external.ts`.
 
 ## Check retries
 

@@ -16,10 +16,12 @@ npm pkg set type=module
 npm install -D fudokit@0.1.0
 ```
 
-For official TLC, install Java 21 and download the verified version into your project:
+For official TLC, install JDK 21. Extract the JAR that FudoKit 0.1.0 verifies from the TLA+ project's versioned extension archive without installing the extension:
 
 ```sh
-curl -fL https://github.com/chenxin-yan/fudokit/releases/download/fudokit%400.1.0/tla2tools.jar -o tla2tools.jar
+curl -fLsS https://open-vsx.org/api/tlaplus/vscode-ide/2026.12.160236/file/tlaplus.vscode-ide-2026.12.160236.vsix -o tools.vsix
+jar xf tools.vsix extension/tools/tla2tools.jar
+cp extension/tools/tla2tools.jar ./tla2tools.jar
 ```
 
 Save this as `counter.ts` next to the JAR and run `node counter.ts`:
