@@ -19,7 +19,7 @@ npm install -D fudokit@0.1.0
 For official TLC, install Java 21 and download the verified version into your project:
 
 ```sh
-curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
+curl -fL https://github.com/chenxin-yan/fudokit/releases/download/fudokit%400.1.0/tla2tools.jar -o tla2tools.jar
 ```
 
 Save this as `counter.ts` next to the JAR and run `node counter.ts`:

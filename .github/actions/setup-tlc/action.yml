@@ -17,7 +17,8 @@ runs:
         java="${JAVA_HOME_21_X64:?}/bin/java"
         jar="$RUNNER_TEMP/tla2tools.jar"
         test -x "$java"
-        curl -fsSL --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o "$jar"
+        # Upstream replaces its v1.8.0 asset. Use the build pinned by FudoKit's TLC runner.
+        curl -fsSL --retry 3 https://github.com/chenxin-yan/fudokit/releases/download/fudokit%400.1.0/tla2tools.jar -o "$jar"
         test -s "$jar"
         echo "java=$java" >> "$GITHUB_OUTPUT"
         echo "jar=$jar" >> "$GITHUB_OUTPUT"
