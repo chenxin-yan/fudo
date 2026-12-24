@@ -6,7 +6,7 @@ import type { Boundary } from '../../src/model/projection.ts';
 import { generateCases } from '../../src/testing/generate.ts';
 import { modelEvidence } from '../../src/testing/model-evidence.ts';
 import { checkModel } from '../../src/verification/check.ts';
-import { conformance } from './providers.ts';
+import { conformance } from '../support/providers.ts';
 
 const Pick = Spec.define('Pick', {
   state: { picked: Schema.boolean() },

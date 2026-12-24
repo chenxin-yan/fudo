@@ -8,8 +8,8 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { Tlc } from '../../src/checker-public.ts';
 import { Expr, Schema, Spec } from '../../src/index.ts';
-import { checkWith, tlc, tlcOptions } from './providers.ts';
-import { Retry } from './retry.ts';
+import { checkWith, tlc, tlcOptions } from '../support/providers.ts';
+import { Retry } from '../support/retry.ts';
 
 vi.mock('node:child_process', { spy: true });
 

@@ -1,7 +1,7 @@
 import { expect, it } from 'vite-plus/test';
 
 import { Schema, Spec } from '../../src/index.ts';
-import { conformance } from './providers.ts';
+import { conformance } from '../support/providers.ts';
 
 const Wallet = Spec.fragment({
   state: { balance: Schema.natural() },

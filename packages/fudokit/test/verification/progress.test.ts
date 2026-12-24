@@ -1,7 +1,7 @@
 import { expect, expectTypeOf, it } from 'vite-plus/test';
 
 import { Expr, Schema, Spec } from '../../src/index.ts';
-import { conformance, limitQuery } from './providers.ts';
+import { conformance, limitQuery } from '../support/providers.ts';
 
 conformance('progress under explicit scheduling assumptions', (check, checker) => {
   const Retry = Spec.define('Retry', {

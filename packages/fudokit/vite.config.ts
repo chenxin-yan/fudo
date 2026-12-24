@@ -38,7 +38,7 @@ export default defineConfig({
     maxWorkers: process.env.CI ? 1 : 3,
     ...(withFixture && { env: { FUDOKIT_PAYMENT_FIXTURE: binary } }),
     ...(provider === 'tlc' && { exclude: [...defaultExclude, previewTests] }),
-    ...(provider === 'tla-ts' && { include: ['test/runtime/**/*.test.ts', previewTests] }),
+    ...(provider === 'tla-ts' && { include: ['test/{conformance,package,verification}/**/*.test.ts', previewTests] }),
   },
   run: {
     tasks: {

@@ -6,7 +6,7 @@ import { generateCases } from '../../src/testing/generate.ts';
 import { validateHistory } from '../../src/testing/history.ts';
 import { instanceId } from '../../src/testing/identity.ts';
 import { compile } from '../../src/tla/compile.ts';
-import { conformance } from './providers.ts';
+import { conformance } from '../support/providers.ts';
 
 const Gate = Spec.define('Gate', {
   state: { open: Schema.boolean() },

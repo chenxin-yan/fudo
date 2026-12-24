@@ -4,8 +4,8 @@ import type { QueryResult } from '../../src/Checker.ts';
 import type { Checker } from '../../src/index.ts';
 import { Expr, Schema, Spec } from '../../src/index.ts';
 import type { Model } from '../../src/model/nodes.ts';
-import { conformance } from './providers.ts';
-import { Retry } from './retry.ts';
+import { conformance } from '../support/providers.ts';
+import { Retry } from '../support/retry.ts';
 
 function counter(increment: number) {
   return Spec.define('Counter', {

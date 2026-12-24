@@ -3,7 +3,7 @@ import { expect, it } from 'vite-plus/test';
 import { Expr, Schema, Spec } from '../../src/index.ts';
 import { CaseError, check, external, scenarioId } from '../../src/testing.ts';
 import type { Driver } from '../../src/testing.ts';
-import { conformance } from './providers.ts';
+import { conformance } from '../support/providers.ts';
 
 const Request = Spec.define('Request', {
   state: { busy: Schema.boolean() },

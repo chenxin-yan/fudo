@@ -21,10 +21,12 @@ In an existing project, run just `npm install -D fudokit@0.1.0`. The examples us
 
 ## Official TLC (reference checker)
 
-Official TLC requires **Java 21**. FudoKit doesn't download a checker for you. Download `tla2tools.jar` from [the official v1.8.0 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) into the directory where you run the checks:
+Official TLC requires **Java 21**. FudoKit doesn't download a checker for you. The upstream `v1.8.0` download changes between builds. FudoKit 0.1.0 requires the [December 16 build](https://github.com/tlaplus/tlaplus/commit/7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e). Extract it from the TLA+ project's [versioned extension archive](https://open-vsx.org/extension/tlaplus/vscode-ide/2026.12.160236) with the JDK. You don't need to install the extension:
 
 ```sh
-curl -fL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar
+curl -fLsS https://open-vsx.org/api/tlaplus/vscode-ide/2026.12.160236/file/tlaplus.vscode-ide-2026.12.160236.vsix -o tools.vsix
+jar xf tools.vsix extension/tools/tla2tools.jar
+cp extension/tools/tla2tools.jar ./tla2tools.jar
 java -version
 ```
 

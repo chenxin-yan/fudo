@@ -1,7 +1,7 @@
 import { expect, it } from 'vite-plus/test';
 
 import { Expr, Schema, Spec } from '../../src/index.ts';
-import { conformance } from './providers.ts';
+import { conformance } from '../support/providers.ts';
 
 const Entry = Spec.fragment({
   state: { count: Schema.natural() },
