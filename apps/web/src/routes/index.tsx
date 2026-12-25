@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { HomeLayout } from 'fumadocs-ui/layouts/home';
+import type { PropsWithChildren } from 'react';
 
 import { Architecture } from '@/components/home/architecture';
 import { Checkout } from '@/components/home/checkout';
@@ -53,37 +54,50 @@ function ExternalLink({ href, children }: { href: string; children: string }) {
   );
 }
 
+// HomeLayout defaults to <main>, which would hide the header and footer landmarks.
+function HomeContainer({ children }: PropsWithChildren) {
+  return <div className="home-layout">{children}</div>;
+}
+
 function Home() {
+  const options = baseOptions();
   return (
-    <HomeLayout {...baseOptions()} className="home-layout" links={[{ text: 'Docs', url: docsRoute }]}>
+    <HomeLayout
+      {...options}
+      nav={{ ...options.nav, url: '#hero' }}
+      links={[{ text: 'Docs', url: docsRoute }]}
+      slots={{ container: HomeContainer }}
+    >
       <div className="landing">
-        <div id="hero">
-          <div className="mast wrap">
-            <div className="pitch">
-              <h1>
-                Formal verification
-                <br />
-                in TypeScript<i>.</i>
-              </h1>
-              <p>
-                Define a model, check its invariants, then generate tests for your TypeScript or Rust implementation.
-              </p>
-              <div className="row">
-                <Link className="primary" to="/docs/$" params={{ _splat: 'checkout' }}>
-                  Get started
-                  <span aria-hidden="true">→</span>
-                </Link>
-                <HeroInstall />
+        <main>
+          <div id="hero">
+            <div className="mast wrap">
+              <div className="pitch">
+                <h1>
+                  Formal verification
+                  <br />
+                  in TypeScript<i>.</i>
+                </h1>
+                <p>
+                  Define a model, check its invariants, then generate tests for your TypeScript or Rust implementation.
+                </p>
+                <div className="row">
+                  <Link className="primary" to="/docs/$" params={{ _splat: 'checkout' }}>
+                    Get started
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                  <HeroInstall />
+                </div>
+              </div>
+              <div className="prism">
+                <Inlay />
               </div>
             </div>
-            <div className="prism">
-              <Inlay />
-            </div>
           </div>
-        </div>
-        <Checkout />
-        <Architecture />
-        <Install />
+          <Checkout />
+          <Architecture />
+          <Install />
+        </main>
         <footer>
           <div className="wrap">
             <div className="foot-grid">
